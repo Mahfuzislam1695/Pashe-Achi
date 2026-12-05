@@ -1,6 +1,6 @@
 'use client'
 
-import { type AdminCustomerDto, can, type CustomerLocationDto, joinAddress, mapLink, ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from '@/shared'
+import { type AdminCustomerDto, can, type CustomerLocationDto, joinAddress, mapLink, ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus, toGeoPoint } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Ban, CalendarClock, CheckCircle2, ClipboardList, MapPin, Receipt, Save, Wallet } from 'lucide-react'
 import Link from 'next/link'
@@ -203,20 +203,25 @@ function CustomerOrders({ customerId }: { customerId: string }) {
   )
 }
 
-/** The customer's one location (আমার লোকেশন), picked on the map, with a link to open it. */
+/** The customer's one location (আমার লোকেশন): the address, and a link to open its pin when it has one (signup on the website takes no pin). */
 function CustomerLocation({ location }: { location: CustomerLocationDto | null }) {
   const { t } = useLang()
+  const pin = location ? toGeoPoint(location.lat, location.lng) : null
   return (
     <Card title={t('লোকেশন', 'Location')}>
-      {!location && <Empty>{t('ম্যাপে লোকেশন দেওয়া হয়নি।', 'No location on the map yet.')}</Empty>}
+      {!location && <Empty>{t('লোকেশন দেওয়া হয়নি।', 'No location yet.')}</Empty>}
       {location && (
         <div className="grid gap-1 text-sm">
           {location.details && <p className="font-semibold">{location.details}</p>}
           <p className="text-muted">{location.address}</p>
-          <a href={mapLink(location)} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-brand-700 hover:underline">
-            <MapPin className="size-3.5" />
-            {t('ম্যাপে দেখুন', 'Open in map')}
-          </a>
+          {pin ? (
+            <a href={mapLink(pin)} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-brand-700 hover:underline">
+              <MapPin className="size-3.5" />
+              {t('ম্যাপে দেখুন', 'Open in map')}
+            </a>
+          ) : (
+            <p className="text-xs text-muted">{t('ম্যাপে পিন নেই', 'No map pin')}</p>
+          )}
         </div>
       )}
     </Card>

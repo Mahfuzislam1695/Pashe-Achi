@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ORDER_SORTS, ORDER_STATUSES, SERVICE_IDS } from '../enums'
 import type { MessageCode } from '../messages'
 import { amount, count, cursorQuery, isoDay, mobile, optionalText, orderedRange, pageQuery, rangeError, requiredText, scheduleSchema } from './common'
-import { requiredPin } from './locations'
+import { optionalPin } from './locations'
 
 // The customer sends what they typed; the API computes every fee and total itself. Customers never
 // send a price: staff price bazar and medicine lines and shifting's vehicle rent in a quote, and the
@@ -18,7 +18,7 @@ export const bazarItemSchema = z.object({
 
 export const createBazarOrderSchema = z.object({
   address: requiredText('bazar.details', 300),
-  addressPin: requiredPin,
+  addressPin: optionalPin,
   contactMobile: mobile('bazar.details'),
   schedule: scheduleSchema,
   items: z.array(bazarItemSchema).min(1, { error: 'bazar.details' }).max(60, { error: 'field.invalid' }),
@@ -30,8 +30,8 @@ export type CreateBazarOrderInput = z.infer<typeof createBazarOrderSchema>
 export const createShiftingOrderSchema = z.object({
   loadingArea: requiredText('shifting.areas', 200),
   unloadingArea: requiredText('shifting.areas', 200),
-  loadingPin: requiredPin,
-  unloadingPin: requiredPin,
+  loadingPin: optionalPin,
+  unloadingPin: optionalPin,
   schedule: scheduleSchema,
   vehicleId: z.string({ error: 'shifting.vehicle' }).min(1, { error: 'shifting.vehicle' }).max(64),
   labourers: count('shifting.numbers', 50),
@@ -52,7 +52,7 @@ export const medicineItemSchema = z.object({
 export const createMedicineOrderSchema = z
   .object({
     address: requiredText('medicine.details', 300),
-    addressPin: requiredPin,
+    addressPin: optionalPin,
     contactMobile: mobile('medicine.details'),
     schedule: scheduleSchema,
     prescriptionUploadId: z.string().min(1).max(64).optional(),
@@ -74,8 +74,8 @@ export const createParcelOrderSchema = z.object({
   weight: optionalText(40),
   pickupAddress: requiredText('parcel.details', 300),
   dropoffAddress: requiredText('parcel.details', 300),
-  pickupPin: requiredPin,
-  dropoffPin: requiredPin,
+  pickupPin: optionalPin,
+  dropoffPin: optionalPin,
   receiverMobile: mobile('parcel.details'),
   schedule: scheduleSchema,
   note: optionalText(500),
@@ -84,14 +84,14 @@ export type CreateParcelOrderInput = z.infer<typeof createParcelOrderSchema>
 
 /** The order each form reports its problems in (matches the original screens). */
 export const FORM_ERROR_PRIORITY = {
-  bazar: ['bazar.rows', 'bazar.details', 'location.required', 'mobile.invalid', 'schedule.required', 'schedule.past'],
-  shifting: ['shifting.areas', 'location.required', 'schedule.required', 'schedule.past', 'shifting.vehicle', 'shifting.numbers'],
-  medicine: ['medicine.rows', 'medicine.details', 'location.required', 'mobile.invalid', 'schedule.required', 'schedule.past'],
-  parcel: ['parcel.details', 'location.required', 'mobile.invalid', 'schedule.required', 'schedule.past'],
-  signup: ['auth.signup', 'mobile.invalid', 'location.required', 'password.required', 'password.short'],
+  bazar: ['bazar.rows', 'bazar.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  shifting: ['shifting.areas', 'schedule.required', 'schedule.past', 'shifting.vehicle', 'shifting.numbers'],
+  medicine: ['medicine.rows', 'medicine.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  parcel: ['parcel.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  signup: ['auth.signup', 'mobile.invalid', 'location.address', 'password.required', 'password.short'],
   login: ['auth.login', 'mobile.invalid', 'password.required', 'auth.no_account'],
   profile: ['profile.name', 'profile.mobile', 'mobile.invalid'],
-  location: ['location.required'],
+  location: ['location.address'],
   quote: ['quote.items', 'quote.fees'],
   shiftingQuote: ['quote.vehicle'],
   offer: ['offer.title', 'offer.dates'],

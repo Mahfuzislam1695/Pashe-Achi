@@ -811,25 +811,13 @@ input::placeholder { color: var(--muted-3); }
 .auth-consent { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; text-align: center; }
 .auth-consent .link-button { font-size: 12px; }
 
-/* Locations and map: the address chips in the order forms, the map sheet (Leaflet + OpenStreetMap),
-   আমার লোকেশন in Profile and the map links in an order. Both versions; the web tweaks are in "Web version". */
+/* Locations and map: the map sheet (Leaflet + OpenStreetMap) of Home and Profile, আমার লোকেশন in
+   Profile and the map links in an order (the order forms' address boxes are plain typed fields). Both versions; the web tweaks are in "Web version". */
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color var(--ease), background-color var(--ease), color var(--ease); }
 .chip:hover { border-color: var(--blue-line); color: var(--blue); }
 .chip.active { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); }
 .chip svg { flex-shrink: 0; }
-.address-field > .field-label { display: block; margin-bottom: 7px; }
-/* The address box (AddressField): a typing input with the map button inside it. A narrow box
-   (two side by side on a phone) shows the button's pin icon alone. */
-.input-wrap.address-input { min-width: 0; padding-right: 6px; container-type: inline-size; }
-.address-field .input-wrap.address-input input, .address-field .input-wrap.address-input input:focus { flex: 1; width: auto; min-width: 0; min-height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-weight: 500; text-overflow: ellipsis; }
-.address-map { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; min-height: 36px; padding: 0 11px; border: 1px solid var(--blue-line); border-radius: 9px; background: var(--blue-soft); color: var(--blue-ink); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color var(--ease), box-shadow var(--ease); }
-.address-map:hover { border-color: var(--blue); }
-.address-map:focus-visible { outline: none; box-shadow: var(--ring); }
-.address-map.is-set { border-color: var(--green-line); background: var(--green-soft); color: var(--green-ink); }
-.address-map.is-set:hover { border-color: var(--green); }
-.input-wrap.address-input .address-map svg { color: inherit; }
-@container (max-width: 239px) { .address-map { padding: 0 9px; } .address-map-label { display: none; } }
 /* ঠিকানা নিজে লিখুন / ম্যাপের ঠিকানা ব্যবহার করুন: in the map sheet. */
 .link-button.address-mode { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin-top: 4px; padding: 0; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 

@@ -180,14 +180,21 @@ describe('Pashe Achi API (e2e)', () => {
       })
     })
 
-    it('needs a location picked on the map to sign up', async () => {
+    it('needs the location text to sign up; the map pin is optional', async () => {
       const form = { name: 'রহিম', mobile: '01712000007', password: 'secret12' }
-      await request(app.getHttpServer()).post(api('/auth/signup')).send(form).expect(400).expect(res => expect(res.body.code).toBe('location.required'))
+      await request(app.getHttpServer()).post(api('/auth/signup')).send(form).expect(400).expect(res => expect(res.body.code).toBe('location.address'))
+      // Half a pin is refused.
       await request(app.getHttpServer())
         .post(api('/auth/signup'))
-        .send({ ...form, location: { address: 'মিরপুর' } })
+        .send({ ...form, location: { address: 'মিরপুর', lat: PIN.lat } })
         .expect(400)
       expect(await prisma.user.count({ where: { mobile: form.mobile } })).toBe(0)
+      // The website's signup sends the typed address alone.
+      const typed = await request(app.getHttpServer())
+        .post(api('/auth/signup'))
+        .send({ ...form, location: { address: 'বাসা ১২, মিরপুর ১০' } })
+        .expect(201)
+      expect(typed.body.user.location).toEqual({ address: 'বাসা ১২, মিরপুর ১০', details: '', lat: null, lng: null })
     })
 
     it('accepts a Bearer token instead of cookies (mobile apps)', async () => {
@@ -294,7 +301,7 @@ describe('Pashe Achi API (e2e)', () => {
       await agent.post(api(`/orders/${order.id}/cancel`)).expect(400)
     })
 
-    it('needs a map pin for every address, and keeps it', async () => {
+    it('keeps a map pin when one is sent, and takes an address without one', async () => {
       const { agent } = await signup('01712000016')
       const uttara = { lat: 23.8759, lng: 90.3795 }
       const bazar = await agent
@@ -303,11 +310,8 @@ describe('Pashe Achi API (e2e)', () => {
         .expect(201)
       expect(bazar.body.addressPin).toEqual(PIN)
       const parcel = { product: 'ব্যাগ', pickupAddress: 'A', dropoffAddress: 'B', pickupPin: PIN, receiverMobile: '01711111111', schedule }
-      await agent
-        .post(api('/orders/parcel'))
-        .send(parcel)
-        .expect(400)
-        .expect(res => expect(res.body.code).toBe('location.required'))
+      const typed = await agent.post(api('/orders/parcel')).send(parcel).expect(201)
+      expect(typed.body.parcel).toMatchObject({ pickupPin: PIN, dropoffPin: null })
       const placed = await agent.post(api('/orders/parcel')).send({ ...parcel, dropoffPin: uttara }).expect(201)
       expect(placed.body.parcel).toMatchObject({ pickupPin: PIN, dropoffPin: uttara })
       expect(placed.body.addressPin).toBeNull()
@@ -343,21 +347,24 @@ describe('Pashe Achi API (e2e)', () => {
       expect(seen.body.location).toEqual(home)
     })
 
-    it('needs the map address and pin, and a signed-in customer', async () => {
+    it('needs the address (the pin is optional but whole), and a signed-in customer', async () => {
       const { agent } = await signup('01712000051')
       await agent
         .put(api('/me/location'))
-        .send({ address: home.address })
+        .send({ address: home.address, lat: home.lat })
         .expect(400)
       await agent
         .put(api('/me/location'))
         .send({ ...home, address: ' ' })
         .expect(400)
-        .expect(res => expect(res.body.code).toBe('location.required'))
+        .expect(res => expect(res.body.code).toBe('location.address'))
       await request(app.getHttpServer()).put(api('/me/location')).send(home).expect(401)
       // The profile no longer takes a location.
       await agent.patch(api('/me')).send({ name: 'করিম', mobile: '01712000051', location: 'x' }).expect(200)
       expect((await agent.get(api('/auth/me')).expect(200)).body.location.address).toBe('উত্তরা, ঢাকা')
+      // A typed address alone clears the old pin.
+      const typed = await agent.put(api('/me/location')).send({ address: 'বনানী, ঢাকা' }).expect(200)
+      expect(typed.body.location).toEqual({ address: 'বনানী, ঢাকা', details: '', lat: null, lng: null })
     })
 
     it('looks addresses up for anyone, since signup needs it', async () => {

@@ -88,7 +88,7 @@ export class UsersService {
     return toCustomerDto(user)
   }
 
-  /** আমার লোকেশন: the customer has one location, picked on the map. Setting it replaces the old one. */
+  /** আমার লোকেশন: the customer has one location, with or without a map pin. Setting it replaces the old one. */
   async updateLocation(userId: string, input: CustomerLocationInput, actor: AuditActor): Promise<CustomerDto> {
     const data = locationColumns(input)
     const user = await this.prisma.$transaction(async tx => {

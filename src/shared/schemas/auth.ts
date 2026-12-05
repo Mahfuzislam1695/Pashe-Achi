@@ -7,7 +7,7 @@ import { customerLocationSchema } from './locations'
 export const signupSchema = z.object({
   name: requiredText('auth.signup', 80),
   mobile: mobile('auth.signup'),
-  /** Picked on the map; required. */
+  /** Required: the address the customer typed (the app adds the map pin). */
   location: customerLocationSchema,
   /** Only while the super admin asks customers for a password; otherwise the mobile number becomes the password. */
   password: password('password.required').optional(),

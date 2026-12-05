@@ -29,7 +29,7 @@ export class MeController {
   }
 
   @Put('location')
-  @ApiOperation({ summary: 'Set my one location (picked on the map), replacing the old one' })
+  @ApiOperation({ summary: 'Set my one location (the address, and its map pin if any), replacing the old one' })
   setLocation(@CurrentCustomer() customer: CustomerPrincipal, @Body() body: SetLocationDto, @Actor() actor: AuditActor): Promise<CustomerDto> {
     return this.users.updateLocation(customer.id, body, actor)
   }

@@ -104,8 +104,8 @@ export function PrivacyScreen() {
           <li>
             <strong>{t('লোকেশন:', 'Location:')}</strong>{' '}
             {t(
-              'আপনার অ্যাকাউন্ট ও প্রতিটি অর্ডারের জন্য ম্যাপে যে জায়গা বাছেন: ঠিকানা, বাসা/ফ্ল্যাট/রোড আর ম্যাপের পিন। “বর্তমান লোকেশন” চাপলে বা ম্যাপ খুললে তবেই অ্যাপ ফোনের লোকেশন নেয়; পেছনে থেকে কখনো নেয় না।',
-              'the place you pick on the map for your account and each order: the address, your house, flat or road, and the map pin. The app reads your phone’s location only when you tap “Current location” or open the map, never in the background.',
+              'আপনার অ্যাকাউন্ট ও প্রতিটি অর্ডারের ঠিকানা, যা আপনি লিখে দেন বা ম্যাপে বাছেন: ঠিকানা, বাসা/ফ্ল্যাট/রোড, আর ম্যাপে বাছলে তার পিন। “বর্তমান লোকেশন” চাপলে বা ম্যাপ খুললে তবেই অ্যাপ ফোনের লোকেশন নেয়; পেছনে থেকে কখনো নেয় না।',
+              'the address you give for your account and each order, typed or picked on the map: the address, your house, flat or road, and the map pin when you pick one. The app reads your phone’s location only when you tap “Current location” or open the map, never in the background.',
             )}
           </li>
           <li>

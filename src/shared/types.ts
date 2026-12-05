@@ -26,17 +26,23 @@ export interface CustomerDto {
   id: string
   name: string
   mobile: string
-  /** আমার লোকেশন, picked on the map. Null until the customer pins it (accounts from before pins). */
+  /** আমার লোকেশন. Null until the customer gives an address. */
   location: CustomerLocationDto | null
   points: number
   lang: Lang
   createdAt: string
 }
 
-/** The customer's one location: the address the map gave, the house/flat/road they added, and the pin. */
-export interface CustomerLocationDto extends GeoPoint {
+/**
+ * The customer's one location: the address (typed, or the map's for the pin), the house/flat/road
+ * added in the map sheet, and the pin, null for both when there is none (signup on the website takes
+ * the typed address alone; `toGeoPoint(lat, lng)` gives the pin).
+ */
+export interface CustomerLocationDto {
   address: string
   details: string
+  lat: number | null
+  lng: number | null
 }
 
 /** GET /geo/reverse: the address for a pin, or null when the lookup found nothing or failed. */

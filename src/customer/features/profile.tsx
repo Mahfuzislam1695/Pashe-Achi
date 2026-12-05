@@ -1,6 +1,6 @@
 'use client'
 
-import { changePasswordSchema, FORM_ERROR_PRIORITY, mapLink, type MessageCode, normalizeMobile, updateProfileSchema, validateForm } from '@/shared'
+import { changePasswordSchema, FORM_ERROR_PRIORITY, mapLink, type MessageCode, normalizeMobile, toGeoPoint, updateProfileSchema, validateForm } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Award, Check, ExternalLink, KeyRound, LocateFixed, Map as MapIcon, MapPin, Trash2, UserRound, X } from 'lucide-react'
 import Link from 'next/link'
@@ -81,7 +81,7 @@ export function ProfileScreen() {
   )
 }
 
-/** আমার লোকেশন: the customer's one location, picked on the map. Changing it replaces the old one. */
+/** আমার লোকেশন: the customer's one location (typed at signup, or picked on the map). Changing it replaces the old one. */
 function MyLocation() {
   const { t } = useLang()
   const { user } = useSession()
@@ -89,6 +89,7 @@ function MyLocation() {
   const [sheet, setSheet] = useState<{ locate: boolean } | null>(null)
   const [saved, setSaved] = useState(false)
   const location = user.location
+  const pin = location ? toGeoPoint(location.lat, location.lng) : null
   const initial = locationInput(location)
 
   return (
@@ -106,19 +107,21 @@ function MyLocation() {
             {location.details && <strong>{location.details}</strong>}
             <p>{location.address}</p>
           </div>
-          <a className="link-button" href={mapLink(location)} target="_blank" rel="noopener noreferrer">
-            <ExternalLink size={13} />
-            {t('ম্যাপে দেখুন', 'Open map')}
-          </a>
+          {pin && (
+            <a className="link-button" href={mapLink(pin)} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={13} />
+              {t('ম্যাপে দেখুন', 'Open map')}
+            </a>
+          )}
         </div>
       ) : (
         <p className="empty-note">{t('ম্যাপে আপনার লোকেশন দিন, তাহলে অর্ডারে ঠিকানা আগে থেকেই বসবে।', 'Set your location on the map so your orders start with it.')}</p>
       )}
       {saved && <p className="form-success">{t('লোকেশন সেভ হয়েছে।', 'Location saved.')}</p>}
       <div className="confirm my-location-actions">
-        <button type="button" className="secondary-button" onClick={() => setSheet({ locate: !location })}>
+        <button type="button" className="secondary-button" onClick={() => setSheet({ locate: !pin })}>
           <MapIcon size={16} />
-          {location ? t('ম্যাপে পরিবর্তন করুন', 'Change on map') : t('ম্যাপে লোকেশন দিন', 'Set on map')}
+          {pin ? t('ম্যাপে পরিবর্তন করুন', 'Change on map') : t('ম্যাপে লোকেশন দিন', 'Set on map')}
         </button>
         <button type="button" className="secondary-button" onClick={() => setSheet({ locate: true })}>
           <LocateFixed size={16} />

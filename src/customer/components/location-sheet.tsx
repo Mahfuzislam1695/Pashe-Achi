@@ -1,6 +1,6 @@
 'use client'
 
-import { type CustomerLocationDto, type CustomerLocationInput, customerLocationSchema, FORM_ERROR_PRIORITY, type GeoPoint, type MessageCode, validateForm } from '@/shared'
+import { type CustomerLocationDto, type CustomerLocationInput, customerLocationSchema, FORM_ERROR_PRIORITY, type GeoPoint, type MessageCode, toGeoPoint, validateForm } from '@/shared'
 import { Check, LocateFixed, Map as MapIcon, MapPin, PenLine, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -24,25 +24,21 @@ const PRIORITY = FORM_ERROR_PRIORITY.location
 /** Where the map's address for the pin stands: found, being looked up, or not found (the customer names the area). */
 type Lookup = 'found' | 'looking' | 'failed'
 
-/** The customer's own location as the sheet's starting place. */
+/** The customer's own location as the sheet's starting place (its pin, if it has one). */
 export const locationInput = (location: CustomerLocationDto | null): CustomerLocationInput | null =>
-  location ? { address: location.address, details: location.details || undefined, lat: location.lat, lng: location.lng } : null
+  location ? { address: location.address, details: location.details || undefined, ...toGeoPoint(location.lat, location.lng) } : null
 
 interface LocationSheetProps {
   title: string
+  /** The starting place. Without a pin (an address typed at signup) the sheet opens in typing mode with its text. */
   initial?: CustomerLocationInput | null
-  /** Ask for the device's position as soon as the sheet opens. On by default when there is no starting place. */
+  /** Ask for the device's position as soon as the sheet opens. On by default when there is no starting pin. */
   locate?: boolean
   /** Open with the address typed by the customer instead of the map's (ঠিকানা নিজে লিখুন). */
   manual?: boolean
-  /** Open in typing mode with this text (what the customer typed in an address box); a pin move never overwrites it. */
-  typedText?: string
   submitLabel?: string
-  /**
-   * Applies or saves the location; `typed` says whether the customer typed the address (or the
-   * area's name) instead of taking the map's. A rejected promise keeps the sheet open and shows the error.
-   */
-  onSubmit: (value: CustomerLocationInput, info: { typed: boolean }) => Promise<unknown> | void
+  /** Applies or saves the location (always with a pin). A rejected promise keeps the sheet open and shows the error. */
+  onSubmit: (value: CustomerLocationInput) => Promise<unknown> | void
   onClose: () => void
 }
 
@@ -50,25 +46,26 @@ interface LocationSheetProps {
  * The map sheet: drag the map under the pin (or tap Current location). With no starting place it
  * goes to the device's position on its own. The address comes from the map, or the customer types
  * it themselves (ঠিকানা নিজে লিখুন), and adds the house, flat or road. If the map finds no address
- * for the pin, they name the area. Either way the pin is still required. Full screen in the app's
+ * for the pin, they name the area. Either way the sheet needs the pin. Full screen in the app's
  * phone column; a centred dialog on the web from 1024px. Render it only while open.
  */
-export function LocationSheet({ title, initial, locate = !initial, manual: startManual = false, typedText, submitLabel, onSubmit, onClose }: LocationSheetProps) {
+export function LocationSheet({ title, initial, locate, manual: startManual = false, submitLabel, onSubmit, onClose }: LocationSheetProps) {
   const { t, lang, digits } = useLang()
   const titleId = useId()
   const areaId = useId()
   const detailsId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
-  const startPin = initial ? { lat: initial.lat, lng: initial.lng } : null
+  const startPin = toGeoPoint(initial?.lat, initial?.lng)
+  // A starting address without a pin was typed, so it opens as typed text (a pin move never overwrites it).
+  const typedText = initial && !startPin ? initial.address : ''
   const [pin, setPin] = useState<GeoPoint | null>(startPin)
   const [target, setTarget] = useState<MapTarget | null>(null)
-  // With typed text, the starting address isn't the map's: the pin's own address is looked up below.
-  const [address, setAddress] = useState(typedText ? '' : (initial?.address ?? ''))
+  const [address, setAddress] = useState(startPin ? (initial?.address ?? '') : '')
   const [lookup, setLookup] = useState<Lookup>('found')
   /** The customer chose to type the address; the map's address is then only kept for switching back. */
   const [manual, setManual] = useState(startManual || !!typedText)
   /** The typed address: in manual mode, or the area's name when the map found no address. */
-  const [typed, setTyped] = useState(typedText ?? '')
+  const [typed, setTyped] = useState(typedText)
   const typing = manual || lookup === 'failed'
   const [details, setDetails] = useState(initial?.details ?? '')
   const [locating, setLocating] = useState(false)
@@ -78,7 +75,7 @@ export function LocationSheet({ title, initial, locate = !initial, manual: start
   const [error, setError] = useState<MessageCode | null>(null)
 
   // The starting pin already has its address; look up only once the pin moves.
-  const skipFirstLookup = useRef(!!initial?.address.trim() && !typedText)
+  const skipFirstLookup = useRef(!!startPin && !!initial?.address.trim())
   // Set once the customer drags the map, so a position that arrives later doesn't move it away.
   const handMoved = useRef(false)
   const onCloseRef = useRef(onClose)
@@ -114,7 +111,7 @@ export function LocationSheet({ title, initial, locate = !initial, manual: start
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
     dialogRef.current?.focus()
-    if (locate) void findMe(true)
+    if (locate ?? !startPin) void findMe(true)
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCloseRef.current()
     }
@@ -164,7 +161,7 @@ export function LocationSheet({ title, initial, locate = !initial, manual: start
     if (!check.success) return setError(check.code)
     setPending(true)
     try {
-      await onSubmit(check.data, { typed: typing })
+      await onSubmit(check.data)
       onClose()
     } catch (failure) {
       setError(errorCode(failure, PRIORITY))

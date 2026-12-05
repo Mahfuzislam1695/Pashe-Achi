@@ -3,12 +3,12 @@ import { type AdminCustomerDto, type AdminDto, type CustomerDto, type CustomerLo
 import type { User } from '../generated/prisma/client'
 import { type AdminWithRole, permissionsOf, toRoleRef } from '../roles/role.mapper'
 
-/** The customer's location as the User columns hold it (signup and PUT /me/location). */
+/** The customer's location as the User columns hold it (signup and PUT /me/location); no pin clears both. */
 export const locationColumns = (input: CustomerLocationInput) => ({
   location: input.address,
   locationDetails: input.details ?? '',
-  locationLat: input.lat,
-  locationLng: input.lng,
+  locationLat: input.lat ?? null,
+  locationLng: input.lng ?? null,
 })
 
 export const LOCATION_FIELDS = ['location', 'locationDetails', 'locationLat', 'locationLng'] as const
@@ -22,7 +22,7 @@ export const toCustomerDto = (user: User): CustomerDto => {
     id: user.id,
     name: user.name,
     mobile: user.mobile,
-    location: pin && user.location ? { address: user.location, details: user.locationDetails, ...pin } : null,
+    location: user.location ? { address: user.location, details: user.locationDetails, lat: pin?.lat ?? null, lng: pin?.lng ?? null } : null,
     points: user.points,
     lang: user.lang,
     createdAt: user.createdAt.toISOString(),

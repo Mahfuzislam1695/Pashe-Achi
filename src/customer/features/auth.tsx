@@ -17,12 +17,11 @@ import {
   validateForm,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Eye, EyeOff, Headset, LockKeyhole, LogIn, Phone, UserPlus, UserRound } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, Headset, House, LockKeyhole, LogIn, Phone, UserPlus, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import { AddressField, type AddressValue, toLocation } from '@/customer/components/address-field'
 import { Photo } from '@/customer/components/banner'
 import { DeveloperCredit } from '@/customer/components/developer-credit'
 import { BillPreviewCard, OrderTrackerCard, SplitHeadline } from '@/customer/components/showcase'
@@ -135,9 +134,8 @@ export function AuthScreen({ mode }: { mode: 'login' | 'signup' }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const isSignup = mode === 'signup'
-  const [form, setForm] = useState({ name: '', mobile: '', password: '' })
-  // Picked on the map; signup needs it.
-  const [location, setLocation] = useState<AddressValue>(null)
+  // `address` is the signup's location, typed (signup needs it).
+  const [form, setForm] = useState({ name: '', mobile: '', address: '', password: '' })
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<MessageCode | null>(null)
   const catalog = useCatalog().data
@@ -150,7 +148,7 @@ export function AuthScreen({ mode }: { mode: 'login' | 'signup' }) {
     mutationFn: async () => {
       const password = passwordOn ? form.password : undefined
       if (isSignup) {
-        const check = validateForm(signupSchema, { ...form, password, location: toLocation(location), lang }, priority)
+        const check = validateForm(signupSchema, { name: form.name, mobile: form.mobile, password, location: { address: form.address }, lang }, priority)
         if (!check.success) throw check.code
         return api.auth.signup(check.data)
       }
@@ -225,14 +223,12 @@ export function AuthScreen({ mode }: { mode: 'login' | 'signup' }) {
           </div>
         </Field>
         {isSignup && (
-          <AddressField
-            label={t('লোকেশন', 'Location')}
-            value={location}
-            onChange={picked => {
-              setLocation(picked)
-              setError(null)
-            }}
-          />
+          <Field label={t('লোকেশন', 'Location')}>
+            <div className="input-wrap">
+              <House size={17} />
+              <input {...bind('address')} placeholder={t('যেমন: বাসা ১২, রোড ৫, মিরপুর ১০, ঢাকা', 'e.g. House 12, Road 5, Mirpur 10, Dhaka')} maxLength={300} autoComplete="street-address" />
+            </div>
+          </Field>
         )}
         {passwordOn && (
           <Field label={t('পাসওয়ার্ড', 'Password')}>

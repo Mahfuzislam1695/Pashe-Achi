@@ -8,8 +8,8 @@ export interface GeoPoint {
 export const DHAKA_CENTER: GeoPoint = { lat: 23.8103, lng: 90.4125 }
 
 /**
- * A place picked on the map, as one line: the house/flat/road the customer added, then the address
- * the map gave. Orders store this text with the pin.
+ * A location as one line: the house/flat/road the customer added in the map sheet, then the address
+ * (the map's, or typed). An order address box starts with this text for the customer's own location.
  */
 export const joinAddress = ({ address, details }: { address: string; details?: string | null }) =>
   details?.trim() ? `${details.trim()}, ${address}` : address

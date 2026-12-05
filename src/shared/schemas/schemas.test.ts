@@ -67,10 +67,11 @@ describe('signup', () => {
     expect(pickIssueCode(codes(result), FORM_ERROR_PRIORITY.signup)).toBe('password.short')
   })
 
-  it('requires a location picked on the map', () => {
+  it('requires the location text; the map pin is optional', () => {
     const signup = { name: 'Rahim', mobile: '01712345678', password: 'secret12' }
-    expect(pickIssueCode(codes(signupSchema.safeParse(signup)), FORM_ERROR_PRIORITY.signup)).toBe('location.required')
-    expect(pickIssueCode(codes(signupSchema.safeParse({ ...signup, location: { address: 'Mirpur 10' } })), FORM_ERROR_PRIORITY.signup)).toBe('field.invalid')
+    expect(pickIssueCode(codes(signupSchema.safeParse(signup)), FORM_ERROR_PRIORITY.signup)).toBe('location.address')
+    expect(pickIssueCode(codes(signupSchema.safeParse({ ...signup, location: { address: '  ' } })), FORM_ERROR_PRIORITY.signup)).toBe('location.address')
+    expect(signupSchema.parse({ ...signup, location: { address: 'Mirpur 10' } }).location).toEqual({ address: 'Mirpur 10' })
     expect(signupSchema.parse({ ...signup, location }).location).toEqual(location)
   })
 
@@ -96,9 +97,9 @@ describe('bazar order', () => {
     expect(pickIssueCode(codes(result), FORM_ERROR_PRIORITY.bazar)).toBe('bazar.details')
   })
 
-  it('requires a map pin for the address', () => {
+  it('takes an optional map pin for the address, and checks it', () => {
     expect(createBazarOrderSchema.parse(valid).addressPin).toEqual(pin)
-    expect(pickIssueCode(codes(createBazarOrderSchema.safeParse({ ...valid, addressPin: undefined })), FORM_ERROR_PRIORITY.bazar)).toBe('location.required')
+    expect(createBazarOrderSchema.parse({ ...valid, addressPin: undefined }).addressPin).toBeUndefined()
     expect(codes(createBazarOrderSchema.safeParse({ ...valid, addressPin: { lat: 123, lng: 90.4 } }))).toContain('field.invalid')
   })
 
@@ -250,23 +251,25 @@ describe('app phones (FCM tokens)', () => {
 describe('parcel order', () => {
   const order = { product: 'Bag', pickupAddress: 'Mirpur 10', dropoffAddress: 'Uttara', receiverMobile: '01712345678', schedule }
 
-  it('requires a pin for each address', () => {
+  it('takes an optional pin for each address', () => {
     const uttara = { lat: 23.876, lng: 90.38 }
     const parsed = createParcelOrderSchema.parse({ ...order, pickupPin: pin, dropoffPin: uttara })
     expect(parsed).toMatchObject({ pickupPin: pin, dropoffPin: uttara })
-    expect(pickIssueCode(codes(createParcelOrderSchema.safeParse({ ...order, pickupPin: pin })), FORM_ERROR_PRIORITY.parcel)).toBe('location.required')
+    expect(createParcelOrderSchema.parse({ ...order, pickupPin: pin }).dropoffPin).toBeUndefined()
+    expect(createParcelOrderSchema.safeParse(order).success).toBe(true)
   })
 
-  it('reports missing details before a missing pin', () => {
+  it('reports missing details', () => {
     expect(pickIssueCode(codes(createParcelOrderSchema.safeParse({ ...order, product: '' })), FORM_ERROR_PRIORITY.parcel)).toBe('parcel.details')
   })
 })
 
 describe('shifting order', () => {
-  it('requires both pins', () => {
-    const order = { loadingArea: 'Mirpur 10', unloadingArea: 'Uttara', loadingPin: pin, schedule, vehicleId: 'v1', labourers: 1, loadingFloor: 1, unloadingFloor: 1 }
-    expect(pickIssueCode(codes(createShiftingOrderSchema.safeParse(order)), FORM_ERROR_PRIORITY.shifting)).toBe('location.required')
-    expect(createShiftingOrderSchema.safeParse({ ...order, unloadingPin: pin }).success).toBe(true)
+  it('takes the pins as optional', () => {
+    const order = { loadingArea: 'Mirpur 10', unloadingArea: 'Uttara', schedule, vehicleId: 'v1', labourers: 1, loadingFloor: 1, unloadingFloor: 1 }
+    expect(createShiftingOrderSchema.safeParse(order).success).toBe(true)
+    expect(createShiftingOrderSchema.parse({ ...order, loadingPin: pin, unloadingPin: pin })).toMatchObject({ loadingPin: pin, unloadingPin: pin })
+    expect(pickIssueCode(codes(createShiftingOrderSchema.safeParse({ ...order, loadingArea: '' })), FORM_ERROR_PRIORITY.shifting)).toBe('shifting.areas')
   })
 })
 
@@ -278,9 +281,11 @@ describe('customer location', () => {
     expect(customerLocationSchema.parse({ ...home, details: undefined }).details).toBeUndefined()
   })
 
-  it('needs the address and the pin', () => {
-    expect(pickIssueCode(codes(customerLocationSchema.safeParse({ ...home, address: ' ' })), FORM_ERROR_PRIORITY.location)).toBe('location.required')
-    expect(customerLocationSchema.safeParse({ address: home.address }).success).toBe(false)
+  it('needs the address; the pin is optional, but both coordinates or neither', () => {
+    expect(pickIssueCode(codes(customerLocationSchema.safeParse({ ...home, address: ' ' })), FORM_ERROR_PRIORITY.location)).toBe('location.address')
+    expect(customerLocationSchema.parse({ address: home.address })).toEqual({ address: home.address })
+    expect(codes(customerLocationSchema.safeParse({ address: home.address, lat: pin.lat }))).toContain('field.invalid')
+    expect(codes(customerLocationSchema.safeParse({ ...home, lat: 123 }))).toContain('field.invalid')
   })
 
   it('joins the details and the address into one line', () => {
