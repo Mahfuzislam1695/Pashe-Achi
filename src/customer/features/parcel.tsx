@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
 import { ServiceBanner } from '@/customer/components/banner'
 import { DeliveryHoursNotice, DeliverySchedule, EMPTY_SCHEDULE } from '@/customer/components/delivery-schedule'
-import { ConfirmButton, CustomerInfo, InlineField, ServiceCard } from '@/customer/components/ui'
+import { ConfirmButton, InlineField, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
@@ -59,7 +59,6 @@ export function ParcelScreen() {
 
   return (
     <ServiceCard id="parcel" banner={<ServiceBanner id="parcel" />}>
-      <CustomerInfo user={user} />
       <DeliveryHoursNotice service="parcel" windows={catalog.deliveryHours.parcel} />
       <div className="field-rows">
         <InlineField label={t('পণ্যের নাম', 'Product name')}>

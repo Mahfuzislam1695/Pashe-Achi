@@ -7,7 +7,7 @@ import { AddressField, addressPin, addressText, type AddressValue, fromMyLocatio
 import { PromoSlider } from '@/customer/components/banner'
 import { DeliveryHoursNotice, DeliverySchedule, EMPTY_SCHEDULE } from '@/customer/components/delivery-schedule'
 import { type Column, isRowStarted, LineTable, type Row } from '@/customer/components/line-table'
-import { BillSummary, ConfirmButton, CustomerInfo, Field, QuoteNotice, ServiceCard } from '@/customer/components/ui'
+import { BillSummary, ConfirmButton, Field, QuoteNotice, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft, useTakeBazarItems } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
@@ -90,7 +90,6 @@ export function BazarScreen() {
         </>
       }
     >
-      <CustomerInfo user={user} />
       <DeliveryHoursNotice service="bazar" windows={catalog.deliveryHours.bazar} />
       <div className="field-pair">
         <AddressField

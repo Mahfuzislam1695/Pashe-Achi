@@ -6,9 +6,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
 
-import { fromMyLocation } from '@/customer/components/address-field'
 import { Carousel, type Slide, useServiceCharges } from '@/customer/components/banner'
-import { LocationSheet } from '@/customer/components/location-sheet'
+import { LocationSheet, locationInput } from '@/customer/components/location-sheet'
 import { useAddToBazar } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
@@ -110,7 +109,7 @@ function LocationRow() {
       {open && (
         <LocationSheet
           title={t('আমার লোকেশন', 'My location')}
-          initial={fromMyLocation(location)}
+          initial={locationInput(location)}
           submitLabel={t('সেভ করুন', 'Save')}
           onSubmit={saveLocation}
           onClose={() => setOpen(false)}

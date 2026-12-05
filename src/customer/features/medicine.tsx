@@ -9,7 +9,7 @@ import { AddressField, addressPin, addressText, type AddressValue, fromMyLocatio
 import { ServiceBanner } from '@/customer/components/banner'
 import { DeliveryHoursNotice, DeliverySchedule, EMPTY_SCHEDULE } from '@/customer/components/delivery-schedule'
 import { type Column, isRowStarted, LineTable, type Row } from '@/customer/components/line-table'
-import { BillSummary, ConfirmButton, CustomerInfo, Field, FormError, QuoteNotice, ServiceCard } from '@/customer/components/ui'
+import { BillSummary, ConfirmButton, Field, FormError, QuoteNotice, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
@@ -111,7 +111,6 @@ export function MedicineScreen() {
         </>
       }
     >
-      <CustomerInfo user={user} />
       <DeliveryHoursNotice service="medicine" windows={catalog.deliveryHours.medicine} />
       <div className="field-pair">
         <AddressField

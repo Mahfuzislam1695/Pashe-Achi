@@ -22,7 +22,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import { AddressField, type AddressValue } from '@/customer/components/address-field'
+import { AddressField, type AddressValue, toLocation } from '@/customer/components/address-field'
 import { Photo } from '@/customer/components/banner'
 import { DeveloperCredit } from '@/customer/components/developer-credit'
 import { BillPreviewCard, OrderTrackerCard, SplitHeadline } from '@/customer/components/showcase'
@@ -150,7 +150,7 @@ export function AuthScreen({ mode }: { mode: 'login' | 'signup' }) {
     mutationFn: async () => {
       const password = passwordOn ? form.password : undefined
       if (isSignup) {
-        const check = validateForm(signupSchema, { ...form, password, location: location ?? undefined, lang }, priority)
+        const check = validateForm(signupSchema, { ...form, password, location: toLocation(location), lang }, priority)
         if (!check.success) throw check.code
         return api.auth.signup(check.data)
       }

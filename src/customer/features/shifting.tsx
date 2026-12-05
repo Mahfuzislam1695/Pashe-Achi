@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
 import { ServiceBanner } from '@/customer/components/banner'
 import { DeliveryHoursNotice, DeliverySchedule, EMPTY_SCHEDULE } from '@/customer/components/delivery-schedule'
-import { BillSummary, ConfirmButton, CustomerInfo, Field, QuoteNotice, ServiceCard } from '@/customer/components/ui'
+import { BillSummary, ConfirmButton, Field, QuoteNotice, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
@@ -112,7 +112,6 @@ export function ShiftingScreen() {
         </>
       }
     >
-      <CustomerInfo user={user} showPoints={false} />
       <DeliveryHoursNotice service="shifting" windows={catalog.deliveryHours.shifting} />
       <div className="field-pair even">
         <AddressField

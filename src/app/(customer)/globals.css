@@ -126,11 +126,6 @@ html[lang='bn'] .eyebrow, html[lang='bn'] .nav-label, html[lang='bn'] .auth-form
 .bottom-nav button { flex: 1; min-width: 0; padding: 6px 2px; font-size: 10px; line-height: 1.15; text-align: center; }
 
 /* Name, mobile, location and point strip at the top of each service */
-.customer-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
-.customer-info div { display: flex; gap: 5px; min-width: 0; font-size: 11px; }
-.customer-info dt { color: var(--muted); white-space: nowrap; }
-.customer-info dt::after { content: ':'; }
-.customer-info dd { min-width: 0; margin: 0; overflow: hidden; color: var(--foreground); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 
 .notice { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn-ink); font-size: 11px; line-height: 1.5; }
 .notice svg { flex-shrink: 0; margin-top: 1px; }
@@ -700,10 +695,24 @@ input::placeholder { color: var(--muted-3); }
 .card-heading h2 { color: var(--navy); font-weight: 700; }
 .card-heading p { color: var(--muted); }
 .card-heading-icon { border-radius: 12px; background: var(--blue-soft); color: var(--blue); }
-.customer-info { border-color: var(--blue-soft-2); border-radius: 14px; background: var(--blue-tint); }
-.customer-info dt { color: var(--muted); }
-.customer-info dd { color: var(--navy); }
 .notice { border: 1px solid var(--orange-line); border-radius: 12px; background: var(--orange-soft); color: var(--orange-ink); }
+/* The delivery-hours notice as running text (DeliveryHoursNotice): two copies move left by one copy's width, then loop. */
+.notice-ticker { align-items: center; cursor: pointer; }
+.notice-ticker svg { margin-top: 0; }
+.ticker-window { flex: 1; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, black 14px, black calc(100% - 14px), transparent); }
+.ticker-track { display: flex; width: max-content; animation: ticker var(--ticker-duration, 14s) linear infinite; }
+.ticker-track > span { flex-shrink: 0; padding-right: 56px; white-space: nowrap; }
+.notice-ticker.paused .ticker-track { animation-play-state: paused; }
+@media (hover: hover) { .notice-ticker:hover .ticker-track { animation-play-state: paused; } }
+@keyframes ticker { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .notice-ticker { align-items: flex-start; cursor: auto; }
+  .notice-ticker svg { margin-top: 1px; }
+  .ticker-window { mask-image: none; }
+  .ticker-track { width: auto; animation: none; }
+  .ticker-track > span { padding-right: 0; white-space: normal; }
+  .ticker-track > span[aria-hidden] { display: none; }
+}
 .bill-line span { color: var(--muted); }
 .bill-line strong { color: var(--ink); font-variant-numeric: tabular-nums; }
 .bill-total { border-top-color: var(--navy); color: var(--navy); font-weight: 700; }
@@ -810,18 +819,18 @@ input::placeholder { color: var(--muted-3); }
 .chip.active { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); }
 .chip svg { flex-shrink: 0; }
 .address-field > .field-label { display: block; margin-bottom: 7px; }
-.field-row.address-field { align-items: start; }
-.field-row.address-field > .field-label { margin: 0; padding-top: 15px; }
-.address-control { min-width: 0; }
-.address-card { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; line-height: 1.5; text-align: left; cursor: pointer; transition: border-color var(--ease), box-shadow var(--ease); }
-.address-card:hover { border-color: var(--blue-line); }
-.address-card:focus-visible { border-color: var(--blue); outline: none; box-shadow: var(--ring); }
-.address-card > svg { flex-shrink: 0; margin-top: 2px; color: var(--blue); }
-.address-card > span { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
-.address-card strong { color: var(--navy); font-weight: 600; }
-.address-card > .address-card-open { margin-left: auto; color: var(--muted); }
-.address-card.empty { border-style: dashed; background: var(--blue-tint); color: var(--blue-ink); font-weight: 600; }
-/* ঠিকানা নিজে লিখুন / ম্যাপের ঠিকানা ব্যবহার করুন: under an address box and in the map sheet. */
+/* The address box (AddressField): a typing input with the map button inside it. A narrow box
+   (two side by side on a phone) shows the button's pin icon alone. */
+.input-wrap.address-input { min-width: 0; padding-right: 6px; container-type: inline-size; }
+.address-field .input-wrap.address-input input, .address-field .input-wrap.address-input input:focus { flex: 1; width: auto; min-width: 0; min-height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-weight: 500; text-overflow: ellipsis; }
+.address-map { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; min-height: 36px; padding: 0 11px; border: 1px solid var(--blue-line); border-radius: 9px; background: var(--blue-soft); color: var(--blue-ink); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color var(--ease), box-shadow var(--ease); }
+.address-map:hover { border-color: var(--blue); }
+.address-map:focus-visible { outline: none; box-shadow: var(--ring); }
+.address-map.is-set { border-color: var(--green-line); background: var(--green-soft); color: var(--green-ink); }
+.address-map.is-set:hover { border-color: var(--green); }
+.input-wrap.address-input .address-map svg { color: inherit; }
+@container (max-width: 239px) { .address-map { padding: 0 9px; } .address-map-label { display: none; } }
+/* ঠিকানা নিজে লিখুন / ম্যাপের ঠিকানা ব্যবহার করুন: in the map sheet. */
 .link-button.address-mode { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin-top: 4px; padding: 0; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 
 .sheet-layer { position: fixed; inset: 0; z-index: 40; display: flex; align-items: stretch; justify-content: center; background: #10213a66; overscroll-behavior: contain; }
@@ -1068,8 +1077,7 @@ input::placeholder { color: var(--muted-3); }
   .mode-web .line-head { font-size: 13px; }
   .mode-web .field input, .mode-web .field select, .mode-web .field-row input { min-height: 48px; font-size: 14px; }
   .mode-web .line-row input { min-height: 44px; font-size: 14px; }
-  .mode-web .customer-info { display: flex; flex-wrap: wrap; gap: 8px 32px; }
-  .mode-web .customer-info div, .mode-web .notice { font-size: 13px; }
+  .mode-web .notice { font-size: 13px; }
   .mode-web .primary-button, .mode-web .secondary-button { min-height: 48px; font-size: 14px; }
   .mode-web .form-error, .mode-web .form-success { font-size: 13px; }
   .mode-web .bill-line { font-size: 14px; }
@@ -1157,7 +1165,7 @@ input::placeholder { color: var(--muted-3); }
   .sheet-layer.mode-web .sheet-foot .primary-button, .sheet-layer.mode-web .sheet-foot .secondary-button { width: auto; min-width: 140px; }
   .mode-web .my-location-text strong { font-size: 14px; }
   .mode-web .my-location-text p, .mode-web .section-note { font-size: 13px; }
-  .mode-web .address-card, .mode-web .map-address { font-size: 14px; }
+  .mode-web .map-address { font-size: 14px; }
   .mode-web .section-title { font-size: 17px; }
   .mode-web .offer-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
   .mode-web .offer-body h3 { font-size: 18px; }

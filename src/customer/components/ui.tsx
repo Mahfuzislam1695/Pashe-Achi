@@ -4,8 +4,6 @@ import {
   APP_LOGO,
   APP_NAME,
   APP_NAME_SUFFIX,
-  type CustomerDto,
-  joinAddress,
   type Lang,
   type MessageCode,
   MESSAGES,
@@ -153,33 +151,6 @@ export function ContactDock({ raised = false, appHref }: { raised?: boolean; app
         Call
       </a>
     </div>
-  )
-}
-
-/** নাম / মোবা / লোকেশন / point strip, the first thing on every service screen. */
-export function CustomerInfo({ user, showPoints = true }: { user: CustomerDto; showPoints?: boolean }) {
-  const { t } = useLang()
-  return (
-    <dl className="customer-info">
-      <div>
-        <dt>{t('নাম', 'Name')}</dt>
-        <dd>{user.name}</dd>
-      </div>
-      <div>
-        <dt>{t('লোকেশন', 'Location')}</dt>
-        <dd>{user.location ? joinAddress(user.location) : '—'}</dd>
-      </div>
-      <div>
-        <dt>{t('মোবা', 'Mobile')}</dt>
-        <dd>{user.mobile || '—'}</dd>
-      </div>
-      {showPoints && (
-        <div>
-          <dt>{t('point', 'Points')}</dt>
-          <dd>{user.points}</dd>
-        </div>
-      )}
-    </dl>
   )
 }
 

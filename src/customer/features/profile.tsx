@@ -6,8 +6,7 @@ import { Award, Check, ExternalLink, KeyRound, LocateFixed, Map as MapIcon, MapP
 import Link from 'next/link'
 import { useState } from 'react'
 
-import { fromMyLocation } from '@/customer/components/address-field'
-import { LocationSheet } from '@/customer/components/location-sheet'
+import { LocationSheet, locationInput } from '@/customer/components/location-sheet'
 import { Field, FormError, PageCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useLang } from '@/customer/lib/i18n'
@@ -90,7 +89,7 @@ function MyLocation() {
   const [sheet, setSheet] = useState<{ locate: boolean } | null>(null)
   const [saved, setSaved] = useState(false)
   const location = user.location
-  const initial = fromMyLocation(location)
+  const initial = locationInput(location)
 
   return (
     <section className="detail-section section-gap">
