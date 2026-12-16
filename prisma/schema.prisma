@@ -91,6 +91,12 @@ enum AuditAction {
   HOME_CREATED
   HOME_UPDATED
   HOME_DELETED
+  DELIVERY_OPTION_CREATED
+  DELIVERY_OPTION_UPDATED
+  DELIVERY_OPTION_DELETED
+  PRODUCT_CREATED
+  PRODUCT_UPDATED
+  PRODUCT_DELETED
 }
 
 enum AuditEntity {
@@ -107,6 +113,8 @@ enum AuditEntity {
   ROLE
   SYSTEM
   HOME
+  DELIVERY_OPTION
+  PRODUCT
 }
 
 /// A customer of the web/mobile app.
@@ -114,8 +122,8 @@ model User {
   id                String             @id @default(cuid())
   name              String
   mobile            String             @unique
-  /// The customer's one location, always picked on the map: the address the map gave for the pin,
-  /// the house/flat/road they added, and the pin (null only for accounts from before pins).
+  /// The customer's one location: the address they typed (or the map's), the house/flat/road they
+  /// added, and the map pin, null without one (the pin is optional everywhere).
   location          String             @default("")
   locationDetails   String             @default("")
   locationLat       Float?
@@ -200,37 +208,45 @@ model RefreshToken {
 }
 
 model Order {
-  id            String             @id @default(cuid())
+  id               String             @id @default(cuid())
   /// Shown as PA-<number>. The sequence starts at 1001 (see the first migration).
-  number        Int                @unique @default(autoincrement())
-  userId        String
-  service       ServiceId
-  status        OrderStatus        @default(PENDING)
+  number           Int                @unique @default(autoincrement())
+  userId           String
+  service          ServiceId
+  status           OrderStatus        @default(PENDING)
   /// One line for lists and notifications.
-  summary       String
-  contactMobile String
-  address       String?
+  summary          String
+  contactMobile    String
+  address          String?
   /// The map pin for `address` (bazar, medicine), if the customer set one.
-  addressLat    Float?
-  addressLng    Float?
-  note          String?
-  scheduledDate DateTime           @db.Date
-  /// HH:mm, Bangladesh time.
-  scheduledTime String
-  itemsTotal    Int
-  serviceFee    Int
-  deliveryFee   Int
-  total         Int
+  addressLat       Float?
+  addressLng       Float?
+  note             String?
+  scheduledDate    DateTime           @db.Date
+  /// HH:mm, Bangladesh time. For an এখনই (asap) order: when it was placed.
+  scheduledTime    String
+  /// Bazar and medicine: the delivery type chosen (Catalog), with its names as they were then.
+  /// Null for shifting, parcel and orders from before delivery types.
+  deliveryOptionId String?
+  deliveryOptionBn String?
+  deliveryOptionEn String?
+  /// এখনই: delivered as soon as possible; the date and time are when the order was placed.
+  deliveryAsap     Boolean            @default(false)
+  itemsTotal       Int
+  serviceFee       Int
+  deliveryFee      Int
+  total            Int
   /// Bazar, medicine and shifting: how many quotes staff have sent. A confirm must name the latest one.
-  quoteVersion  Int                @default(0)
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  user          User               @relation(fields: [userId], references: [id], onDelete: Restrict)
-  items         OrderItem[]
-  shifting      ShiftingDetail?
-  parcel        ParcelDetail?
-  uploads       Upload[]
-  events        OrderStatusEvent[]
+  quoteVersion     Int                @default(0)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  user             User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  deliveryOption   DeliveryOption?    @relation(fields: [deliveryOptionId], references: [id], onDelete: SetNull)
+  items            OrderItem[]
+  shifting         ShiftingDetail?
+  parcel           ParcelDetail?
+  uploads          Upload[]
+  events           OrderStatusEvent[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -358,12 +374,11 @@ model AuditLog {
   @@index([action, createdAt])
 }
 
-/// Fees and rates. A single row with id 1, edited in the admin panel's Catalog page.
+/// Fees and rates. A single row with id 1, edited in the admin panel's Catalog page. The bazar and
+/// medicine delivery charges are their delivery types' (DeliveryOption).
 model Pricing {
   id                    Int      @id @default(1)
   bazarShoppingFee      Int
-  bazarDeliveryFee      Int
-  medicineDeliveryFee   Int
   parcelDeliveryFee     Int
   wagePerLabourer       Int
   loadingRatePerFloor   Int
@@ -382,6 +397,59 @@ model Vehicle {
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   shiftings ShiftingDetail[]
+}
+
+/// A delivery type of the bazar or medicine form (নরমাল, ইমার্জেন্সি, …), made by staff in Catalog.
+/// `asap` (এখনই): the form asks for no date or time; the order is for today, now. Each service
+/// keeps at least one active type. Orders keep the name as it was, so a rename or delete changes no order.
+model DeliveryOption {
+  id        String    @id @default(cuid())
+  service   ServiceId
+  nameBn    String
+  nameEn    String
+  fee       Int
+  asap      Boolean   @default(false)
+  isActive  Boolean   @default(true)
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  orders    Order[]
+
+  @@index([service, sortOrder])
+}
+
+/// A product the bazar or medicine list suggests as the customer types (/admin/products). No price:
+/// staff still price every line in the quote. Picking one fills the row's empty boxes. A bazar product
+/// may belong to a Home category tile (মাছ, মাংস …), whose page lists it with its picture.
+model Product {
+  id             String        @id @default(cuid())
+  service        ServiceId
+  nameBn         String
+  nameEn         String?
+  /// The usual quantity ("1 কেজি").
+  quantity       String?
+  /// Bazar.
+  variety        String?
+  /// Medicine.
+  company        String?
+  category       String?
+  /// Other names and spellings the search also matches ("alu, aloo"); never shown to customers.
+  keywords       String?
+  /// Bazar: the Home category tile it is listed under. Deleting the tile keeps the product, uncategorised.
+  homeCategoryId String?
+  homeCategory   HomeCategory? @relation(fields: [homeCategoryId], references: [id], onDelete: SetNull)
+  isActive       Boolean       @default(true)
+  sortOrder      Int           @default(0)
+  imageKey       String?
+  imageMime      String?
+  imageSize      Int?
+  imageUpdatedAt DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([service, nameBn])
+  @@index([service, isActive, sortOrder])
+  @@index([homeCategoryId, isActive, sortOrder])
 }
 
 /// Simple key/value settings (support phone and WhatsApp link, delivery hours per service).
@@ -441,8 +509,9 @@ model HomeBanner {
   @@index([isActive, sortOrder])
 }
 
-/// A category tile on the customer home page. A tap opens the bazar form; with addsItem it also adds a
-/// list row named after the category. There is no product catalog: staff still price the list.
+/// A category tile on the customer home page. With active products a tap opens its page (the products to
+/// add to the bazar list); otherwise it opens the bazar form, and with addsItem also adds a list row named
+/// after the category. Staff still price the list.
 model HomeCategory {
   id             String    @id @default(cuid())
   nameBn         String
@@ -457,6 +526,7 @@ model HomeCategory {
   imageSize      Int?
   imageUpdatedAt DateTime?
   defaultImage   String?
+  products       Product[]
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../config.dart';
 import '../core/api.dart';
 import '../core/i18n.dart';
+import '../core/messages.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import 'lucide.dart';
@@ -20,42 +21,32 @@ import 'widgets.dart';
 /// Over this many metres, the device's position is only roughly right (typical of Wi-Fi location).
 const _roughAccuracyMeters = 100.0;
 
-/// Opens the map full screen and returns the place picked, or null when cancelled. [onSave] runs
-/// before closing (Profile saves the location there); a failure keeps the map open with its message.
-/// [manual] opens it with the address typed by the customer (ঠিকানা নিজে লিখুন).
+/// Opens আমার লোকেশন full screen and returns the place saved, or null when cancelled. [onSave] runs
+/// before closing (Home and Profile save the location there); a failure keeps the page open with its
+/// message.
 Future<Place?> pickPlace(
   BuildContext context, {
   required String title,
   Place? initial,
-  bool? locate,
-  bool manual = false,
   String? submitLabel,
   Future<void> Function(Place place)? onSave,
 }) {
   return Navigator.of(context, rootNavigator: true).push<Place>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => LocationSheet(title: title, initial: initial, locate: locate ?? initial == null, manual: manual, submitLabel: submitLabel, onSave: onSave),
+      builder: (_) => LocationSheet(title: title, initial: initial, submitLabel: submitLabel, onSave: onSave),
     ),
   );
 }
 
-enum _Lookup { idle, looking, found, failed }
-
-/// Picking a place on the map (the website's components/location-sheet.tsx). The customer moves the
-/// map under a fixed pin; the address comes from the map, or they type it themselves, and they add
-/// an optional house/flat/road. The pin is required either way.
+/// The customer's one location (owner's choice: typed first, because the map that found the phone by
+/// itself troubled customers). The address and an optional house/flat/road are typed; a map pin is
+/// optional, and the map opens only when the customer asks for it.
 class LocationSheet extends ConsumerStatefulWidget {
-  const LocationSheet({super.key, required this.title, this.initial, required this.locate, this.manual = false, this.submitLabel, this.onSave});
+  const LocationSheet({super.key, required this.title, this.initial, this.submitLabel, this.onSave});
 
   final String title;
   final Place? initial;
-
-  /// Start by finding the device (an empty box does).
-  final bool locate;
-
-  /// Start with the address typed by the customer instead of the map's.
-  final bool manual;
   final String? submitLabel;
   final Future<void> Function(Place place)? onSave;
 
@@ -64,25 +55,198 @@ class LocationSheet extends ConsumerStatefulWidget {
 }
 
 class _LocationSheetState extends ConsumerState<LocationSheet> {
-  final _map = MapController();
+  late final _address = TextEditingController(text: widget.initial?.address ?? '');
   late final _details = TextEditingController(text: widget.initial?.details ?? '');
+  late GeoPoint? _pin = widget.initial?.pin;
+  String? _error;
+  bool _saving = false;
 
-  /// The typed address: in manual mode, or the area's name when the map found no address.
-  final _area = TextEditingController();
+  @override
+  void dispose() {
+    _address.dispose();
+    _details.dispose();
+    super.dispose();
+  }
 
-  GeoPoint? _pin;
+  void _changed() {
+    if (_error != null) setState(() => _error = null);
+  }
+
+  Future<void> _pickPin() async {
+    FocusScope.of(context).unfocus();
+    final picked = await Navigator.of(context).push<_PinResult>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => _PinPicker(initial: _pin)),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _pin = picked.pin;
+      _error = null;
+      // The map's address only fills an empty box: it never replaces what the customer typed.
+      final mapAddress = picked.address;
+      if (_address.text.trim().isEmpty && mapAddress != null) _address.text = mapAddress;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final address = _address.text.trim();
+    final details = _details.text.trim();
+    if (address.isEmpty) return setState(() => _error = 'location.address');
+    if (address.length > 300 || details.length > 120) return setState(() => _error = 'field.invalid');
+    final place = Place(address: address, details: details, pin: _pin);
+    if (widget.onSave != null) {
+      setState(() {
+        _saving = true;
+        _error = null;
+      });
+      try {
+        await widget.onSave!(place);
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _error = errorCode(error, formErrorPriority['location']!);
+          });
+        }
+        return;
+      }
+    }
+    if (mounted) Navigator.of(context).pop(place);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = ref.watch(l10nProvider);
+    final pin = _pin;
+
+    return Scaffold(
+      backgroundColor: Kf.surface,
+      appBar: AppBar(
+        title: Text(widget.title),
+        leading: IconButton(tooltip: l.t('বন্ধ করুন', 'Close'), icon: const Icon(LucideIcons.x), onPressed: () => Navigator.of(context).pop()),
+      ),
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LabeledField(
+                    label: l.t('ঠিকানা', 'Address'),
+                    child: TextField(
+                      controller: _address,
+                      onChanged: (_) => _changed(),
+                      maxLength: 300,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.fullStreetAddress],
+                      decoration: InputDecoration(
+                        hintText: l.t('যেমন: মিরপুর ১০, সেকশন ২, ঢাকা', 'e.g. Mirpur 10, Section 2, Dhaka'),
+                        prefixIcon: const Icon(LucideIcons.mapPin, size: 17),
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  LabeledField(
+                    label: l.t('বাসা/ফ্ল্যাট, রোড (ঐচ্ছিক)', 'House, flat, road (optional)'),
+                    child: TextField(
+                      controller: _details,
+                      onChanged: (_) => _changed(),
+                      maxLength: 120,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.streetAddressLine2],
+                      decoration: InputDecoration(hintText: l.t('যেমন: বাসা ১২, রোড ৫, ৩য় তলা', 'e.g. House 12, Road 5, 3rd floor'), counterText: ''),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  if (pin == null) ...[
+                    SecondaryButton(label: l.t('ম্যাপে পিন দিন (ঐচ্ছিক)', 'Add a map pin (optional)'), icon: LucideIcons.map, onPressed: _pickPin),
+                    const SizedBox(height: 6),
+                    Text(l.t('পিন দিলে ডেলিভারিম্যান সহজে খুঁজে পাবেন।', 'A pin helps the rider find you.'), style: const TextStyle(fontSize: 12, color: Kf.muted)),
+                  ] else
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                      decoration: BoxDecoration(color: Kf.surface2, borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.line)),
+                      child: Row(
+                        children: [
+                          const Icon(LucideIcons.mapPin, size: 17, color: Kf.blue),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(l.t('ম্যাপে পিন দেওয়া আছে', 'Map pin added'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
+                          ),
+                          TextButton(onPressed: _pickPin, child: Text(l.t('পরিবর্তন', 'Change'))),
+                          IconButton(
+                            tooltip: l.t('পিন সরান', 'Remove pin'),
+                            icon: const Icon(LucideIcons.trash2, size: 17, color: Kf.muted),
+                            onPressed: () => setState(() {
+                              _pin = null;
+                              _error = null;
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_error != null) ...[const SizedBox(height: 12), FormErrorBox(code: _error)],
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(flex: 10, child: SecondaryButton(label: l.t('বাতিল', 'Cancel'), onPressed: () => Navigator.of(context).pop())),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 16,
+                        child: PrimaryButton(
+                          label: _saving ? l.t('অপেক্ষা করুন…', 'Please wait…') : (widget.submitLabel ?? l.t('এই লোকেশন ব্যবহার করুন', 'Use this location')),
+                          icon: LucideIcons.check,
+                          busy: _saving,
+                          onPressed: _submit,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A pin from the map, with the map's address for it when the lookup found one.
+class _PinResult {
+  const _PinResult(this.pin, this.address);
+
+  final GeoPoint pin;
+  final String? address;
+}
+
+enum _Lookup { idle, looking, found, failed }
+
+/// Putting the pin on the map: the customer moves the map under a fixed pin. It finds the phone only
+/// when Current location is tapped, never by itself. The map's address is shown only as a guide.
+class _PinPicker extends ConsumerStatefulWidget {
+  const _PinPicker({this.initial});
+
+  final GeoPoint? initial;
+
+  @override
+  ConsumerState<_PinPicker> createState() => _PinPickerState();
+}
+
+class _PinPickerState extends ConsumerState<_PinPicker> {
+  final _map = MapController();
+
+  late GeoPoint? _pin = widget.initial;
   String _address = '';
   _Lookup _lookup = _Lookup.idle;
-
-  /// The customer chose to type the address; the map's address is then only kept for switching back.
-  late bool _manual = widget.manual;
-  bool get _typing => _manual || _lookup == _Lookup.failed;
   bool _locating = false;
-  bool _movedByHand = false;
   double? _accuracy;
   String? _error;
   bool _openSettings = false;
-  bool _saving = false;
 
   Timer? _debounce;
   CancelToken? _inFlight;
@@ -92,37 +256,29 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
   void initState() {
     super.initState();
     final initial = widget.initial;
-    if (initial != null) {
-      // Its address is already known: no lookup until the map moves.
-      _pin = initial.pin;
-      _lookedUp = initial.pin;
-      _address = initial.address;
-      _lookup = _Lookup.found;
-    }
-    if (widget.locate) {
-      // From the first frame, so the map's opening position isn't taken for the customer's place.
-      _locating = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _findMe(auto: true));
-    }
+    // The pin already set: show its address.
+    if (initial != null) WidgetsBinding.instance.addPostFrameCallback((_) => _settle(initial));
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _inFlight?.cancel();
-    _details.dispose();
-    _area.dispose();
     super.dispose();
   }
 
   static double _round6(double value) => (value * 1e6).round() / 1e6;
 
   void _onMove(LatLng center, bool hasGesture) {
-    // While the phone is still being located there is no pin yet: the map's own opening position
-    // (Dhaka) is not the customer's place. _findMe settles the pin itself.
-    if (!hasGesture && _pin == null && _locating) return;
-    if (hasGesture && !_movedByHand) setState(() => _movedByHand = true);
-    if (hasGesture && _accuracy != null) setState(() => _accuracy = null);
+    // Only the customer's own moves place the pin: the map's opening position (Dhaka) is not their
+    // place, and _findMe settles the pin itself.
+    if (!hasGesture) return;
+    if (_accuracy != null || _error != null) {
+      setState(() {
+        _accuracy = null;
+        _error = null;
+      });
+    }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), () => _settle(GeoPoint(_round6(center.latitude), _round6(center.longitude))));
   }
@@ -138,7 +294,6 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
     setState(() {
       _lookup = _Lookup.looking;
       _address = '';
-      _error = null;
     });
     ref
         .read(apiProvider)
@@ -156,8 +311,8 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
         });
   }
 
-  /// [auto]: the lookup on opening, which gives way if the customer already moved the map.
-  Future<void> _findMe({bool auto = false}) async {
+  /// Only on a tap of Current location.
+  Future<void> _findMe() async {
     setState(() {
       _locating = true;
       _error = null;
@@ -172,13 +327,13 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)),
       );
-      if (!mounted || (auto && _movedByHand)) return;
+      if (!mounted) return;
       final zoom = max(_map.camera.zoom, 17.0);
       _map.move(LatLng(position.latitude, position.longitude), zoom);
       setState(() => _accuracy = position.accuracy);
       _settle(GeoPoint(_round6(position.latitude), _round6(position.longitude)));
     } catch (error) {
-      if (!mounted || (auto && _movedByHand)) return;
+      if (!mounted) return;
       setState(() {
         _error = 'location.unavailable';
         _openSettings = error is _LocationOff && error.settings;
@@ -188,30 +343,11 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
     }
   }
 
-  Future<void> _submit() async {
+  void _confirm() {
     final pin = _pin;
     if (pin == null) return setState(() => _error = 'location.pin');
-    if ((!_manual && _lookup == _Lookup.looking) || _saving) return;
-    final typing = _typing;
-    final address = (typing ? _area.text : _address).trim();
-    if (address.isEmpty) return setState(() => _error = typing ? 'location.address' : 'location.pin');
-    if (address.length > 300 || _details.text.trim().length > 120) return setState(() => _error = 'field.invalid');
-    final place = Place(address: address, details: _details.text.trim(), pin: pin);
-    if (widget.onSave != null) {
-      setState(() => _saving = true);
-      try {
-        await widget.onSave!(place);
-      } catch (error) {
-        if (mounted) {
-          setState(() {
-            _saving = false;
-            _error = errorCode(error, const ['location.required']);
-          });
-        }
-        return;
-      }
-    }
-    if (mounted) Navigator.of(context).pop(place);
+    final address = _lookup == _Lookup.found && _address.trim().isNotEmpty ? _address.trim() : null;
+    Navigator.of(context).pop(_PinResult(pin, address));
   }
 
   String _offBy(L10n l) {
@@ -229,19 +365,19 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
       final pin = _pin;
       if (pin != null && _lookup != _Lookup.failed) _settle(pin, force: true);
     });
-    final start = widget.initial?.pin ?? dhakaCenter;
+    final start = widget.initial ?? dhakaCenter;
     final rough = (_accuracy ?? 0) > _roughAccuracyMeters;
 
     return Scaffold(
       backgroundColor: Kf.surface,
       appBar: AppBar(
-        title: Text(widget.title),
+        title: Text(l.t('ম্যাপে পিন দিন', 'Map pin')),
         leading: IconButton(tooltip: l.t('বন্ধ করুন', 'Close'), icon: const Icon(LucideIcons.x), onPressed: () => Navigator.of(context).pop()),
       ),
       body: Column(
         children: [
           Expanded(
-            flex: 11,
+            flex: 3,
             child: Stack(
               children: [
                 FlutterMap(
@@ -291,7 +427,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                     shadowColor: const Color(0x4010213A),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(999),
-                      onTap: _locating ? null : () => _findMe(),
+                      onTap: _locating ? null : _findMe,
                       child: Container(
                         height: 44,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -316,7 +452,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
             ),
           ),
           Expanded(
-            flex: 10,
+            flex: 2,
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + MediaQuery.paddingOf(context).bottom),
               child: Column(
@@ -332,92 +468,33 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                     style: TextStyle(fontSize: 12.5, color: rough ? Kf.orangeInk : Kf.muted, height: 1.5),
                   ),
                   const SizedBox(height: 12),
-                  if (_typing) ...[
-                    LabeledField(
-                      label: _manual ? l.t('ঠিকানা', 'Address') : l.t('এলাকা', 'Area'),
-                      child: TextField(
-                        controller: _area,
-                        maxLength: 300,
-                        onChanged: (_) {
-                          if (_error != null) setState(() => _error = null);
-                        },
-                        decoration: InputDecoration(
-                          hintText: _manual ? l.t('যেমন: মিরপুর ১০, সেকশন ২, ঢাকা', 'e.g. Mirpur 10, Section 2, Dhaka') : l.t('যেমন: মিরপুর ১০, ঢাকা', 'e.g. Mirpur 10, Dhaka'),
-                          counterText: '',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _manual
-                          ? l.t('ম্যাপে পিনটিও এই ঠিকানায় বসান, যাতে ডেলিভারিম্যান খুঁজে পান।', 'Also put the pin on this address so the rider can find it.')
-                          : l.t('ম্যাপে এই জায়গার ঠিকানা পাওয়া যায়নি, এলাকার নাম লিখুন।', "The map has no address for this place. Enter the area's name."),
-                      style: const TextStyle(fontSize: 12, color: Kf.muted),
-                    ),
-                    if (_manual && _lookup != _Lookup.failed)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () => setState(() {
-                            _manual = false;
-                            _error = null;
-                          }),
-                          icon: const Icon(LucideIcons.map, size: 15),
-                          label: Text(l.t('ম্যাপের ঠিকানা ব্যবহার করুন', 'Use the address from the map')),
-                        ),
-                      ),
-                  ] else ...[
-                    LabeledField(
-                      label: l.t('ম্যাপের ঠিকানা', 'Address from the map'),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                        decoration: BoxDecoration(color: Kf.surface2, borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.line)),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Padding(padding: EdgeInsets.only(top: 2), child: Icon(LucideIcons.mapPin, size: 15, color: Kf.blue)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  _lookup == _Lookup.looking
-                                      ? l.t('ম্যাপ থেকে ঠিকানা খোঁজা হচ্ছে…', 'Looking up the address…')
-                                      : _address.isNotEmpty
-                                      ? _address
-                                      : _locating && _pin == null
-                                      ? l.t('আপনার বর্তমান লোকেশন খোঁজা হচ্ছে…', 'Finding your current location…')
-                                      : l.t('ম্যাপ সরিয়ে বা বর্তমান লোকেশন চেপে জায়গাটি বাছুন।', 'Move the map or tap Current location to pick the place.'),
-                                  style: TextStyle(fontSize: 13.5, height: 1.5, color: _address.isNotEmpty ? Kf.ink : Kf.muted),
-                                ),
+                  LabeledField(
+                    label: l.t('ম্যাপের ঠিকানা', 'Address from the map'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(color: Kf.surface2, borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.line)),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(padding: EdgeInsets.only(top: 2), child: Icon(LucideIcons.mapPin, size: 15, color: Kf.blue)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                switch (_lookup) {
+                                  _Lookup.looking => l.t('ম্যাপ থেকে ঠিকানা খোঁজা হচ্ছে…', 'Looking up the address…'),
+                                  _Lookup.found when _address.isNotEmpty => _address,
+                                  _Lookup.failed => l.t('ম্যাপে এই জায়গার ঠিকানা পাওয়া যায়নি।', 'The map has no address for this place.'),
+                                  _ when _locating => l.t('আপনার বর্তমান লোকেশন খোঁজা হচ্ছে…', 'Finding your current location…'),
+                                  _ => l.t('ম্যাপ সরিয়ে বা বর্তমান লোকেশন চেপে জায়গাটি বাছুন।', 'Move the map or tap Current location to pick the place.'),
+                                },
+                                style: TextStyle(fontSize: 13.5, height: 1.5, color: _lookup == _Lookup.found && _address.isNotEmpty ? Kf.ink : Kf.muted),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => setState(() {
-                          _manual = true;
-                          _area.text = _address;
-                          _error = null;
-                        }),
-                        icon: const Icon(LucideIcons.fileText, size: 15),
-                        label: Text(l.t('ঠিকানা নিজে লিখুন', 'Type the address yourself')),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  LabeledField(
-                    label: l.t('বাসা/ফ্ল্যাট, রোড (ঐচ্ছিক)', 'House, flat, road (optional)'),
-                    child: TextField(
-                      controller: _details,
-                      maxLength: 120,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const [AutofillHints.streetAddressLine2],
-                      decoration: InputDecoration(hintText: l.t('যেমন: বাসা ১২, রোড ৫, ৩য় তলা', 'e.g. House 12, Road 5, 3rd floor'), counterText: ''),
                     ),
                   ),
                   if (_error != null) ...[
@@ -447,10 +524,9 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                       Expanded(
                         flex: 16,
                         child: PrimaryButton(
-                          label: _saving ? l.t('অপেক্ষা করুন…', 'Please wait…') : (widget.submitLabel ?? l.t('এই লোকেশন ব্যবহার করুন', 'Use this location')),
+                          label: l.t('এই জায়গায় পিন দিন', 'Put the pin here'),
                           icon: LucideIcons.check,
-                          busy: _saving,
-                          onPressed: (!_manual && _lookup == _Lookup.looking) || (_locating && _pin == null) ? null : _submit,
+                          onPressed: _locating && _pin == null ? null : _confirm,
                         ),
                       ),
                     ],

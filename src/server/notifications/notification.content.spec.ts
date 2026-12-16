@@ -1,4 +1,4 @@
-import { billBreakdown, customerConfirmedContent, feeChanges, quotedContent } from './notification.content'
+import { billBreakdown, customerConfirmedContent, feeChanges, orderCreatedContent, quotedContent } from './notification.content'
 
 const order = {
   id: 'ord_1',
@@ -45,5 +45,27 @@ describe('quote notifications', () => {
 
   it('tells staff when to deliver once the customer confirms', () => {
     expect(customerConfirmedContent(order, 'BOOKED').body.en).toBe('Rahim confirmed the price · Tk 880 · delivery 2026-10-18, 08:30.')
+  })
+})
+
+describe('delivery types', () => {
+  const emergency = { ...order, deliveryOptionBn: 'ইমার্জেন্সি', deliveryOptionEn: 'Emergency', deliveryAsap: true }
+
+  it('names the type in the new-order message, and flags এখনই in its title', () => {
+    expect(orderCreatedContent(emergency)).toMatchObject({
+      title: { bn: 'নতুন অর্ডার PA-1042 (এখনই)', en: 'New order PA-1042 (ASAP)' },
+      body: { bn: 'কাঁচা বাজার · ইমার্জেন্সি (এখনই) · Rahim · দাম দিতে হবে', en: 'Fresh market · Emergency (ASAP) · Rahim · needs pricing' },
+    })
+    const normal = orderCreatedContent({ ...order, deliveryOptionBn: 'নরমাল', deliveryOptionEn: null, deliveryAsap: false })
+    expect(normal.title.en).toBe('New order PA-1042')
+    expect(normal.body.en).toBe('Fresh market · নরমাল · Rahim · needs pricing')
+    expect(orderCreatedContent(order).body.en).toBe('Fresh market · Rahim · needs pricing')
+  })
+
+  it('says as soon as possible, not the time it was placed, once the customer confirms', () => {
+    expect(customerConfirmedContent(emergency, 'BOOKED').body).toEqual({
+      bn: 'Rahim দাম কনফার্ম করেছেন · মোট 880 টাকা · ডেলিভারি যত দ্রুত সম্ভব।',
+      en: 'Rahim confirmed the price · Tk 880 · delivery as soon as possible.',
+    })
   })
 })

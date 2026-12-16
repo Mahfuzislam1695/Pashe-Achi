@@ -7,6 +7,14 @@ export type Text = { bn: string; en: string }
 export const SERVICE_IDS = ['bazar', 'shifting', 'medicine', 'parcel'] as const
 export type ServiceId = (typeof SERVICE_IDS)[number]
 
+/**
+ * The services ordered as a list of lines (কাঁচা বাজার, জরুরী ঔষুধ). Their forms offer the delivery
+ * types staff make in Catalog (নরমাল, ইমার্জেন্সি, …) and suggest the products staff set up.
+ */
+export const LIST_SERVICES = ['bazar', 'medicine'] as const satisfies readonly ServiceId[]
+export type ListService = (typeof LIST_SERVICES)[number]
+export const isListService = (service: ServiceId): service is ListService => (LIST_SERVICES as readonly ServiceId[]).includes(service)
+
 export const ORDER_STATUSES = ['PENDING', 'QUOTED', 'BOOKED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 
@@ -90,7 +98,7 @@ export const ACTOR_TYPES = ['CUSTOMER', 'ADMIN', 'SYSTEM'] as const
 export type ActorType = (typeof ACTOR_TYPES)[number]
 
 /** The kinds of record the history log (AuditLog) is about. */
-export const AUDIT_ENTITIES = ['ORDER', 'CUSTOMER', 'STAFF', 'PRICING', 'VEHICLE', 'SUPPORT', 'ANNOUNCEMENT', 'DELIVERY_HOURS', 'OFFER', 'CUSTOMER_AUTH', 'ROLE', 'SYSTEM', 'HOME'] as const
+export const AUDIT_ENTITIES = ['ORDER', 'CUSTOMER', 'STAFF', 'PRICING', 'VEHICLE', 'SUPPORT', 'ANNOUNCEMENT', 'DELIVERY_HOURS', 'OFFER', 'CUSTOMER_AUTH', 'ROLE', 'SYSTEM', 'HOME', 'DELIVERY_OPTION', 'PRODUCT'] as const
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number]
 
 /** Every action the history log records (same order as the AuditAction enum in schema.prisma). */
@@ -135,6 +143,12 @@ export const AUDIT_ACTIONS = [
   'HOME_CREATED',
   'HOME_UPDATED',
   'HOME_DELETED',
+  'DELIVERY_OPTION_CREATED',
+  'DELIVERY_OPTION_UPDATED',
+  'DELIVERY_OPTION_DELETED',
+  'PRODUCT_CREATED',
+  'PRODUCT_UPDATED',
+  'PRODUCT_DELETED',
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 
@@ -164,6 +178,8 @@ export const AUDIT_ACTIONS_BY_ENTITY: Record<AuditEntity, readonly AuditAction[]
   ROLE: ['ROLE_CREATED', 'ROLE_UPDATED', 'ROLE_DELETED'],
   SYSTEM: ['SYSTEM_BACKUP_DOWNLOADED', 'APK_UPLOADED', 'APK_REMOVED'],
   HOME: ['HOME_CREATED', 'HOME_UPDATED', 'HOME_DELETED'],
+  DELIVERY_OPTION: ['DELIVERY_OPTION_CREATED', 'DELIVERY_OPTION_UPDATED', 'DELIVERY_OPTION_DELETED'],
+  PRODUCT: ['PRODUCT_CREATED', 'PRODUCT_UPDATED', 'PRODUCT_DELETED'],
 }
 
 /** Where the REST API lives on the one server: /api/v1. The pages call it on their own origin. */

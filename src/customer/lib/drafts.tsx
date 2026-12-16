@@ -1,6 +1,7 @@
 'use client'
 
-import { createContext, type Dispatch, type SetStateAction, useContext, useEffect, useState } from 'react'
+import type { ProductDto } from '@/shared'
+import { createContext, type Dispatch, type SetStateAction, useContext, useEffect, useReducer, useState } from 'react'
 
 const DraftsContext = createContext<Map<string, unknown> | null>(null)
 
@@ -14,21 +15,63 @@ export function DraftsProvider({ children }: { children: React.ReactNode }) {
   return <DraftsContext.Provider value={store}>{children}</DraftsContext.Provider>
 }
 
-const PENDING_BAZAR_ITEMS = 'bazar:pending'
+/** A bazar list row from outside the form: an item and, from a product, its usual quantity and variety. */
+export type BazarItem = { name: string; quantity?: string; variety?: string }
 
-/** Queues an item (a Home category or search) for the bazar form, which adds it as a row when it opens. */
-export function useAddToBazar(): (name: string) => void {
+/** The row a product becomes on the bazar list, named in the page's language. */
+export const productItem = (product: ProductDto, name: string): BazarItem => ({
+  name,
+  ...(product.quantity ? { quantity: product.quantity } : {}),
+  ...(product.variety ? { variety: product.variety } : {}),
+})
+
+const PENDING_BAZAR_ITEMS = 'bazar:pending'
+/** The bazar form's draft (useDraft('bazar') in features/bazar.tsx); only its rows matter here. */
+const BAZAR_DRAFT = 'bazar'
+
+const asItem = (item: string | BazarItem): BazarItem => (typeof item === 'string' ? { name: item } : item)
+
+/** Queues an item (a Home category, search or product) for the bazar form, which adds it as a row when it opens. */
+export function useAddToBazar(): (item: string | BazarItem) => void {
   const store = useContext(DraftsContext)
-  return name => store?.set(PENDING_BAZAR_ITEMS, [...((store.get(PENDING_BAZAR_ITEMS) as string[] | undefined) ?? []), name])
+  return item => store?.set(PENDING_BAZAR_ITEMS, [...((store.get(PENDING_BAZAR_ITEMS) as BazarItem[] | undefined) ?? []), asItem(item)])
 }
 
 /** Hands the queued bazar items over once and empties the queue. */
-export function useTakeBazarItems(): () => string[] {
+export function useTakeBazarItems(): () => BazarItem[] {
   const store = useContext(DraftsContext)
   return () => {
-    const items = (store?.get(PENDING_BAZAR_ITEMS) as string[] | undefined) ?? []
+    const items = (store?.get(PENDING_BAZAR_ITEMS) as BazarItem[] | undefined) ?? []
     store?.delete(PENDING_BAZAR_ITEMS)
     return items
+  }
+}
+
+/**
+ * The bazar list as a category page sees it: the items on it, queued for the form or already in its
+ * draft, and adding or removing one. The form is not open meanwhile, so the store holds the one copy.
+ */
+export function useBazarPicks() {
+  const store = useContext(DraftsContext)
+  const [, refresh] = useReducer((count: number) => count + 1, 0)
+  const queued = () => (store?.get(PENDING_BAZAR_ITEMS) as BazarItem[] | undefined) ?? []
+  const draft = () => store?.get(BAZAR_DRAFT) as { rows: Record<string, string>[] } | undefined
+  const names = new Set([...queued(), ...(draft()?.rows ?? [])].map(row => row.name?.trim()).filter((name): name is string => !!name))
+  return {
+    /** How many items the list has. */
+    count: names.size,
+    has: (name: string) => names.has(name.trim()),
+    add: (item: BazarItem) => {
+      store?.set(PENDING_BAZAR_ITEMS, [...queued(), item])
+      refresh()
+    },
+    remove: (name: string) => {
+      const same = (row: { name?: string }) => row.name?.trim() === name.trim()
+      store?.set(PENDING_BAZAR_ITEMS, queued().filter(item => !same(item)))
+      const current = draft()
+      if (current) store?.set(BAZAR_DRAFT, { ...current, rows: current.rows.filter(row => !same(row)) })
+      refresh()
+    },
   }
 }
 

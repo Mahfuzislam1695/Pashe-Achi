@@ -9,6 +9,9 @@ final catalogProvider = FutureProvider<Catalog>((ref) => ref.watch(apiProvider).
 /// What the home page shows, as staff set it on /admin/home (public).
 final homeProvider = FutureProvider<HomeContent>((ref) => ref.watch(apiProvider).home());
 
+/// A Home category's page (মাছ → রুই, ইলিশ …), fresh each time it opens.
+final categoryProductsProvider = FutureProvider.autoDispose.family<CategoryProducts, String>((ref, id) => ref.watch(apiProvider).categoryProducts(id));
+
 /// Today's running offers (public).
 final offersProvider = FutureProvider<List<Offer>>((ref) => ref.watch(apiProvider).offers());
 

@@ -1,6 +1,11 @@
 import { toAmount } from './format'
 
-/** Fees and rates in taka. The API stores one row of these; admins edit it in Catalog. */
+/**
+ * Fees and rates in taka. The API stores one row of these; admins edit it in Catalog (ফি ও রেট).
+ * `bazarDeliveryFee` and `medicineDeliveryFee` are not stored: the API fills them with the charge of
+ * each service's default delivery type (`defaultDeliveryOption`), what the landing page, the banners
+ * and app 1.0.0 show; an order's charge is its chosen type's.
+ */
 export interface Pricing {
   bazarShoppingFee: number
   bazarDeliveryFee: number
@@ -11,7 +16,12 @@ export interface Pricing {
   unloadingRatePerFloor: number
 }
 
-/** The defaults from the paper sketches. Used to seed the database. */
+/** What the Pricing row stores, and PUT /admin/catalog/pricing takes: everything but the delivery types' charges. */
+export type StoredPricing = Omit<Pricing, 'bazarDeliveryFee' | 'medicineDeliveryFee'>
+
+export const storedPricing = ({ bazarDeliveryFee: _bazar, medicineDeliveryFee: _medicine, ...stored }: Pricing): StoredPricing => stored
+
+/** The defaults from the paper sketches. Used to seed the database (the delivery charges seed the নরমাল delivery types). */
 export const DEFAULT_PRICING: Pricing = {
   bazarShoppingFee: 150,
   bazarDeliveryFee: 80,
@@ -56,11 +66,12 @@ const bill = (itemsTotal: number, serviceFee: number, deliveryFee: number): Bill
 
 const sum = (prices: readonly (number | string | null | undefined)[]) => prices.reduce<number>((total, price) => total + toAmount(price), 0)
 
-export const calcBazar = (pricing: Pricing, prices: readonly (number | string | null | undefined)[]) =>
-  bill(sum(prices), pricing.bazarShoppingFee, pricing.bazarDeliveryFee)
+/** The delivery charge is the chosen delivery type's (left out: the default type's). */
+export const calcBazar = (pricing: Pricing, prices: readonly (number | string | null | undefined)[], deliveryFee = pricing.bazarDeliveryFee) =>
+  bill(sum(prices), pricing.bazarShoppingFee, deliveryFee)
 
-export const calcMedicine = (pricing: Pricing, prices: readonly (number | string | null | undefined)[]) =>
-  bill(sum(prices), 0, pricing.medicineDeliveryFee)
+export const calcMedicine = (pricing: Pricing, prices: readonly (number | string | null | undefined)[], deliveryFee = pricing.medicineDeliveryFee) =>
+  bill(sum(prices), 0, deliveryFee)
 
 export interface ShiftingInput {
   /** Null until staff price the vehicle by distance: the bill is then labour and floors only. */

@@ -1,7 +1,7 @@
 'use client'
 
 import { isApiError } from '@/api-client'
-import { type GeoPoint, isAwaitingPrice, mapLink, type OrderDetail, type ServiceId, SERVICE_LABELS } from '@/shared'
+import { ASAP_LABEL, type GeoPoint, isAwaitingPrice, mapLink, type OrderDetail, type ServiceId, SERVICE_LABELS } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, ClipboardList, FileText, MapPin, PackageCheck, Pill, ShoppingBag, Truck, X } from 'lucide-react'
 import Link from 'next/link'
@@ -220,7 +220,8 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
           <dl className="detail-grid">
             <dt>{order.service === 'shifting' ? t('শিফটিং এর সময়', 'Shifting time') : t('ডেলিভারি', 'Delivery')}</dt>
             <dd>
-              {formatDate(order.scheduledDate)} · {order.scheduledTime}
+              {order.delivery && <strong className="delivery-type">{text(order.delivery.name)}</strong>}
+              {order.delivery?.asap ? text(ASAP_LABEL) : `${formatDate(order.scheduledDate)} · ${order.scheduledTime}`}
             </dd>
             {order.address && (
               <>

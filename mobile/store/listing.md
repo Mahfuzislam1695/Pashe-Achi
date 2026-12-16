@@ -29,7 +29,7 @@ Kingfisher does your fresh market shopping, brings emergency medicine, delivers 
 
 **Know the moment it changes.** You get a notification when your price is ready, when the order is booked, and when it is on the way.
 
-**Every address from the map.** Pick each place on the map, add your house or flat number, and the rider finds you.
+**Just type your address.** Write it once with your house or flat number, and every order starts with it. Add a map pin if you like, so the rider finds you even faster.
 
 **বাংলা and English**, with one tap. Chat on WhatsApp or call us from any screen.
 
@@ -46,7 +46,7 @@ Kingfisher does your fresh market shopping, brings emergency medicine, delivers 
 
 **প্রতিটি ধাপে নোটিফিকেশন।** দাম জানালে, অর্ডার বুক হলে আর রওনা হলে ফোনে নোটিফিকেশন পাবেন।
 
-**ঠিকানা ম্যাপ থেকে।** প্রতিটি জায়গা ম্যাপে বাছুন, বাসা বা ফ্ল্যাট নম্বর যোগ করুন। ডেলিভারি কর্মী সহজেই আপনাকে খুঁজে পাবেন।
+**ঠিকানা লিখে দিন।** বাসা বা ফ্ল্যাট নম্বরসহ একবার ঠিকানা লিখুন, প্রতিটি অর্ডারে তা আগে থেকেই বসানো থাকবে। চাইলে ম্যাপে পিনও দিতে পারেন, ডেলিভারি কর্মী আরও সহজে খুঁজে পাবেন।
 
 **বাংলা ও English** এক ট্যাপে। যেকোনো স্ক্রিন থেকে WhatsApp-এ চ্যাট বা কল করুন।
 

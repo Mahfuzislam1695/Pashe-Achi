@@ -26,15 +26,23 @@ class DraftController<T> extends Notifier<T> {
 typedef Rows = List<Map<String, String>>;
 
 class BazarDraft {
-  const BazarDraft({this.place, this.mobile = '', this.schedule = const Schedule(), this.rows = const [{}]});
+  const BazarDraft({this.place, this.mobile = '', this.deliveryOptionId, this.schedule = const Schedule(), this.rows = const [{}]});
 
   final Place? place;
   final String mobile;
+
+  /// The delivery type chosen; null (or one no longer offered) is the default type.
+  final String? deliveryOptionId;
   final Schedule schedule;
   final Rows rows;
 
-  BazarDraft copyWith({Place? place, String? mobile, Schedule? schedule, Rows? rows}) =>
-      BazarDraft(place: place ?? this.place, mobile: mobile ?? this.mobile, schedule: schedule ?? this.schedule, rows: rows ?? this.rows);
+  BazarDraft copyWith({Place? place, String? mobile, String? deliveryOptionId, Schedule? schedule, Rows? rows}) => BazarDraft(
+    place: place ?? this.place,
+    mobile: mobile ?? this.mobile,
+    deliveryOptionId: deliveryOptionId ?? this.deliveryOptionId,
+    schedule: schedule ?? this.schedule,
+    rows: rows ?? this.rows,
+  );
 }
 
 class ShiftingDraft {
@@ -60,17 +68,29 @@ class ShiftingDraft {
 }
 
 class MedicineDraft {
-  const MedicineDraft({this.place, this.mobile = '', this.schedule = const Schedule(), this.prescription, this.rows = const [{}]});
+  const MedicineDraft({this.place, this.mobile = '', this.deliveryOptionId, this.schedule = const Schedule(), this.prescription, this.rows = const [{}]});
 
   final Place? place;
   final String mobile;
+
+  /// The delivery type chosen; null (or one no longer offered) is the default type.
+  final String? deliveryOptionId;
   final Schedule schedule;
   final UploadInfo? prescription;
   final Rows rows;
 
-  MedicineDraft copyWith({Place? place, String? mobile, Schedule? schedule, UploadInfo? prescription, bool clearPrescription = false, Rows? rows}) => MedicineDraft(
+  MedicineDraft copyWith({
+    Place? place,
+    String? mobile,
+    String? deliveryOptionId,
+    Schedule? schedule,
+    UploadInfo? prescription,
+    bool clearPrescription = false,
+    Rows? rows,
+  }) => MedicineDraft(
     place: place ?? this.place,
     mobile: mobile ?? this.mobile,
+    deliveryOptionId: deliveryOptionId ?? this.deliveryOptionId,
     schedule: schedule ?? this.schedule,
     prescription: clearPrescription ? null : (prescription ?? this.prescription),
     rows: rows ?? this.rows,
@@ -103,10 +123,29 @@ final bazarDraftProvider = NotifierProvider<DraftController<BazarDraft>, BazarDr
 
 /// Puts an item (a Home category or search) on the bazar list as a new row, after the filled ones
 /// (the website's useAddToBazar).
-void addBazarItem(WidgetRef ref, String name) {
+void addBazarItem(WidgetRef ref, String name) => addBazarRow(ref, {'name': name});
+
+/// Puts a row on the bazar list after the filled ones: a product with its usual quantity and variety.
+void addBazarRow(WidgetRef ref, Map<String, String> row) {
   final draft = ref.read(bazarDraftProvider);
-  ref.read(bazarDraftProvider.notifier).set(draft.copyWith(rows: [...draft.rows.where(isRowStarted), {'name': name}]));
+  ref.read(bazarDraftProvider.notifier).set(draft.copyWith(rows: [...draft.rows.where(isRowStarted), row]));
 }
+
+/// The row a product becomes on the bazar list, named in the app's language.
+Map<String, String> productRow(Product product, String name) => {'name': name, 'quantity': ?product.quantity, 'variety': ?product.variety};
+
+/// Takes every row with this name off the bazar list (a category page's second tap).
+void removeBazarItem(WidgetRef ref, String name) {
+  final draft = ref.read(bazarDraftProvider);
+  final rows = draft.rows.where((row) => (row['name'] ?? '').trim() != name.trim()).toList();
+  ref.read(bazarDraftProvider.notifier).set(draft.copyWith(rows: rows.isEmpty ? [{}] : rows));
+}
+
+/// The names on the bazar list, for a category page's "on the list" marks and count.
+Set<String> bazarNames(BazarDraft draft) => {
+  for (final row in draft.rows)
+    if ((row['name'] ?? '').trim().isNotEmpty) row['name']!.trim(),
+};
 
 final shiftingDraftProvider = NotifierProvider<DraftController<ShiftingDraft>, ShiftingDraft>(
   () => DraftController((c) => ShiftingDraft(loading: c?.location)),

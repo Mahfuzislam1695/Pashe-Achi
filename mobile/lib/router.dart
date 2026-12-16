@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/notifications.dart';
 import 'core/session.dart';
 import 'features/auth/auth_screens.dart';
+import 'features/home/category_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/notifications/notifications_screen.dart';
 import 'features/offers/offers_screen.dart';
@@ -65,6 +66,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/orders/:id', builder: (_, state) => OrderDetailScreen(id: state.pathParameters['id']!)),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: '/offers', builder: (_, _) => const OffersScreen()),
+      // A কাঁচা বাজার category's page (মাছ → রুই, ইলিশ …), opened from Home and the bazar form.
+      GoRoute(path: '/category/:id', builder: (_, state) => CategoryScreen(id: state.pathParameters['id']!)),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
     ],
   );

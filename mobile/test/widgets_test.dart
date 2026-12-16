@@ -8,8 +8,11 @@ import 'package:kingfisher/core/i18n.dart';
 import 'package:kingfisher/core/models.dart';
 import 'package:kingfisher/core/notifications.dart';
 import 'package:kingfisher/core/session.dart';
+import 'package:kingfisher/core/validation.dart';
 import 'package:kingfisher/features/auth/auth_screens.dart';
+import 'package:kingfisher/features/home/category_screen.dart';
 import 'package:kingfisher/features/orders/order_detail_screen.dart';
+import 'package:kingfisher/features/services/drafts.dart';
 import 'package:kingfisher/ui/forms.dart';
 import 'package:kingfisher/ui/page.dart';
 import 'package:kingfisher/ui/theme.dart';
@@ -31,6 +34,13 @@ Catalog catalog({bool passwordOn = false}) => Catalog.fromJson({
   'support': {'phone': '+8801700000000', 'whatsapp': 'https://wa.me/8801700000000'},
   'deliveryHours': {'bazar': [], 'shifting': [], 'medicine': [], 'parcel': []},
   'customerAuth': {'password': passwordOn},
+  'deliveryOptions': {
+    'bazar': [
+      {'id': 'normal', 'service': 'bazar', 'name': {'bn': 'নরমাল', 'en': 'Normal'}, 'fee': 80, 'asap': false, 'isActive': true, 'sortOrder': 0},
+      {'id': 'emergency', 'service': 'bazar', 'name': {'bn': 'ইমার্জেন্সি', 'en': 'Emergency'}, 'fee': 200, 'asap': true, 'isActive': true, 'sortOrder': 1},
+    ],
+    'medicine': [],
+  },
 });
 
 class FakeApi extends Api {
@@ -47,6 +57,20 @@ class FakeApi extends Api {
     confirmed.add((total, quoteVersion));
     return detail;
   }
+}
+
+/// A Home category's page: মাছ with two fish, without pictures (no network in a test).
+class CategoryApi extends Api {
+  CategoryApi() : super(TokenStore(), onSessionEnded: (_) {}, onCustomer: (_) {});
+
+  @override
+  Future<CategoryProducts> categoryProducts(String id) async => CategoryProducts.fromJson({
+    'category': {'id': id, 'name': {'bn': 'মাছ', 'en': 'Fish'}, 'tone': 'blue', 'addsItem': true, 'imageUrl': null, 'productCount': 2},
+    'products': [
+      {'id': 'p1', 'service': 'bazar', 'name': {'bn': 'রুই', 'en': 'Rohu'}, 'quantity': '1 kg', 'variety': 'Local', 'imageUrl': null},
+      {'id': 'p2', 'service': 'bazar', 'name': {'bn': 'ইলিশ', 'en': 'Hilsa'}, 'quantity': '1 kg', 'variety': null, 'imageUrl': null},
+    ],
+  });
 }
 
 class FakePush extends PushService {
@@ -88,6 +112,46 @@ OrderDetail quoted() => OrderDetail.fromJson({
 });
 
 void main() {
+  testWidgets('an এখনই delivery type takes the place of the date and time', (tester) async {
+    final options = catalog().deliveryOptionsOf(ServiceId.bazar);
+    String? chosen;
+    await tester.pumpWidget(
+      app(
+        StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            body: ListDeliveryField(
+              options: options,
+              option: pickDeliveryOption(options, chosen),
+              onOption: (id) => setState(() => chosen = id),
+              schedule: const Schedule(),
+              onSchedule: (_) {},
+              tone: ServiceTone.of(ServiceId.bazar),
+            ),
+          ),
+        ),
+        overrides: [langProvider.overrideWith(() => LangController(Lang.en))],
+      ),
+    );
+    expect(find.text('Delivery type'), findsOneWidget);
+    expect(find.byType(ScheduleField), findsOneWidget);
+    await tester.tap(find.text('Emergency'));
+    await tester.pump();
+    expect(chosen, 'emergency');
+    expect(find.byType(ScheduleField), findsNothing);
+    expect(find.text('We will deliver as soon as possible. No date or time needed.'), findsOneWidget);
+    // One type is no choice: no picker, just the date and time.
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: ListDeliveryField(options: [options.first], option: options.first, onOption: (_) {}, schedule: const Schedule(), onSchedule: (_) {}, tone: ServiceTone.of(ServiceId.bazar)),
+        ),
+      ),
+    );
+    expect(find.byType(DeliveryOptionPicker), findsNothing);
+    expect(find.text('Delivery type'), findsNothing);
+    expect(find.byType(ScheduleField), findsOneWidget);
+  });
+
   testWidgets('"Add more" appears only once the last row has its required boxes', (tester) async {
     var rows = <Map<String, String>>[{}];
     await tester.pumpWidget(
@@ -143,6 +207,35 @@ void main() {
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
     expect(find.text('Call'), findsOneWidget);
+  });
+
+  testWidgets('a category page puts a product on the bazar list with its quantity, and a second tap takes it off', (tester) async {
+    await tester.pumpWidget(
+      app(
+        const CategoryScreen(id: 'home_cat_fish'),
+        overrides: [apiProvider.overrideWithValue(CategoryApi()), langProvider.overrideWith(() => LangController(Lang.en))],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(find.byType(CategoryScreen)));
+    expect(find.text('Fish'), findsWidgets);
+    expect(find.text('Rohu'), findsOneWidget);
+    expect(find.text('1 kg · Local'), findsOneWidget);
+    expect(find.text('Go to the bazar list (0)'), findsOneWidget);
+
+    await tester.tap(find.text('Add').first);
+    await tester.pump();
+    expect(container.read(bazarDraftProvider).rows, [
+      {'name': 'Rohu', 'quantity': '1 kg', 'variety': 'Local'},
+    ]);
+    expect(find.text('On the list'), findsOneWidget);
+    expect(find.text('Go to the bazar list (1)'), findsOneWidget);
+
+    await tester.tap(find.text('On the list'));
+    await tester.pump();
+    expect(container.read(bazarDraftProvider).rows, [<String, String>{}]);
+    expect(find.text('On the list'), findsNothing);
+    expect(find.text('Go to the bazar list (0)'), findsOneWidget);
   });
 
   testWidgets('Confirm sends the total and quote version on screen', (tester) async {

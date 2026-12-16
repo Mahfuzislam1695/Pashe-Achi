@@ -1,6 +1,7 @@
 import type {
   AuthResponse,
   CatalogDto,
+  CategoryProductsDto,
   ChangePasswordInput,
   ConfirmOrderInput,
   CreateBazarOrderInput,
@@ -13,6 +14,7 @@ import type {
   HomeContentDto,
   Lang,
   ListMyOrdersQuery,
+  ListService,
   ListNotificationsQuery,
   LoginInput,
   NotificationDto,
@@ -20,6 +22,7 @@ import type {
   OrderDetail,
   OrderSummary,
   Paginated,
+  ProductDto,
   PushKeyDto,
   PushSubscriptionInput,
   ReverseGeocodeDto,
@@ -56,6 +59,12 @@ export function createCustomerApi(options: Omit<HttpClientOptions, 'audience'>) 
     },
     catalog: {
       get: () => http.get<CatalogDto>('/catalog'),
+    },
+    products: {
+      /** What the bazar or medicine item box suggests for what the customer typed (up to 8, best first). */
+      search: (service: ListService, q: string, signal?: AbortSignal) => http.get<ProductDto[]>('/products', { service, q }, signal),
+      /** A Home category's page: the tile and its active bazar products (404 once the tile is gone or off). */
+      category: (categoryId: string) => http.get<CategoryProductsDto>(`/products/categories/${encodeURIComponent(categoryId)}`),
     },
     orders: {
       createBazar: (body: CreateBazarOrderInput) => http.post<OrderDetail>('/orders/bazar', body),

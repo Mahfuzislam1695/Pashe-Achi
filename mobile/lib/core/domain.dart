@@ -16,6 +16,17 @@ enum ServiceId {
     ServiceId.parcel => const Bilingual('পণ্য আদান প্রদান', 'Parcel delivery'),
   };
 
+  /// The bottom nav's short name (src/shared/labels.ts SERVICE_NAV_LABELS).
+  Bilingual get navLabel => switch (this) {
+    ServiceId.bazar => const Bilingual('কাঁচা বাজার', 'Bazar'),
+    ServiceId.shifting => const Bilingual('বাসা-বদল', 'Shifting'),
+    ServiceId.medicine => const Bilingual('মেডিসিন', 'Medicine'),
+    ServiceId.parcel => const Bilingual('পার্সেল', 'Parcel'),
+  };
+
+  /// Bazar and medicine: the lists with delivery types and product suggestions (LIST_SERVICES).
+  bool get isList => this == ServiceId.bazar || this == ServiceId.medicine;
+
   /// Bazar, medicine and shifting are priced by staff on each order (a quote the customer confirms).
   bool get isQuoted => this != ServiceId.parcel;
 }

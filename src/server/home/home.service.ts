@@ -70,12 +70,14 @@ const toBanner = (row: HomeBanner): HomeBannerDto => ({
   imageUrl: rowImage('banners', row),
 })
 
-const toCategory = (row: HomeCategory): HomeCategoryDto => ({
+/** A tile as customers get it; `productCount` is its active bazar products (its page opens with any). */
+export const toHomeCategoryDto = (row: HomeCategory, productCount: number): HomeCategoryDto => ({
   id: row.id,
   name: { bn: row.nameBn, en: row.nameEn || row.nameBn },
   tone: row.tone as HomeTone,
   addsItem: row.addsItem,
   imageUrl: rowImage('categories', row),
+  productCount,
 })
 
 const toAdminBanner = (row: HomeBanner): AdminHomeBannerDto => ({
@@ -90,8 +92,8 @@ const toAdminBanner = (row: HomeBanner): AdminHomeBannerDto => ({
   uploaded: !!row.imageKey,
 })
 
-const toAdminCategory = (row: HomeCategory): AdminHomeCategoryDto => ({
-  ...toCategory(row),
+const toAdminCategory = (row: HomeCategory, productCount: number): AdminHomeCategoryDto => ({
+  ...toHomeCategoryDto(row, productCount),
   nameBn: row.nameBn,
   nameEn: row.nameEn,
   isActive: row.isActive,
@@ -101,8 +103,9 @@ const toAdminCategory = (row: HomeCategory): AdminHomeCategoryDto => ({
 const sectionWords = (section: AdminHomeSectionDto) => (section.headingEn ? `${section.headingBn} / ${section.headingEn}` : section.headingBn)
 
 /**
- * The customer home page, managed by staff on /admin/home: banners, category tiles, the service tiles'
- * pictures, and each section's heading and visibility. The page reads it through the public GET /home;
+ * The customer home page, managed by staff on /admin/home: banners, category tiles (each with its count of
+ * products, which staff give a tile on /admin/products), the service tiles' pictures, and each section's
+ * heading and visibility. The page reads it through the public GET /home;
  * every change writes a history entry. Pictures live next to the other uploads, under home/….
  */
 @Injectable()
@@ -117,15 +120,16 @@ export class HomeService {
 
   /** What customers see: the rows that are on, in order. */
   async content(): Promise<HomeContentDto> {
-    const [banners, categories, sections, images] = await Promise.all([
+    const [banners, categories, sections, images, counts] = await Promise.all([
       this.prisma.homeBanner.findMany({ where: { isActive: true }, orderBy: [...ORDER] }),
       this.prisma.homeCategory.findMany({ where: { isActive: true }, orderBy: [...ORDER] }),
       this.sections(),
       this.serviceImages(),
+      this.productCounts(),
     ])
     return {
       banners: banners.map(toBanner),
-      categories: categories.map(toCategory),
+      categories: categories.map(row => toHomeCategoryDto(row, counts.get(row.id) ?? 0)),
       serviceImages: Object.fromEntries(SERVICE_IDS.map(service => [service, images[service].url])) as Record<ServiceId, string>,
       sections: Object.fromEntries(
         HOME_SECTIONS.map(id => [id, { heading: { bn: sections[id].headingBn, en: sections[id].headingEn || sections[id].headingBn }, visible: sections[id].visible }]),
@@ -135,13 +139,14 @@ export class HomeService {
 
   /** Everything, for the admin panel. */
   async adminContent(): Promise<AdminHomeDto> {
-    const [banners, categories, sections, serviceImages] = await Promise.all([
+    const [banners, categories, sections, serviceImages, counts] = await Promise.all([
       this.prisma.homeBanner.findMany({ orderBy: [...ORDER] }),
       this.prisma.homeCategory.findMany({ orderBy: [...ORDER] }),
       this.sections(),
       this.serviceImages(),
+      this.productCounts(),
     ])
-    return { banners: banners.map(toAdminBanner), categories: categories.map(toAdminCategory), sections, serviceImages }
+    return { banners: banners.map(toAdminBanner), categories: categories.map(row => toAdminCategory(row, counts.get(row.id) ?? 0)), sections, serviceImages }
   }
 
   async createBanner(input: HomeBannerInput, actor: AuditActor): Promise<AdminHomeBannerDto> {
@@ -206,7 +211,7 @@ export class HomeService {
       await this.audit.record({ action: 'HOME_CREATED', actor, entity: { type: 'HOME', id: created.id, label: created.nameBn }, changes: diffChanges(null, created, CATEGORY_FIELDS) }, tx)
       return created
     })
-    return toAdminCategory(row)
+    return toAdminCategory(row, 0)
   }
 
   async updateCategory(id: string, input: UpdateHomeCategoryInput, actor: AuditActor): Promise<AdminHomeCategoryDto> {
@@ -227,7 +232,8 @@ export class HomeService {
       if (changes.length) await this.audit.record({ action: 'HOME_UPDATED', actor, entity: { type: 'HOME', id, label: updated.nameBn }, changes }, tx)
       return updated
     })
-    return toAdminCategory(row)
+    const counts = await this.productCounts()
+    return toAdminCategory(row, counts.get(id) ?? 0)
   }
 
   /** Deletes a banner or category and its uploaded picture. */
@@ -362,6 +368,12 @@ export class HomeService {
       await this.audit.record({ action: 'HOME_UPDATED', actor, entity: { type: 'HOME', id: SECTIONS_SETTING, label: 'হোম পেজের অংশ' }, changes }, tx)
     })
     return this.adminContent()
+  }
+
+  /** Each tile's active bazar products, by tile id. */
+  private async productCounts() {
+    const rows = await this.prisma.product.groupBy({ by: ['homeCategoryId'], where: { service: 'bazar', isActive: true, homeCategoryId: { not: null } }, _count: { _all: true } })
+    return new Map(rows.map(row => [row.homeCategoryId!, row._count._all]))
   }
 
   private async sections() {

@@ -1,11 +1,12 @@
 'use client'
 
 import { isAwaitingPrice, type OrderSummary, SERVICE_LABELS } from '@/shared'
+import { Zap } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 import { useLang } from '@/admin/lib/i18n'
-import { StatusBadge, Table, Td, Th } from './ui'
+import { Badge, StatusBadge, Table, Td, Th } from './ui'
 
 /** Orders as a table; a row opens the order (also reachable by keyboard through the code link). */
 export function OrderTable({ orders, showCustomer = true }: { orders: OrderSummary[]; showCustomer?: boolean }) {
@@ -44,8 +45,26 @@ export function OrderTable({ orders, showCustomer = true }: { orders: OrderSumma
               <span className="line-clamp-2">{order.summary}</span>
             </Td>
             <Td className="whitespace-nowrap">
-              {formatDate(order.scheduledDate)}
-              <div className="text-xs text-muted">{order.scheduledTime}</div>
+              {order.delivery?.asap ? (
+                // এখনই: as soon as possible; the date and time are when it was placed.
+                <>
+                  <Badge tone="danger">
+                    <Zap className="mr-1 size-3" aria-hidden="true" />
+                    {t('এখনই', 'ASAP')}
+                  </Badge>
+                  <div className="text-xs text-muted">
+                    {formatDate(order.scheduledDate)} · {order.scheduledTime}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {formatDate(order.scheduledDate)}
+                  <div className="text-xs text-muted">
+                    {order.scheduledTime}
+                    {order.delivery && ` · ${text(order.delivery.name)}`}
+                  </div>
+                </>
+              )}
             </Td>
             <Td className="text-right font-semibold whitespace-nowrap tabular-nums">
               {isAwaitingPrice(order.service, order.status) ? <span className="text-xs font-semibold text-warning-ink">{t('দাম দিতে হবে', 'Needs price')}</span> : taka(order.total)}

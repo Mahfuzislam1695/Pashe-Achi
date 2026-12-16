@@ -21,6 +21,7 @@ import {
   MOBILE_PATTERN,
   normalizeMobile,
   SERVICE_IDS,
+  storedPricing,
 } from '@/shared'
 import { PrismaPg } from '@prisma/adapter-pg'
 import bcrypt from 'bcryptjs'
@@ -43,8 +44,8 @@ const log = (entry: AuditEntry) => prisma.auditLog.create({ data: toAuditRow(ent
 async function seedCatalog() {
   if (!(await prisma.pricing.findUnique({ where: { id: 1 } }))) {
     await prisma.$transaction([
-      prisma.pricing.create({ data: { id: 1, ...DEFAULT_PRICING } }),
-      log({ action: 'PRICING_UPDATED', actor: SYSTEM, entity: { type: 'PRICING' }, changes: created({ ...DEFAULT_PRICING }) }),
+      prisma.pricing.create({ data: { id: 1, ...storedPricing(DEFAULT_PRICING) } }),
+      log({ action: 'PRICING_UPDATED', actor: SYSTEM, entity: { type: 'PRICING' }, changes: created({ ...storedPricing(DEFAULT_PRICING) }) }),
     ])
   }
 

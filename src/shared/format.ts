@@ -25,6 +25,9 @@ export const orderCode = (number: number) => `${ORDER_PREFIX}-${number}`
 /** YYYY-MM-DD for the given instant in Bangladesh time (the value format of <input type="date">). */
 export const isoDateInBd = (date: Date = new Date()) => date.toLocaleDateString('en-CA', { timeZone: APP_TIME_ZONE })
 
+/** HH:mm (24-hour) for the given instant in Bangladesh time: the ডেলিভারি টাইম of an এখনই order. */
+export const timeInBd = (date: Date = new Date()) => date.toLocaleTimeString('en-GB', { timeZone: APP_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
 const DAY_MS = 24 * 60 * 60 * 1000
 const dayStart = (isoDate: string) => Date.parse(`${isoDate}T00:00:00Z`)
 

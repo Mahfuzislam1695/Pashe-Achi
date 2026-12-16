@@ -1,0 +1,372 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../config.dart';
+import '../../core/api.dart';
+import '../../core/data.dart';
+import '../../core/domain.dart';
+import '../../core/i18n.dart';
+import '../../core/models.dart';
+import '../../ui/lucide.dart';
+import '../../ui/product_thumb.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
+import '../services/drafts.dart';
+
+/// The filter box shows once a page has more products than fit on a phone screen.
+const _filterFrom = 7;
+
+/// A কাঁচা বাজার category's page (the website's features/category.tsx; owner's markup: মাছ → রুই,
+/// কাতলা, ইলিশ …): the products staff put under the tile on /admin/products, each added to (or taken
+/// off) the bazar list with its usual quantity, and the way to the list. Staff still price the list;
+/// the customer can write anything else on it.
+class CategoryScreen extends ConsumerStatefulWidget {
+  const CategoryScreen({super.key, required this.id});
+
+  final String id;
+
+  @override
+  ConsumerState<CategoryScreen> createState() => _CategoryScreenState();
+}
+
+class _CategoryScreenState extends ConsumerState<CategoryScreen> {
+  final _filter = TextEditingController();
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  void _toggle(Product product, String name, bool added) {
+    HapticFeedback.selectionClick();
+    if (added) {
+      removeBazarItem(ref, name);
+    } else {
+      addBazarRow(ref, productRow(product, name));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = ref.watch(l10nProvider);
+    final page = ref.watch(categoryProductsProvider(widget.id));
+    final names = bazarNames(ref.watch(bazarDraftProvider));
+    final value = page.value;
+    final tone = value == null ? ServiceTone.of(ServiceId.bazar) : ServiceTone.tile(value.category.tone);
+    final gutter = Kf.gutter(context);
+    final error = page.error;
+    final gone = error is ApiError && error.status == 404;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(value == null ? l.text(ServiceId.bazar.label) : l.text(value.category.name))),
+      body: value != null
+          ? _content(l, value, names, tone, gutter)
+          : ListView(
+              padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24),
+              children: [
+                if (gone)
+                  EmptyNote(l.t('এই ক্যাটাগরিটি আর নেই।', 'This category is no longer available.'), icon: LucideIcons.shoppingBag)
+                else if (error != null)
+                  ErrorRetry(code: errorCode(error), onRetry: () => ref.invalidate(categoryProductsProvider(widget.id)))
+                else
+                  const LoadingNote(),
+              ],
+            ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 12),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: tone.color, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50)),
+                onPressed: () => context.go('/bazar'),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(LucideIcons.shoppingBag, size: 18),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(l.t('বাজারের লিস্টে যান (${l.digits(names.length)})', 'Go to the bazar list (${names.length})'), overflow: TextOverflow.ellipsis)),
+                    const SizedBox(width: 4),
+                    const Icon(LucideIcons.chevronRight, size: 17),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(L10n l, CategoryProducts page, Set<String> names, ServiceTone tone, double gutter) {
+    final category = page.category;
+    final products = page.products;
+    final words = _filter.text.trim();
+    final needle = words.toLowerCase();
+    final shown = words.isEmpty ? products : products.where((p) => p.name.bn.contains(words) || p.name.en.toLowerCase().contains(needle)).toList();
+    final scale = MediaQuery.textScalerOf(context);
+    // The picture, two lines of name, one of details and the button.
+    final extent = 112 + scale.scale(14) * 1.3 * 2 + scale.scale(12) * 1.45 + scale.scale(13) + 66;
+    final width = MediaQuery.sizeOf(context).width;
+    final side = width > 760 ? (width - 720) / 2 : gutter;
+
+    return RefreshIndicator(
+      onRefresh: () => ref.refresh(categoryProductsProvider(widget.id).future).then((_) {}, onError: (_) {}),
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(side, 14, side, 0),
+            sliver: SliverList.list(
+              children: [
+                _Header(category: category, count: products.length, tone: tone),
+                if (products.length >= _filterFrom) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _filter,
+                    onChanged: (_) => setState(() {}),
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: l.t('${l.text(category.name)} থেকে খুঁজুন', 'Search ${l.text(category.name)}'),
+                      prefixIcon: const Icon(LucideIcons.search, size: 18),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                if (products.isEmpty) EmptyNote(l.t('এখানে এখনো কোনো পণ্য নেই।', 'Nothing here yet.'), icon: LucideIcons.shoppingBag),
+                if (words.isNotEmpty && shown.isEmpty)
+                  EmptyNote(l.t('“$words” পাওয়া যায়নি। বাজারের লিস্টে নিজে লিখে দিন।', 'No “$words” here. Write it on the bazar list yourself.'), icon: LucideIcons.search),
+              ],
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: side),
+            sliver: SliverGrid.builder(
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisExtent: extent, mainAxisSpacing: 10, crossAxisSpacing: 10),
+              itemCount: shown.length,
+              itemBuilder: (context, index) {
+                final product = shown[index];
+                final name = l.text(product.name);
+                final added = names.contains(name.trim());
+                return _ProductCard(product: product, name: name, added: added, tone: tone, onToggle: () => _toggle(product, name, added));
+              },
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(side, 16, side, 24),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                l.t('যা খুঁজছেন নেই? বাজারের লিস্টে নিজে লিখে দিন।', "Can't find it? Write it on the bazar list yourself."),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, color: Kf.muted),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The category's picture, name and how many products it has.
+class _Header extends ConsumerWidget {
+  const _Header({required this.category, required this.count, required this.tone});
+
+  final HomeCategory category;
+  final int count;
+  final ServiceTone tone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    final url = category.imageUrl;
+    final blank = ColoredBox(color: tone.line);
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            width: 72,
+            height: 54,
+            child: url == null
+                ? blank
+                : CachedNetworkImage(imageUrl: '${AppConfig.origin}$url', fit: BoxFit.cover, memCacheWidth: 216, placeholder: (_, _) => blank, errorWidget: (_, _, _) => blank),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(header: true, child: Text(l.text(category.name), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Kf.navy))),
+              const SizedBox(height: 2),
+              Text(
+                l.t('${l.digits(count)} টি পণ্য · যোগ করলে বাজারের লিস্টে যাবে', '$count items · added ones go on your bazar list'),
+                style: const TextStyle(fontSize: 12, color: Kf.muted),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One product: its picture, name, usual quantity and the add/remove toggle.
+class _ProductCard extends ConsumerWidget {
+  const _ProductCard({required this.product, required this.name, required this.added, required this.tone, required this.onToggle});
+
+  final Product product;
+  final String name;
+  final bool added;
+  final ServiceTone tone;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    final details = [product.quantity, product.variety].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Kf.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: added ? tone.color : Kf.line, width: added ? 1.5 : 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: 112, child: ProductThumb(product: product, tone: tone, radius: 0)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 9, 10, 0),
+            child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Kf.ink, height: 1.3)),
+          ),
+          if (details.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
+              child: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Kf.muted)),
+            ),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            child: Semantics(
+              button: true,
+              toggled: added,
+              label: added ? l.t('$name লিস্ট থেকে বাদ দিন', 'Take $name off the list') : l.t('$name লিস্টে যোগ করুন', 'Add $name to the list'),
+              excludeSemantics: true,
+              child: Material(
+                color: added ? tone.color : tone.soft,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: added ? tone.color : tone.line)),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: onToggle,
+                  child: SizedBox(
+                    height: 40,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(added ? LucideIcons.check : LucideIcons.plus, size: 16, color: added ? Colors.white : tone.ink),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            added ? l.t('লিস্টে আছে', 'On the list') : l.t('যোগ করুন', 'Add'),
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: added ? Colors.white : tone.ink),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The bazar form's row of categories with products (the website's BazarCategories): each opens the
+/// same page as Home's tile.
+class BazarCategories extends ConsumerWidget {
+  const BazarCategories({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    final categories = (ref.watch(homeProvider).value?.categories ?? const <HomeCategory>[]).where((category) => category.productCount > 0).toList();
+    if (categories.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.t('ক্যাটাগরি থেকে বাছুন', 'Pick from a category'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
+          const SizedBox(height: 7),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(
+              children: [
+                for (final (i, category) in categories.indexed)
+                  Padding(
+                    padding: EdgeInsets.only(right: i == categories.length - 1 ? 0 : 8),
+                    child: _CategoryChip(category: category),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryChip extends ConsumerWidget {
+  const _CategoryChip({required this.category});
+
+  final HomeCategory category;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    final tone = ServiceTone.tile(category.tone);
+    final url = category.imageUrl;
+    final blank = ColoredBox(color: tone.line);
+    return Material(
+      color: tone.soft,
+      shape: StadiumBorder(side: BorderSide(color: tone.line)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () => context.push('/category/${category.id}'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 14, 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipOval(
+                child: SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: url == null
+                      ? blank
+                      : CachedNetworkImage(imageUrl: '${AppConfig.origin}$url', fit: BoxFit.cover, memCacheWidth: 96, placeholder: (_, _) => blank, errorWidget: (_, _, _) => blank),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(l.text(category.name), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: tone.ink)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

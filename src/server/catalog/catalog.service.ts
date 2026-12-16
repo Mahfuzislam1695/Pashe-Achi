@@ -5,16 +5,23 @@ import {
   type CustomerAuthSettings,
   DEFAULT_DELIVERY_HOURS,
   DEFAULT_PRICING,
+  defaultDeliveryOption,
   type DeliveryHours,
   type DeliveryHoursInput,
+  type DeliveryOptionDto,
+  type DeliveryOptionInput,
   formatDeliveryWindows,
+  LIST_SERVICES,
+  type ListService,
   parseDeliveryWindows,
   type Pricing,
   type PricingInput,
   SERVICE_IDS,
+  SERVICE_LABELS,
   type ServiceId,
   type SupportSettings,
   type SupportSettingsInput,
+  type UpdateDeliveryOptionInput,
   type UpdateVehicleInput,
   type VehicleDto,
   type VehicleInput,
@@ -24,7 +31,7 @@ import type { AuditActor } from '../audit/actor'
 import { AuditService } from '../audit/audit.service'
 import { diffChanges } from '../audit/diff'
 import { AppException } from '../common/app.exception'
-import type { Vehicle } from '../generated/prisma/client'
+import type { DeliveryOption, Prisma, Vehicle } from '../generated/prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 
 export const SUPPORT_KEYS = { phone: 'support.phone', whatsapp: 'support.whatsapp' } as const
@@ -41,10 +48,9 @@ const hoursForAudit = (hours: DeliveryHours): Record<string, string> => Object.f
 /** Placeholder support line until an admin sets the real one in Catalog. */
 export const DEFAULT_SUPPORT: SupportSettings = { phone: '+8801700000000', whatsapp: 'https://wa.me/8801700000000' }
 
+/** What ফি ও রেট stores (the bazar and medicine delivery charges are their delivery types'). */
 export const PRICING_FIELDS = [
   'bazarShoppingFee',
-  'bazarDeliveryFee',
-  'medicineDeliveryFee',
   'parcelDeliveryFee',
   'wagePerLabourer',
   'loadingRatePerFloor',
@@ -52,6 +58,24 @@ export const PRICING_FIELDS = [
 ] as const satisfies readonly (keyof Pricing)[]
 
 export const VEHICLE_FIELDS = ['nameBn', 'nameEn', 'rate', 'isActive', 'sortOrder'] as const satisfies readonly (keyof Vehicle)[]
+
+export const DELIVERY_OPTION_FIELDS = ['nameBn', 'nameEn', 'fee', 'asap', 'isActive', 'sortOrder'] as const satisfies readonly (keyof DeliveryOption)[]
+
+/** Delivery types in the order the forms list them. */
+const DELIVERY_OPTION_ORDER = [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] satisfies Prisma.DeliveryOptionOrderByWithRelationInput[]
+
+const toDeliveryOptionDto = (option: DeliveryOption): DeliveryOptionDto => ({
+  id: option.id,
+  service: option.service as ListService,
+  name: { bn: option.nameBn, en: option.nameEn },
+  fee: option.fee,
+  asap: option.asap,
+  isActive: option.isActive,
+  sortOrder: option.sortOrder,
+})
+
+/** "Fresh market: Emergency": the history log's name for a delivery type (both services have a Normal). */
+const deliveryOptionLabel = (option: Pick<DeliveryOption, 'service' | 'nameEn'>) => `${SERVICE_LABELS[option.service].en}: ${option.nameEn}`
 
 const toVehicleDto = (vehicle: Vehicle): VehicleDto => ({
   id: vehicle.id,
@@ -77,12 +101,49 @@ export class CatalogService {
     private readonly audit: AuditService,
   ) {}
 
-  /** The current fees. Falls back to the sketch defaults if the database was never seeded. */
+  /**
+   * The current fees. Falls back to the sketch defaults if the database was never seeded. The bazar
+   * and medicine delivery charges are each service's default delivery type's.
+   */
   async getPricing(): Promise<Pricing> {
+    return this.pricingWith(await this.getDeliveryOptions())
+  }
+
+  private async pricingWith(options: Record<ListService, DeliveryOptionDto[]>): Promise<Pricing> {
     const row = await this.prisma.pricing.findUnique({ where: { id: 1 } })
-    if (!row) return DEFAULT_PRICING
-    const { id: _, updatedAt: __, ...pricing } = row
-    return pricing
+    const stored = row ? { bazarShoppingFee: row.bazarShoppingFee, parcelDeliveryFee: row.parcelDeliveryFee, wagePerLabourer: row.wagePerLabourer, loadingRatePerFloor: row.loadingRatePerFloor, unloadingRatePerFloor: row.unloadingRatePerFloor } : {}
+    return {
+      ...DEFAULT_PRICING,
+      ...stored,
+      bazarDeliveryFee: defaultDeliveryOption(options.bazar.filter(option => option.isActive))?.fee ?? DEFAULT_PRICING.bazarDeliveryFee,
+      medicineDeliveryFee: defaultDeliveryOption(options.medicine.filter(option => option.isActive))?.fee ?? DEFAULT_PRICING.medicineDeliveryFee,
+    }
+  }
+
+  /** Each list service's delivery types in list order: the active ones, or for the admin panel all of them. */
+  async getDeliveryOptions(includeInactive = false): Promise<Record<ListService, DeliveryOptionDto[]>> {
+    const rows = await this.prisma.deliveryOption.findMany({
+      where: { service: { in: [...LIST_SERVICES] }, ...(includeInactive ? {} : { isActive: true }) },
+      orderBy: DELIVERY_OPTION_ORDER,
+    })
+    const options = rows.map(toDeliveryOptionDto)
+    return Object.fromEntries(LIST_SERVICES.map(service => [service, options.filter(option => option.service === service)])) as Record<ListService, DeliveryOptionDto[]>
+  }
+
+  /**
+   * The delivery type a new bazar or medicine order gets: the one the customer chose, which must be
+   * active (else delivery.unavailable), or with none chosen (app 1.0.0) the default. Null only when
+   * the service has no active type at all (a fresh test database): the order is then placed as before
+   * delivery types, with the default charge and the chosen time.
+   */
+  async resolveDeliveryOption(service: ListService, id: string | undefined): Promise<DeliveryOption | null> {
+    if (id) {
+      const option = await this.prisma.deliveryOption.findFirst({ where: { id, service, isActive: true } })
+      if (!option) throw AppException.badRequest('delivery.unavailable')
+      return option
+    }
+    const options = await this.prisma.deliveryOption.findMany({ where: { service, isActive: true }, orderBy: DELIVERY_OPTION_ORDER })
+    return defaultDeliveryOption(options) ?? null
   }
 
   async getSupport(): Promise<SupportSettings> {
@@ -110,24 +171,74 @@ export class CatalogService {
 
   /** Customers see active vehicles only; the admin panel sees all of them. */
   async getCatalog(includeInactive = false): Promise<CatalogDto> {
+    const deliveryOptions = await this.getDeliveryOptions(includeInactive)
     const [pricing, vehicles, support, deliveryHours, customerAuth] = await Promise.all([
-      this.getPricing(),
+      this.pricingWith(deliveryOptions),
       this.prisma.vehicle.findMany({ where: includeInactive ? {} : { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
       this.getSupport(),
       this.getDeliveryHours(),
       this.getCustomerAuth(),
     ])
-    return { pricing, vehicles: vehicles.map(toVehicleDto), support, deliveryHours, customerAuth }
+    return { pricing, vehicles: vehicles.map(toVehicleDto), support, deliveryHours, customerAuth, deliveryOptions }
   }
 
   async updatePricing(input: PricingInput, actor: AuditActor): Promise<Pricing> {
-    return this.prisma.$transaction(async tx => {
+    await this.prisma.$transaction(async tx => {
       const before = await tx.pricing.findUnique({ where: { id: 1 } })
-      const { id: _, updatedAt: __, ...pricing } = await tx.pricing.upsert({ where: { id: 1 }, create: { id: 1, ...input }, update: input })
+      await tx.pricing.upsert({ where: { id: 1 }, create: { id: 1, ...input }, update: input })
       const changes = diffChanges(before, input, PRICING_FIELDS)
       if (changes.length) await this.audit.record({ action: 'PRICING_UPDATED', actor, entity: { type: 'PRICING' }, changes }, tx)
-      return pricing
     })
+    return this.getPricing()
+  }
+
+  async createDeliveryOption(input: DeliveryOptionInput, actor: AuditActor): Promise<DeliveryOptionDto> {
+    const option = await this.prisma.$transaction(async tx => {
+      const created = await tx.deliveryOption.create({ data: input })
+      await this.audit.record({
+        action: 'DELIVERY_OPTION_CREATED',
+        actor,
+        entity: { type: 'DELIVERY_OPTION', id: created.id, label: deliveryOptionLabel(created) },
+        changes: diffChanges(null, created, DELIVERY_OPTION_FIELDS),
+        meta: { service: created.service },
+      }, tx)
+      return created
+    })
+    return toDeliveryOptionDto(option)
+  }
+
+  /** Turning off a service's last active type is refused (delivery.last_option): the forms always need one. */
+  async updateDeliveryOption(id: string, input: UpdateDeliveryOptionInput, actor: AuditActor): Promise<DeliveryOptionDto> {
+    const option = await this.prisma.$transaction(async tx => {
+      const before = await tx.deliveryOption.findUnique({ where: { id } })
+      if (!before) throw AppException.notFound()
+      if (before.isActive && input.isActive === false) await this.keepOneActive(tx, before)
+      const updated = await tx.deliveryOption.update({ where: { id }, data: input })
+      const changes = diffChanges(before, input, DELIVERY_OPTION_FIELDS)
+      if (changes.length) {
+        await this.audit.record({ action: 'DELIVERY_OPTION_UPDATED', actor, entity: { type: 'DELIVERY_OPTION', id, label: deliveryOptionLabel(updated) }, changes, meta: { service: updated.service } }, tx)
+      }
+      return updated
+    })
+    return toDeliveryOptionDto(option)
+  }
+
+  /** Orders placed with it keep its name (their snapshot); deleting a service's last active type is refused. */
+  async deleteDeliveryOption(id: string, actor: AuditActor): Promise<void> {
+    await this.prisma.$transaction(async tx => {
+      const before = await tx.deliveryOption.findUnique({ where: { id } })
+      if (!before) throw AppException.notFound()
+      if (before.isActive) await this.keepOneActive(tx, before)
+      await tx.deliveryOption.delete({ where: { id } })
+      await this.audit.record({ action: 'DELIVERY_OPTION_DELETED', actor, entity: { type: 'DELIVERY_OPTION', id, label: deliveryOptionLabel(before) }, meta: { service: before.service } }, tx)
+    })
+  }
+
+  /** Refuses to leave the option's service without an active delivery type. Locks the service's rows so two staff can't each remove one of the last two. */
+  private async keepOneActive(tx: Prisma.TransactionClient, option: DeliveryOption) {
+    await tx.$queryRaw`SELECT "id" FROM "DeliveryOption" WHERE "service" = ${option.service}::"ServiceId" FOR UPDATE`
+    const others = await tx.deliveryOption.count({ where: { service: option.service, isActive: true, id: { not: option.id } } })
+    if (others === 0) throw AppException.badRequest('delivery.last_option')
   }
 
   async createVehicle(input: VehicleInput, actor: AuditActor): Promise<VehicleDto> {

@@ -25,6 +25,7 @@ import {
   calcParcel,
   calcShifting,
   DEFAULT_PRICING,
+  defaultDeliveryOption,
   type GeoPoint,
   isoDateInBd,
   isQuotedService,
@@ -226,6 +227,10 @@ const actorFor = (row: { id: string; name: string; role?: { nameBn: string; name
 })
 
 const homeAddress = (area: string) => `বাসা ${int(2, 98)}, রোড ${int(1, 18)}, ${area}`
+
+/** A bazar or medicine order's delivery type columns (its names then); nothing for the other services. */
+const deliveryColumns = (option: { id: string; nameBn: string; nameEn: string; asap: boolean } | undefined) =>
+  option ? { deliveryOptionId: option.id, deliveryOptionBn: option.nameBn, deliveryOptionEn: option.nameEn, deliveryAsap: option.asap } : {}
 
 /**
  * The bill: for bazar, medicine and shifting, `priced` false gives the fees only (before staff send
@@ -521,7 +526,20 @@ export async function seedDemo(prisma: PrismaClient) {
   const vehicles = await prisma.vehicle.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] })
   if (!vehicles.length) throw new Error('No active vehicles: run `npm run db:seed` first')
   const pricingRow = await prisma.pricing.findUnique({ where: { id: 1 } })
-  const { id: _, updatedAt: __, ...pricing }: Pricing & { id?: number; updatedAt?: Date } = pricingRow ?? DEFAULT_PRICING
+  // Every demo bazar and medicine order is placed with the default delivery type (নরমাল), at its charge.
+  const deliveryTypes = await prisma.deliveryOption.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] })
+  const normal = {
+    bazar: defaultDeliveryOption(deliveryTypes.filter(option => option.service === 'bazar')),
+    medicine: defaultDeliveryOption(deliveryTypes.filter(option => option.service === 'medicine')),
+  }
+  const pricing: Pricing = {
+    ...DEFAULT_PRICING,
+    ...(pricingRow
+      ? { bazarShoppingFee: pricingRow.bazarShoppingFee, parcelDeliveryFee: pricingRow.parcelDeliveryFee, wagePerLabourer: pricingRow.wagePerLabourer, loadingRatePerFloor: pricingRow.loadingRatePerFloor, unloadingRatePerFloor: pricingRow.unloadingRatePerFloor }
+      : {}),
+    bazarDeliveryFee: normal.bazar?.fee ?? DEFAULT_PRICING.bazarDeliveryFee,
+    medicineDeliveryFee: normal.medicine?.fee ?? DEFAULT_PRICING.medicineDeliveryFee,
+  }
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10)
 
   const now = new Date()
@@ -641,6 +659,7 @@ export async function seedDemo(prisma: PrismaClient) {
             note: plan.note,
             scheduledDate: new Date(`${plan.scheduledDate}T00:00:00.000Z`),
             scheduledTime: plan.scheduledTime,
+            ...deliveryColumns(plan.service === 'bazar' || plan.service === 'medicine' ? normal[plan.service] : undefined),
             ...final,
             quoteVersion: plan.steps.filter(step => step.to === 'QUOTED').length,
             createdAt: plan.placedAt,

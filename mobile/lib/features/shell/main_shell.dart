@@ -18,8 +18,9 @@ import '../../ui/widgets.dart';
 int branchOf(ServiceId service) => service.index + 1;
 
 /// The signed-in frame (the website's components/app-shell.tsx in its phone layout): a top bar with
-/// the menu, the logo, the language, the bell and the avatar; a floating bottom nav (Home, Orders,
-/// Offers, the bazar list, Profile); Chat and Call above it. Home and the four services are the
+/// the menu, the logo, the language, the bell and the avatar; a floating bottom nav (Home and the
+/// four services, as the owner asked; orders, offers and the profile are in the menu, the bell and
+/// avatar in the top bar); Chat and Call above it. Home and the four services are the
 /// shell's branches; orders, notifications, offers and the profile open on top of it.
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key, required this.shell});
@@ -96,7 +97,6 @@ class _MainShellState extends ConsumerState<MainShell> {
 
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final index = widget.shell.currentIndex;
-    final offerCount = ref.watch(offersProvider).value?.length ?? 0;
     // Back from a service goes Home first; back on Home leaves the app.
     return PopScope(
       canPop: index == 0,
@@ -140,14 +140,12 @@ class _MainShellState extends ConsumerState<MainShell> {
                 left: 10,
                 right: 10,
                 bottom: 10 + bottomInset,
-                // After the mockup's হোম · অর্ডার · … · প্রোফাইল; its cart is the bazar list.
+                // হোম · কাঁচা বাজার · বাসা-বদল · মেডিসিন · পার্সেল (owner's markup), the shell's five branches.
                 child: _BottomNav(
                   tabs: [
                     _Tab(LucideIcons.house, l.t('হোম', 'Home'), selected: index == 0, onTap: () => _goBranch(0)),
-                    _Tab(LucideIcons.clipboardList, l.t('অর্ডার', 'Orders'), onTap: () => context.push('/orders')),
-                    _Tab(LucideIcons.badgePercent, l.t('অফার', 'Offers'), count: offerCount, onTap: () => context.push('/offers')),
-                    _Tab(LucideIcons.shoppingBag, l.t('বাজার লিস্ট', 'Bazar list'), selected: index == branchOf(ServiceId.bazar), onTap: () => _goService(ServiceId.bazar)),
-                    _Tab(LucideIcons.userRound, l.t('প্রোফাইল', 'Profile'), onTap: () => context.push('/profile')),
+                    for (final service in ServiceId.values)
+                      _Tab(ServiceTone.of(service).icon, l.text(service.navLabel), selected: index == branchOf(service), onTap: () => _goService(service)),
                   ],
                 ),
               ),
@@ -179,27 +177,23 @@ class _BellButton extends ConsumerWidget {
   }
 }
 
-/// One bottom nav item: a branch of the shell (selected while open) or a screen pushed on top.
+/// One bottom nav item: a branch of the shell, selected while open.
 class _Tab {
-  const _Tab(this.icon, this.label, {required this.onTap, this.selected = false, this.count = 0});
+  const _Tab(this.icon, this.label, {required this.onTap, this.selected = false});
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool selected;
-
-  /// A badge on the icon (running offers); 0 shows none.
-  final int count;
 }
 
-class _BottomNav extends ConsumerWidget {
+class _BottomNav extends StatelessWidget {
   const _BottomNav({required this.tabs});
 
   final List<_Tab> tabs;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = ref.watch(l10nProvider);
+  Widget build(BuildContext context) {
     return Container(
       height: 68,
       decoration: BoxDecoration(
@@ -215,7 +209,7 @@ class _BottomNav extends ConsumerWidget {
               child: Semantics(
                 selected: tab.selected,
                 button: true,
-                label: tab.count > 0 ? '${tab.label}, ${l.digits(tab.count)}' : tab.label,
+                label: tab.label,
                 excludeSemantics: true,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
@@ -227,12 +221,7 @@ class _BottomNav extends ConsumerWidget {
                         duration: const Duration(milliseconds: 180),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
                         decoration: BoxDecoration(color: tab.selected ? Kf.blueSoft : Colors.transparent, borderRadius: BorderRadius.circular(999)),
-                        child: Badge(
-                          isLabelVisible: tab.count > 0,
-                          backgroundColor: Kf.orange,
-                          label: Text(l.digits(tab.count), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
-                          child: Icon(tab.icon, size: 20, color: tab.selected ? Kf.blue : Kf.muted2),
-                        ),
+                        child: Icon(tab.icon, size: 20, color: tab.selected ? Kf.blue : Kf.muted2),
                       ),
                       const SizedBox(height: 4),
                       // A long label shrinks to fit rather than being cut.

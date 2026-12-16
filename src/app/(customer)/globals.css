@@ -915,6 +915,40 @@ input::placeholder { color: var(--muted-3); }
 .push-setting > span > span { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .toast-body .toast-cta { color: var(--blue); font-size: 11px; font-weight: 700; }
 
+/* Delivery types (ডেলিভারির ধরন, delivery-schedule.tsx) on the bazar and medicine forms: radio cards
+   with the charge, in the service's colour; an এখনই type is marked in coral and replaces the date and
+   time with a note. Then the order page's type name, and the product suggestions under the list's
+   item box (product-suggest.tsx). Phone size; the web adds nothing. Tokens only. */
+.delivery-options { min-width: 0; margin: 0 0 14px; padding: 0; border: 0; }
+.delivery-options legend { margin-bottom: 7px; padding: 0; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.delivery-option-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.delivery-option { position: relative; display: flex; align-items: center; gap: 9px; min-height: 54px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink-2); cursor: pointer; transition: border-color var(--ease), background-color var(--ease), box-shadow var(--ease); }
+.delivery-option:hover { border-color: var(--svc-line, var(--blue-line)); }
+.delivery-option input { position: absolute; opacity: 0; pointer-events: none; }
+.delivery-option:has(input:focus-visible) { box-shadow: var(--ring); }
+.delivery-option > svg { flex-shrink: 0; color: var(--muted-2); }
+.delivery-option-text { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.delivery-option-text strong { color: var(--navy); font-size: 13px; font-weight: 700; }
+.delivery-option-text small { color: var(--muted); font-size: 11px; line-height: 1.35; }
+.delivery-option-fee { flex-shrink: 0; color: var(--navy); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.delivery-option.selected { border-color: var(--svc, var(--blue)); background: var(--svc-soft, var(--blue-soft)); box-shadow: inset 0 0 0 1px var(--svc, var(--blue)); }
+.delivery-option.selected > svg, .delivery-option.selected .delivery-option-fee { color: var(--svc-ink, var(--blue-ink)); }
+.delivery-option.asap > svg { color: var(--coral); }
+.delivery-option.asap.selected { border-color: var(--coral); background: color-mix(in srgb, var(--coral) 9%, var(--surface)); box-shadow: inset 0 0 0 1px var(--coral); }
+.delivery-option.asap.selected .delivery-option-fee { color: color-mix(in srgb, var(--coral) 62%, var(--navy)); }
+.delivery-asap { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--coral) 28%, var(--surface)); border-radius: 12px; background: color-mix(in srgb, var(--coral) 9%, var(--surface)); color: color-mix(in srgb, var(--coral) 62%, var(--navy)); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.delivery-asap svg { flex-shrink: 0; }
+.detail-grid .delivery-type { margin-right: 6px; padding: 2px 8px; border-radius: 999px; background: var(--svc-soft, var(--blue-soft)); color: var(--svc-ink, var(--blue-ink)); font-size: 11px; font-weight: 700; }
+
+.suggest { position: relative; min-width: 0; }
+.suggest-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 8; display: grid; gap: 1px; width: max-content; min-width: 100%; max-width: min(320px, 80vw); margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-raised); list-style: none; }
+.suggest-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.suggest-list li > span { display: grid; gap: 1px; min-width: 0; }
+.suggest-photo { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; object-fit: cover; }
+.suggest-list li.active { background: var(--svc-soft, var(--blue-soft)); }
+.suggest-list strong { color: var(--ink); font-size: 13px; font-weight: 600; }
+.suggest-list small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Photos and banners (components/banner.tsx; photos in public/images): the banner on top of the
    shifting, medicine and parcel forms and the home slider on the bazar form, at phone size; the
    wide-screen sizes are in "Web version". Tokens only. */
@@ -961,12 +995,9 @@ input::placeholder { color: var(--muted-3); }
 @media (prefers-reduced-motion: reduce) { .promo-track { scroll-behavior: auto; } }
 
 /* Home (/home, features/home.tsx), where a signed-in customer lands: the location row, the search, the
-   fresh market banner, the bazar's categories, the services and today's offers; and the bottom nav's
-   offer count. Phone size here; the wide-screen sizes are in "Web version". Tokens only. */
+   fresh market banner, the bazar's categories, the services and today's offers. Phone size here; the wide-screen sizes are in "Web version". Tokens only. */
 .tone-coral { --svc: var(--coral); --svc-soft: color-mix(in srgb, var(--coral) 11%, var(--surface)); --svc-ink: color-mix(in srgb, var(--coral) 62%, var(--navy)); --svc-line: color-mix(in srgb, var(--coral) 28%, var(--surface)); }
 .tone-neutral { --svc: var(--muted); --svc-soft: var(--surface-2); --svc-ink: var(--ink-2); --svc-line: var(--line); }
-.bottom-nav button { position: relative; }
-.tab-count { position: absolute; top: 4px; left: calc(50% + 8px); display: grid; min-width: 17px; height: 17px; padding: 0 4px; place-items: center; border-radius: 999px; background: var(--orange); color: #fff; font-size: 10px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--surface); }
 
 .home-screen { display: grid; gap: 18px; }
 .home-location { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 2px; border: 0; background: none; color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
@@ -1023,6 +1054,48 @@ input::placeholder { color: var(--muted-3); }
 .home-offers { display: grid; grid-auto-columns: min(80%, 290px); grid-auto-flow: column; gap: 12px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x mandatory; scrollbar-width: thin; overscroll-behavior-x: contain; }
 .home-offers > .offer-card { scroll-snap-align: start; box-shadow: none; }
 .home-offers .offer-body p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.home-suggestion-product > span { display: grid; flex: 1; min-width: 0; }
+.home-suggestion-product small { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.home-suggestions .product-blank { flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; }
+.home-suggestions .product-blank svg { width: 15px; height: 15px; }
+
+/* Category page (features/category.tsx: মাছ → রুই, ইলিশ …) and the bazar form's category chips. The
+   tile's tone sets --svc; a product without a picture is a tile in it. The bar to the list takes the
+   Chat/Call dock's place on this page, above the bottom nav. Tokens only. */
+.product-blank { display: grid; place-items: center; background: color-mix(in srgb, var(--svc, var(--green)) 14%, var(--surface)); color: var(--svc, var(--green)); }
+.category-page { display: grid; gap: 14px; }
+.category-back { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 32px; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: none; transition: color var(--ease); }
+.category-back:hover { color: var(--svc-ink, var(--blue)); }
+.category-head { display: flex; align-items: center; gap: 14px; }
+.category-head > img, .category-head > .product-blank { flex-shrink: 0; width: 72px; height: 54px; border-radius: 12px; object-fit: cover; }
+.category-head h1 { margin: 0; color: var(--navy); font-size: 21px; line-height: 1.25; }
+.category-head small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.category-filter { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--muted-2); transition: border-color var(--ease), box-shadow var(--ease); }
+.category-filter:focus-within { border-color: var(--svc, var(--blue)); color: var(--svc-ink, var(--blue)); box-shadow: var(--ring); }
+.category-filter input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
+.category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.category-item { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color var(--ease), box-shadow var(--ease); }
+.category-item.added { border-color: var(--svc-line); box-shadow: 0 0 0 1px var(--svc-line); }
+.category-item-photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface-3); }
+.category-item > strong { padding: 9px 10px 0; color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.3; }
+.category-item > small { padding: 2px 10px 0; color: var(--muted); font-size: 12px; }
+.category-item > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; margin: auto 10px 10px; border: 1px solid var(--svc-line); border-radius: 10px; background: var(--svc-soft); color: var(--svc-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color var(--ease), color var(--ease); }
+.category-item > :nth-last-child(2) { margin-bottom: 10px; }
+.category-item > button:hover { border-color: var(--svc); }
+.category-item.added > button { border-color: var(--svc); background: var(--svc); color: #fff; }
+.category-own { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
+.category-own a { color: var(--svc-ink, var(--blue)); font-weight: 600; }
+.category-own-link { justify-self: start; }
+.category-bar { position: sticky; bottom: 84px; z-index: 7; }
+.category-go { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 18px; border-radius: var(--radius-control); background: var(--svc, var(--green)); color: #fff; font-size: 15px; font-weight: 600; text-decoration: none; box-shadow: var(--shadow-raised); transition: filter var(--ease); }
+.category-go:hover { filter: brightness(1.06); }
+.app-shell:has(.category-page) .contact-dock { display: none; }
+.bazar-categories { display: grid; gap: 7px; margin: 4px 0 14px; }
+.bazar-categories > span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.bazar-categories ul { display: flex; gap: 8px; overflow-x: auto; margin: 0; padding: 0 0 4px; list-style: none; scrollbar-width: thin; overscroll-behavior-x: contain; }
+.bazar-categories a { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 4px 14px 4px 4px; border: 1px solid var(--svc-line); border-radius: 999px; background: var(--svc-soft); color: var(--svc-ink); font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none; transition: border-color var(--ease); }
+.bazar-categories a:hover { border-color: var(--svc); }
+.bazar-categories img, .bazar-categories .product-blank { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
 
 
 /* Web version (/login, /bazar, /orders/…): every rule below is scoped to .mode-web, the class on the
@@ -1038,6 +1111,7 @@ input::placeholder { color: var(--muted-3); }
   .mode-web .sidebar { left: max(0px, calc(50% - 380px)); }
   .mode-web .home-categories { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .mode-web .home-services { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mode-web .category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (min-width: 1024px) {
   body:has(.mode-web) { background: var(--canvas); }
@@ -1139,6 +1213,13 @@ input::placeholder { color: var(--muted-3); }
   .mode-web .home-service small { font-size: 12px; }
   .mode-web .home-offers { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-columns: auto; grid-auto-flow: row; gap: 20px; overflow: visible; padding: 0; }
   .mode-web .home-offers > .offer-card { box-shadow: var(--shadow-card); }
+
+  /* Category page: more products across, and the bar to the list at the bottom of the window. */
+  .mode-web .category-head > img, .mode-web .category-head > .product-blank { width: 96px; height: 72px; }
+  .mode-web .category-head h1 { font-size: 26px; }
+  .mode-web .category-filter { max-width: 420px; }
+  .mode-web .category-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+  .mode-web .category-bar { bottom: 20px; justify-self: end; }
 
 }
 @media (min-width: 1024px) { .landing .contact-dock { right: 28px; bottom: 24px; left: auto; transform: none; } }

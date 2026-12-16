@@ -12,6 +12,7 @@ import '../../core/domain.dart';
 import '../../core/format.dart';
 import '../../core/i18n.dart';
 import '../../core/messages.dart';
+import '../../core/models.dart';
 import '../../core/pricing.dart';
 import '../../core/session.dart';
 import '../../core/validation.dart';
@@ -49,7 +50,17 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
     if (_serverError != null) setState(() => _serverError = null);
   }
 
-  String? _check(MedicineDraft d) => validateMedicine(place: d.place, contactMobile: d.mobile, schedule: d.schedule, hasPrescription: d.prescription != null, rows: d.rows);
+  /// The draft's delivery type, or the default when it is gone from the Catalog.
+  DeliveryOption? _delivery(MedicineDraft d, Catalog catalog) => pickDeliveryOption(catalog.deliveryOptionsOf(ServiceId.medicine), d.deliveryOptionId);
+
+  String? _check(MedicineDraft d, Catalog catalog) => validateMedicine(
+    place: d.place,
+    contactMobile: d.mobile,
+    schedule: d.schedule,
+    asap: _delivery(d, catalog)?.asap ?? false,
+    hasPrescription: d.prescription != null,
+    rows: d.rows,
+  );
 
   Future<void> _choose() async {
     final l = ref.read(l10nProvider);
@@ -120,7 +131,10 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
   Future<void> _send() async {
     if (_uploading) return;
     final draft = ref.read(medicineDraftProvider);
-    if (_check(draft) != null) return setState(() => _showError = true);
+    final catalog = ref.read(catalogProvider).value;
+    if (catalog == null) return;
+    if (_check(draft, catalog) != null) return setState(() => _showError = true);
+    final delivery = _delivery(draft, catalog);
     setState(() {
       _busy = true;
       _serverError = null;
@@ -131,7 +145,9 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
           .createMedicine(
             place: draft.place!,
             contactMobile: normalizeMobile(draft.mobile),
-            schedule: draft.schedule,
+            deliveryOptionId: delivery?.id,
+            // An এখনই type takes no date or time: the order is for today, now.
+            schedule: (delivery?.asap ?? false) ? null : draft.schedule,
             prescriptionUploadId: draft.prescription?.id,
             items: [
               for (final row in draft.rows.where(isRowStarted))
@@ -148,7 +164,11 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
       _showError = false;
       if (mounted) await afterOrderPlaced(context, ref);
     } catch (error) {
-      if (mounted) setState(() => _serverError = sendErrorCode(error, formErrorPriority['medicine']!));
+      if (!mounted) return;
+      final code = sendErrorCode(error, formErrorPriority['medicine']!);
+      // A type staff just switched off: the picker shows what is offered now.
+      if (code == 'delivery.unavailable') ref.invalidate(catalogProvider);
+      setState(() => _serverError = code);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -161,8 +181,10 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
     final catalog = ref.watch(catalogProvider).value;
     if (customer == null || catalog == null) return const SizedBox.shrink();
     final draft = ref.watch(medicineDraftProvider);
-    final bill = calcMedicine(catalog.pricing, const []);
-    final code = _serverError ?? (_showError ? _check(draft) : null);
+    final options = catalog.deliveryOptionsOf(ServiceId.medicine);
+    final delivery = _delivery(draft, catalog);
+    final bill = calcMedicine(catalog.pricing, const [], deliveryFee: delivery?.fee);
+    final code = _serverError ?? (_showError ? _check(draft, catalog) : null);
     final prescription = draft.prescription;
 
     return ServiceFrame(
@@ -187,7 +209,14 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        ScheduleField(value: draft.schedule, onChanged: (schedule) => _update(draft.copyWith(schedule: schedule))),
+        ListDeliveryField(
+          options: options,
+          option: delivery,
+          onOption: (id) => _update(draft.copyWith(deliveryOptionId: id)),
+          schedule: draft.schedule,
+          onSchedule: (schedule) => _update(draft.copyWith(schedule: schedule)),
+          tone: ServiceTone.of(ServiceId.medicine),
+        ),
         const SizedBox(height: 16),
         Semantics(
           button: true,
@@ -254,12 +283,18 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
           rows: draft.rows,
           onChanged: (rows) => _update(draft.copyWith(rows: rows)),
           addLabel: l.t('আরো এড করুন', 'Add more'),
+          suggest: ServiceId.medicine,
         ),
         const SizedBox(height: 20),
         BillSummary(
           lines: [
             BillLine(l.t('ঔষুধ মূল্য', 'Medicine cost'), pending: l.t('পরে জানানো হবে', 'We will send it')),
-            BillLine(l.t('ডেলিভারী চার্জ', 'Delivery charge'), amount: bill.deliveryFee),
+            BillLine(
+              options.length > 1 && delivery != null
+                  ? l.t('ডেলিভারী চার্জ (${delivery.name.bn})', 'Delivery charge (${delivery.name.en})')
+                  : l.t('ডেলিভারী চার্জ', 'Delivery charge'),
+              amount: bill.deliveryFee,
+            ),
           ],
           totalLabel: 'Total',
           total: l.t('${l.taka(bill.total)} + ঔষুধের দাম', '${l.taka(bill.total)} + medicine'),

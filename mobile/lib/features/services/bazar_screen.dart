@@ -7,6 +7,7 @@ import '../../core/domain.dart';
 import '../../core/format.dart';
 import '../../core/i18n.dart';
 import '../../core/messages.dart';
+import '../../core/models.dart';
 import '../../core/pricing.dart';
 import '../../core/session.dart';
 import '../../core/validation.dart';
@@ -15,12 +16,14 @@ import '../../ui/banners.dart';
 import '../../ui/forms.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../home/category_screen.dart';
 import '../shell/main_shell.dart';
 import 'drafts.dart';
 import 'service_frame.dart';
 
-/// কাঁচা বাজার (the website's features/bazar.tsx): the customer writes the list (Home's categories
-/// and search add rows to it); staff price it and the customer confirms the bill.
+/// কাঁচা বাজার (the website's features/bazar.tsx): the customer writes the list (Home's search and the
+/// category pages, also opened from the chips above the list, add rows to it, and the item box suggests
+/// the products staff set up), picks a delivery type; staff price it and the customer confirms the bill.
 class BazarScreen extends ConsumerStatefulWidget {
   const BazarScreen({super.key});
 
@@ -38,11 +41,18 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
     if (_serverError != null) setState(() => _serverError = null);
   }
 
-  String? _check(BazarDraft d) => validateBazar(place: d.place, contactMobile: d.mobile, schedule: d.schedule, rows: d.rows);
+  /// The draft's delivery type, or the default when it is gone from the Catalog.
+  DeliveryOption? _delivery(BazarDraft d, Catalog catalog) => pickDeliveryOption(catalog.deliveryOptionsOf(ServiceId.bazar), d.deliveryOptionId);
+
+  String? _check(BazarDraft d, Catalog catalog) =>
+      validateBazar(place: d.place, contactMobile: d.mobile, schedule: d.schedule, asap: _delivery(d, catalog)?.asap ?? false, rows: d.rows);
 
   Future<void> _send() async {
     final draft = ref.read(bazarDraftProvider);
-    if (_check(draft) != null) return setState(() => _showError = true);
+    final catalog = ref.read(catalogProvider).value;
+    if (catalog == null) return;
+    if (_check(draft, catalog) != null) return setState(() => _showError = true);
+    final delivery = _delivery(draft, catalog);
     setState(() {
       _busy = true;
       _serverError = null;
@@ -53,7 +63,9 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
           .createBazar(
             place: draft.place!,
             contactMobile: normalizeMobile(draft.mobile),
-            schedule: draft.schedule,
+            deliveryOptionId: delivery?.id,
+            // An এখনই type takes no date or time: the order is for today, now.
+            schedule: (delivery?.asap ?? false) ? null : draft.schedule,
             items: [
               for (final row in draft.rows.where(isRowStarted))
                 {
@@ -69,7 +81,11 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
       _showError = false;
       if (mounted) await afterOrderPlaced(context, ref);
     } catch (error) {
-      if (mounted) setState(() => _serverError = sendErrorCode(error, formErrorPriority['bazar']!));
+      if (!mounted) return;
+      final code = sendErrorCode(error, formErrorPriority['bazar']!);
+      // A type staff just switched off: the picker shows what is offered now.
+      if (code == 'delivery.unavailable') ref.invalidate(catalogProvider);
+      setState(() => _serverError = code);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -83,8 +99,10 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
     if (customer == null || catalog == null) return const SizedBox.shrink();
     final offers = ref.watch(offersProvider).value ?? const [];
     final draft = ref.watch(bazarDraftProvider);
-    final bill = calcBazar(catalog.pricing, const []);
-    final code = _serverError ?? (_showError ? _check(draft) : null);
+    final options = catalog.deliveryOptionsOf(ServiceId.bazar);
+    final delivery = _delivery(draft, catalog);
+    final bill = calcBazar(catalog.pricing, const [], deliveryFee: delivery?.fee);
+    final code = _serverError ?? (_showError ? _check(draft, catalog) : null);
 
     return ServiceFrame(
       children: [
@@ -114,8 +132,16 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        ScheduleField(value: draft.schedule, onChanged: (schedule) => _update(draft.copyWith(schedule: schedule))),
+        ListDeliveryField(
+          options: options,
+          option: delivery,
+          onOption: (id) => _update(draft.copyWith(deliveryOptionId: id)),
+          schedule: draft.schedule,
+          onSchedule: (schedule) => _update(draft.copyWith(schedule: schedule)),
+          tone: ServiceTone.of(ServiceId.bazar),
+        ),
         const SizedBox(height: 18),
+        const BazarCategories(),
         LineTable(
           tone: ServiceTone.of(ServiceId.bazar),
           columns: [
@@ -127,13 +153,19 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
           rows: draft.rows,
           onChanged: (rows) => _update(draft.copyWith(rows: rows)),
           addLabel: l.t('আরো যোগ করতে ক্লিক করুন', 'Click to add more'),
+          suggest: ServiceId.bazar,
         ),
         const SizedBox(height: 20),
         BillSummary(
           lines: [
             BillLine(l.t('সর্বমোট বাজারের দাম', 'Total bazar cost'), pending: l.t('পরে জানানো হবে', 'We will send it')),
             BillLine(l.t('বাজার ক্রয় বাবদ মজুরী', 'Shopping fee'), amount: bill.serviceFee),
-            BillLine(l.t('ডেলিভারী খরচ', 'Delivery charge'), amount: bill.deliveryFee),
+            BillLine(
+              options.length > 1 && delivery != null
+                  ? l.t('ডেলিভারী খরচ (${delivery.name.bn})', 'Delivery charge (${delivery.name.en})')
+                  : l.t('ডেলিভারী খরচ', 'Delivery charge'),
+              amount: bill.deliveryFee,
+            ),
           ],
           totalLabel: l.t('Total Bill', 'Total bill'),
           total: l.t('${l.taka(bill.total)} + বাজারের দাম', '${l.taka(bill.total)} + goods'),

@@ -8,6 +8,14 @@ export const SERVICE_LABELS: Record<ServiceId, Text> = {
   parcel: { bn: 'পণ্য আদান প্রদান', en: 'Parcel delivery' },
 }
 
+/** The services' short names in the phone's bottom menu (owner's mockup: কাঁচা বাজার · বাসা-বদল · মেডিসিন · পার্সেল). */
+export const SERVICE_NAV_LABELS: Record<ServiceId, Text> = {
+  bazar: { bn: 'কাঁচা বাজার', en: 'Bazar' },
+  shifting: { bn: 'বাসা-বদল', en: 'Shifting' },
+  medicine: { bn: 'মেডিসিন', en: 'Medicine' },
+  parcel: { bn: 'পার্সেল', en: 'Parcel' },
+}
+
 export const ORDER_STATUS_LABELS: Record<OrderStatus, Text> = {
   PENDING: { bn: 'অপেক্ষমাণ', en: 'Pending' },
   QUOTED: { bn: 'দাম জানানো হয়েছে', en: 'Price sent' },
@@ -51,8 +59,8 @@ export const PERMISSION_LABELS: Record<Permission, { label: Text; hint: Text }> 
   'customers.view': { label: { bn: 'দেখা', en: 'View' }, hint: { bn: 'গ্রাহকের তালিকা ও বিবরণ', en: 'Customer list and details' } },
   'customers.block': { label: { bn: 'বন্ধ/চালু', en: 'Block' }, hint: { bn: 'গ্রাহককে বন্ধ বা আবার চালু করা', en: 'Block or unblock a customer' } },
   'customers.edit_points': { label: { bn: 'পয়েন্ট বদল', en: 'Edit points' }, hint: { bn: 'গ্রাহকের পয়েন্ট সেট করা', en: "Set a customer's reward points" } },
-  'catalog.view': { label: { bn: 'দেখা', en: 'View' }, hint: { bn: 'দাম, গাড়ী, সাপোর্ট লাইন ও ডেলিভারির সময়', en: 'Pricing, vehicles, support line and delivery hours' } },
-  'catalog.edit': { label: { bn: 'এডিট', en: 'Edit' }, hint: { bn: 'দাম, গাড়ী, সাপোর্ট লাইন ও ডেলিভারির সময় বদলানো', en: 'Change pricing, vehicles, support line and delivery hours' } },
+  'catalog.view': { label: { bn: 'দেখা', en: 'View' }, hint: { bn: 'দাম, গাড়ী, ডেলিভারির ধরন, পণ্য, সাপোর্ট লাইন ও ডেলিভারির সময়', en: 'Pricing, vehicles, delivery types, products, support line and delivery hours' } },
+  'catalog.edit': { label: { bn: 'এডিট', en: 'Edit' }, hint: { bn: 'দাম, গাড়ী, ডেলিভারির ধরন, পণ্য, সাপোর্ট লাইন ও ডেলিভারির সময় বদলানো', en: 'Change pricing, vehicles, delivery types, products, support line and delivery hours' } },
   'catalog.customer_signin': { label: { bn: 'গ্রাহকের লগইন', en: 'Customer sign-in' }, hint: { bn: 'গ্রাহকের পাসওয়ার্ড লাগবে কিনা', en: 'Whether customers need a password' } },
   'offers.view': { label: { bn: 'দেখা', en: 'View' }, hint: { bn: 'সব অফার', en: 'Every offer' } },
   'offers.create': { label: { bn: 'নতুন', en: 'Create' }, hint: { bn: 'নতুন অফার দেওয়া', en: 'Post a new offer' } },
@@ -108,6 +116,8 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, Text> = {
   ROLE: { bn: 'রোল', en: 'Roles' },
   SYSTEM: { bn: 'সিস্টেম', en: 'System' },
   HOME: { bn: 'হোম পেজ', en: 'Home page' },
+  DELIVERY_OPTION: { bn: 'ডেলিভারির ধরন', en: 'Delivery types' },
+  PRODUCT: { bn: 'পণ্য', en: 'Products' },
 }
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, Text> = {
@@ -152,6 +162,12 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, Text> = {
   HOME_CREATED: { bn: 'হোম পেজে নতুন যোগ', en: 'Added to the home page' },
   HOME_UPDATED: { bn: 'হোম পেজ আপডেট', en: 'Home page updated' },
   HOME_DELETED: { bn: 'হোম পেজ থেকে মুছে ফেলা', en: 'Removed from the home page' },
+  DELIVERY_OPTION_CREATED: { bn: 'নতুন ডেলিভারির ধরন', en: 'Delivery type added' },
+  DELIVERY_OPTION_UPDATED: { bn: 'ডেলিভারির ধরন আপডেট', en: 'Delivery type updated' },
+  DELIVERY_OPTION_DELETED: { bn: 'ডেলিভারির ধরন মুছে ফেলা', en: 'Delivery type deleted' },
+  PRODUCT_CREATED: { bn: 'নতুন পণ্য', en: 'Product added' },
+  PRODUCT_UPDATED: { bn: 'পণ্য আপডেট', en: 'Product updated' },
+  PRODUCT_DELETED: { bn: 'পণ্য মুছে ফেলা', en: 'Product deleted' },
 }
 
 /** Names of the fields a history entry can show as "before → after". Pricing names match the Catalog page. */
@@ -221,6 +237,14 @@ export const AUDIT_FIELD_LABELS: Record<string, Text> = {
   services: { bn: 'সেবা অংশ', en: 'Services section' },
   offers: { bn: 'অফার অংশ', en: 'Offers section' },
   total: { bn: 'মোট বিল', en: 'Total' },
+  fee: { bn: 'চার্জ', en: 'Charge' },
+  asap: { bn: 'এখনই ডেলিভারি', en: 'As soon as possible' },
+  quantity: { bn: 'পরিমাণ', en: 'Quantity' },
+  variety: { bn: 'জাত বা ধরণ', en: 'Variety / type' },
+  company: { bn: 'কোম্পানী', en: 'Company' },
+  category: { bn: 'ক্যাটাগরি', en: 'Category' },
+  keywords: { bn: 'অন্য নাম/বানান', en: 'Other names / spellings' },
+  homeCategory: { bn: 'বাজারের ক্যাটাগরি', en: 'Bazar category' },
 }
 
 /** Each category tile colour's name, for the admin panel. */

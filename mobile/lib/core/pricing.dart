@@ -15,9 +15,10 @@ class Bill {
 
 int _sum(Iterable<Object?> prices) => prices.fold(0, (total, price) => total + toAmount(price));
 
-Bill calcBazar(Pricing pricing, Iterable<Object?> prices) => Bill(_sum(prices), pricing.bazarShoppingFee, pricing.bazarDeliveryFee);
+/// [deliveryFee] is the chosen delivery type's; without one, the default type's that Catalog sends.
+Bill calcBazar(Pricing pricing, Iterable<Object?> prices, {int? deliveryFee}) => Bill(_sum(prices), pricing.bazarShoppingFee, deliveryFee ?? pricing.bazarDeliveryFee);
 
-Bill calcMedicine(Pricing pricing, Iterable<Object?> prices) => Bill(_sum(prices), 0, pricing.medicineDeliveryFee);
+Bill calcMedicine(Pricing pricing, Iterable<Object?> prices, {int? deliveryFee}) => Bill(_sum(prices), 0, deliveryFee ?? pricing.medicineDeliveryFee);
 
 /// Labour and floors from the Catalog; the vehicle rent is null until staff price it by distance.
 Bill calcShifting(Pricing pricing, {int? vehicleRate, required Object? labourers, required Object? loadingFloor, required Object? unloadingFloor}) {

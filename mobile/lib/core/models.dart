@@ -37,26 +37,29 @@ class GeoPoint {
 /// Dhaka, where a map opens when there is no pin yet (src/shared/geo.ts DHAKA_CENTER).
 const dhakaCenter = GeoPoint(23.8103, 90.4125);
 
-/// A place picked on the map: the address the map gave, the house/flat/road the customer added, and
-/// the pin. The value of every address box, and the customer's one location.
+/// An address: the text the customer typed, the house/flat/road they added, and an optional map pin
+/// (null without one, as on the website). The value of every address box, and the customer's one
+/// location.
 class Place {
-  const Place({required this.address, this.details = '', required this.pin});
+  const Place({required this.address, this.details = '', this.pin});
 
+  /// The customer's location as the API sends it (`lat`/`lng` are null without a pin); null when
+  /// there is no address.
   static Place? tryParse(Object? json) {
     if (json is! Map) return null;
-    final pin = GeoPoint.tryParse(json);
-    if (pin == null) return null;
-    return Place(address: _str(json['address']), details: _str(json['details']), pin: pin);
+    final address = _str(json['address']);
+    if (address.trim().isEmpty) return null;
+    return Place(address: address, details: _str(json['details']), pin: GeoPoint.tryParse(json));
   }
 
   final String address;
   final String details;
-  final GeoPoint pin;
+  final GeoPoint? pin;
 
   /// "details, address" (src/shared/geo.ts joinAddress).
   String get text => details.trim().isEmpty ? address : '${details.trim()}, $address';
 
-  Json toJson() => {'address': address, if (details.trim().isNotEmpty) 'details': details.trim(), ...pin.toJson()};
+  Json toJson() => {'address': address, if (details.trim().isNotEmpty) 'details': details.trim(), ...?pin?.toJson()};
 }
 
 class Customer {
@@ -141,6 +144,31 @@ class Vehicle {
   final int rate;
 }
 
+/// A delivery type of the bazar or medicine form (নরমাল, ইমার্জেন্সি, …), made by staff in Catalog
+/// (src/shared/types.ts DeliveryOptionDto). The order's delivery charge is the chosen type's.
+class DeliveryOption {
+  const DeliveryOption({required this.id, required this.name, required this.fee, this.asap = false});
+
+  factory DeliveryOption.fromJson(Json json) => DeliveryOption(id: _str(json['id']), name: Bilingual.fromJson(json['name']), fee: _int(json['fee']), asap: json['asap'] == true);
+
+  final String id;
+  final Bilingual name;
+  final int fee;
+
+  /// এখনই: delivered as soon as possible, so the form asks for no date or time.
+  final bool asap;
+}
+
+/// The type a form starts with, and the one an order sent without a type gets: the first that
+/// isn't এখনই, else the first (src/shared/delivery-options.ts). Null only for an empty list.
+DeliveryOption? defaultDeliveryOption(List<DeliveryOption> options) => options.where((option) => !option.asap).firstOrNull ?? options.firstOrNull;
+
+/// The chosen type while it is still offered, otherwise the default.
+DeliveryOption? pickDeliveryOption(List<DeliveryOption> options, String? id) => options.where((option) => option.id == id).firstOrNull ?? defaultDeliveryOption(options);
+
+/// "যত দ্রুত সম্ভব": what an এখনই order shows in place of its time (src/shared ASAP_LABEL).
+const asapLabel = Bilingual('যত দ্রুত সম্ভব', 'As soon as possible');
+
 /// A delivery window, HH:mm to HH:mm.
 class DeliveryWindow {
   const DeliveryWindow(this.from, this.to);
@@ -150,11 +178,20 @@ class DeliveryWindow {
 }
 
 class Catalog {
-  const Catalog({required this.pricing, required this.vehicles, required this.supportPhone, required this.supportWhatsapp, required this.deliveryHours, required this.passwordOn});
+  const Catalog({
+    required this.pricing,
+    required this.vehicles,
+    required this.supportPhone,
+    required this.supportWhatsapp,
+    required this.deliveryHours,
+    required this.passwordOn,
+    this.deliveryOptions = const {},
+  });
 
   factory Catalog.fromJson(Json json) {
     final support = (json['support'] as Json?) ?? const {};
     final hours = (json['deliveryHours'] as Json?) ?? const {};
+    final options = (json['deliveryOptions'] as Json?) ?? const {};
     return Catalog(
       pricing: Pricing.fromJson(json['pricing'] as Json),
       vehicles: [for (final v in _list(json['vehicles'])) Vehicle.fromJson(v)],
@@ -165,6 +202,10 @@ class Catalog {
           service: [for (final w in _list(hours[service.name])) DeliveryWindow(_str(w['from']), _str(w['to']))],
       },
       passwordOn: (json['customerAuth'] as Json?)?['password'] == true,
+      deliveryOptions: {
+        for (final service in ServiceId.values.where((service) => service.isList))
+          service: [for (final option in _list(options[service.name])) DeliveryOption.fromJson(option)],
+      },
     );
   }
 
@@ -176,6 +217,21 @@ class Catalog {
 
   /// The super admin's switch: when off, the mobile number alone signs up and logs in.
   final bool passwordOn;
+
+  /// Bazar's and medicine's active delivery types, in list order (none from a server before them).
+  final Map<ServiceId, List<DeliveryOption>> deliveryOptions;
+
+  List<DeliveryOption> deliveryOptionsOf(ServiceId service) => deliveryOptions[service] ?? const [];
+}
+
+/// The delivery type a bazar or medicine order was placed with (its name then).
+class OrderDelivery {
+  const OrderDelivery({required this.name, required this.asap});
+
+  final Bilingual name;
+  final bool asap;
+
+  static OrderDelivery? tryParse(Object? json) => json is Map ? OrderDelivery(name: Bilingual.fromJson(json['name']), asap: json['asap'] == true) : null;
 }
 
 class OrderSummary {
@@ -189,6 +245,7 @@ class OrderSummary {
     required this.scheduledDate,
     required this.scheduledTime,
     required this.createdAt,
+    this.delivery,
   });
 
   factory OrderSummary.fromJson(Json json) => OrderSummary(
@@ -201,6 +258,7 @@ class OrderSummary {
     scheduledDate: _str(json['scheduledDate']),
     scheduledTime: _str(json['scheduledTime']),
     createdAt: _str(json['createdAt']),
+    delivery: OrderDelivery.tryParse(json['delivery']),
   );
 
   final String id;
@@ -210,8 +268,12 @@ class OrderSummary {
   final String summary;
   final int total;
   final String scheduledDate;
+  /// HH:mm; for an এখনই order, the time it was placed (show [asapLabel] instead).
   final String scheduledTime;
   final String createdAt;
+
+  /// Null for shifting, parcel and orders from before delivery types.
+  final OrderDelivery? delivery;
 }
 
 class OrderLine {
@@ -334,6 +396,7 @@ class OrderDetail extends OrderSummary {
     required super.scheduledDate,
     required super.scheduledTime,
     required super.createdAt,
+    super.delivery,
     required this.contactMobile,
     this.address,
     this.addressPin,
@@ -363,6 +426,7 @@ class OrderDetail extends OrderSummary {
       scheduledDate: summary.scheduledDate,
       scheduledTime: summary.scheduledTime,
       createdAt: summary.createdAt,
+      delivery: summary.delivery,
       contactMobile: _str(json['contactMobile']),
       address: _strOrNull(json['address']),
       addressPin: GeoPoint.tryParse(json['addressPin']),
@@ -490,7 +554,7 @@ class HomeBanner {
 
 /// A category tile on the home page.
 class HomeCategory {
-  const HomeCategory({required this.id, required this.name, required this.tone, required this.addsItem, this.imageUrl});
+  const HomeCategory({required this.id, required this.name, required this.tone, required this.addsItem, this.imageUrl, this.productCount = 0});
 
   factory HomeCategory.fromJson(Json json) => HomeCategory(
     id: _str(json['id']),
@@ -498,6 +562,7 @@ class HomeCategory {
     tone: _str(json['tone']),
     addsItem: json['addsItem'] != false,
     imageUrl: _strOrNull(json['imageUrl']),
+    productCount: _int(json['productCount']),
   );
 
   final String id;
@@ -506,9 +571,26 @@ class HomeCategory {
   /// blue, coral, green, orange, violet or neutral.
   final String tone;
 
-  /// A tap adds a bazar list row with this name; otherwise it only opens the form.
+  /// Without products, a tap adds a bazar list row with this name; otherwise it only opens the form.
   final bool addsItem;
   final String? imageUrl;
+
+  /// Its active bazar products. With any, a tap opens the category's page (CategoryScreen).
+  final int productCount;
+}
+
+/// A Home category's page: the tile and its active bazar products in staff's order
+/// (GET /products/categories/:id).
+class CategoryProducts {
+  const CategoryProducts({required this.category, required this.products});
+
+  factory CategoryProducts.fromJson(Json json) => CategoryProducts(
+    category: HomeCategory.fromJson(json['category'] as Json),
+    products: [for (final product in _list(json['products'])) Product.fromJson(product)],
+  );
+
+  final HomeCategory category;
+  final List<Product> products;
 }
 
 class HomeSection {
@@ -547,4 +629,42 @@ class CursorPage<T> {
 
   final List<T> items;
   final String? nextCursor;
+}
+
+/// A product staff set up (no price): what the bazar or medicine list suggests as the customer
+/// types an item (src/shared/types.ts ProductDto).
+class Product {
+  const Product({required this.id, required this.name, this.quantity, this.variety, this.company, this.category, this.imageUrl});
+
+  factory Product.fromJson(Json json) => Product(
+    id: _str(json['id']),
+    name: Bilingual.fromJson(json['name']),
+    quantity: _strOrNull(json['quantity']),
+    variety: _strOrNull(json['variety']),
+    company: _strOrNull(json['company']),
+    category: _strOrNull(json['category']),
+    imageUrl: _strOrNull(json['imageUrl']),
+  );
+
+  final String id;
+  final Bilingual name;
+
+  /// The usual quantity, e.g. "1 কেজি" or "1 পাতা".
+  final String? quantity;
+
+  /// Bazar.
+  final String? variety;
+
+  /// Medicine.
+  final String? company;
+  final String? category;
+
+  /// The picture staff uploaded: a path on the site, or null.
+  final String? imageUrl;
+
+  /// The line under the name in the suggestions: "1 কেজি · দেশি", "1 পাতা · Beximco · জ্বর".
+  String get details => [quantity, variety, company, category].whereType<String>().join(' · ');
+
+  /// The boxes it fills when picked, by the line table's column key.
+  Map<String, String> get fills => {'quantity': ?quantity, 'variety': ?variety, 'company': ?company, 'category': ?category};
 }

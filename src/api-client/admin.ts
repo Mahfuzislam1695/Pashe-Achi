@@ -2,6 +2,7 @@ import type {
   AdminCustomerDto,
   AdminDto,
   AdminOfferDto,
+  AdminProductDto,
   ApkInfoDto,
   AuditLogDto,
   AuditStatsDto,
@@ -15,6 +16,8 @@ import type {
   CustomerStatsQuery,
   DeliveryHours,
   DeliveryHoursInput,
+  DeliveryOptionDto,
+  DeliveryOptionInput,
   ChangePasswordInput,
   CreateAdminInput,
   DashboardDto,
@@ -32,6 +35,7 @@ import type {
   UpdateHomeCategoryInput,
   ListOffersQuery,
   ListOrdersQuery,
+  ListProductsQuery,
   ListStaffQuery,
   NotificationDto,
   NotificationStatsDto,
@@ -46,6 +50,10 @@ import type {
   PagedList,
   Pricing,
   PricingInput,
+  ProductCategoryDto,
+  ProductInput,
+  ProductStatsDto,
+  ProductStatsQuery,
   PushKeyDto,
   PushSubscriptionInput,
   QuoteOrderInput,
@@ -61,7 +69,9 @@ import type {
   UnreadCountDto,
   UpdateAdminInput,
   UpdateCustomerInput,
+  UpdateDeliveryOptionInput,
   UpdateOfferInput,
+  UpdateProductInput,
   UpdateRoleInput,
   UpdateOrderStatusInput,
   UpdateVehicleInput,
@@ -113,6 +123,25 @@ export function createAdminApi(options: Omit<HttpClientOptions, 'audience'>) {
       updateDeliveryHours: (body: DeliveryHoursInput) => http.put<DeliveryHours>('/admin/catalog/delivery-hours', body),
       createVehicle: (body: VehicleInput) => http.post<VehicleDto>('/admin/catalog/vehicles', body),
       updateVehicle: (vehicleId: string, body: UpdateVehicleInput) => http.patch<VehicleDto>(`/admin/catalog/vehicles/${id(vehicleId)}`, body),
+      createDeliveryOption: (body: DeliveryOptionInput) => http.post<DeliveryOptionDto>('/admin/catalog/delivery-options', body),
+      updateDeliveryOption: (optionId: string, body: UpdateDeliveryOptionInput) =>
+        http.patch<DeliveryOptionDto>(`/admin/catalog/delivery-options/${id(optionId)}`, body),
+      deleteDeliveryOption: (optionId: string) => http.request<void>('DELETE', `/admin/catalog/delivery-options/${id(optionId)}`),
+    },
+    products: {
+      list: (query: Partial<ListProductsQuery> = {}) => http.get<PagedList<AdminProductDto>>('/admin/products', query),
+      stats: (query: Partial<ProductStatsQuery> = {}) => http.get<ProductStatsDto>('/admin/products/stats', query),
+      create: (body: ProductInput) => http.post<AdminProductDto>('/admin/products', body),
+      update: (productId: string, body: UpdateProductInput) => http.patch<AdminProductDto>(`/admin/products/${id(productId)}`, body),
+      remove: (productId: string) => http.request<void>('DELETE', `/admin/products/${id(productId)}`),
+      /** The Home category tiles with their bazar product counts. */
+      categories: () => http.get<ProductCategoryDto[]>('/admin/products/categories'),
+      setImage: (productId: string, file: File) => {
+        const form = new FormData()
+        form.append('file', file)
+        return http.request<AdminProductDto>('PUT', `/admin/products/${id(productId)}/image`, { body: form })
+      },
+      removeImage: (productId: string) => http.request<AdminProductDto>('DELETE', `/admin/products/${id(productId)}/image`),
     },
     staff: {
       list: (query: Partial<ListStaffQuery> = {}) => http.get<PagedList<AdminDto>>('/admin/staff', query),

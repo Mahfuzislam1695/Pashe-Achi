@@ -104,6 +104,24 @@ class ServiceTone {
 
   /// Offers without a service use the orange tone.
   static const offer = ServiceTone(Kf.orangeIcon, Kf.orangeSoft, Kf.orangeInk, Kf.orangeLine, LucideIcons.badgePercent);
+
+  static final _coral = ServiceTone(
+    Kf.coral,
+    Color.alphaBlend(Kf.coral.withValues(alpha: 0.11), Kf.surface),
+    Color.lerp(Kf.coral, Kf.navy, 0.38)!,
+    Color.alphaBlend(Kf.coral.withValues(alpha: 0.28), Kf.surface),
+    LucideIcons.shoppingBag,
+  );
+
+  /// A Home category tile's colours, by the name staff picked (the website's .tone-* classes).
+  static ServiceTone tile(String name) => switch (name) {
+    'coral' => _coral,
+    'green' => const ServiceTone(Kf.green, Kf.greenSoft, Kf.greenInk, Kf.greenLine, LucideIcons.shoppingBag),
+    'orange' => const ServiceTone(Kf.orangeIcon, Kf.orangeSoft, Kf.orangeInk, Kf.orangeLine, LucideIcons.shoppingBag),
+    'violet' => const ServiceTone(Kf.violet, Kf.violetTint, Kf.violetInk, Kf.violetLine, LucideIcons.shoppingBag),
+    'neutral' => const ServiceTone(Kf.muted, Kf.surface2, Kf.ink2, Kf.line, LucideIcons.shoppingBag),
+    _ => const ServiceTone(Kf.blue, Kf.blueSoft, Kf.blueInk, Kf.blueLine, LucideIcons.shoppingBag),
+  };
 }
 
 /// Inter for Latin text with Hind Siliguri for Bangla, letter-spacing 0 so Bangla keeps its headstroke (মাত্রা).

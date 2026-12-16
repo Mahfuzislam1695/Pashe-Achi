@@ -1,13 +1,13 @@
 'use client'
 
-import { calcMedicine, createMedicineOrderSchema, FORM_ERROR_PRIORITY, type MessageCode, type ScheduleInput, validateForm } from '@/shared'
+import { calcMedicine, createMedicineOrderSchema, FORM_ERROR_PRIORITY, type MessageCode, pickDeliveryOption, type ScheduleInput, validateForm } from '@/shared'
 import { useMutation } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
 import { useState } from 'react'
 
 import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
 import { ServiceBanner } from '@/customer/components/banner'
-import { DeliveryHoursNotice, DeliverySchedule, EMPTY_SCHEDULE } from '@/customer/components/delivery-schedule'
+import { DeliveryHoursNotice, EMPTY_SCHEDULE, ListDelivery } from '@/customer/components/delivery-schedule'
 import { type Column, isRowStarted, LineTable, type Row } from '@/customer/components/line-table'
 import { BillSummary, ConfirmButton, Field, FormError, QuoteNotice, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
@@ -18,6 +18,8 @@ import { errorCode, usePlaceOrder, useSession } from '@/customer/lib/queries'
 type MedicineDraft = {
   place: AddressValue
   mobile: string
+  /** The delivery type chosen; null (or one no longer offered) is the default type. */
+  deliveryOptionId: string | null
   schedule: ScheduleInput
   prescription: { id: string; name: string } | null
   rows: Row[]
@@ -28,7 +30,14 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 export function MedicineScreen() {
   const { t, taka } = useLang()
   const { user, catalog } = useSession()
-  const [draft, setDraft] = useDraft<MedicineDraft>('medicine', () => ({ place: fromMyLocation(user.location), mobile: user.mobile, schedule: EMPTY_SCHEDULE, prescription: null, rows: [{}] }))
+  const [draft, setDraft] = useDraft<MedicineDraft>('medicine', () => ({
+    place: fromMyLocation(user.location),
+    mobile: user.mobile,
+    deliveryOptionId: null,
+    schedule: EMPTY_SCHEDULE,
+    prescription: null,
+    rows: [{}],
+  }))
   const [showError, setShowError] = useState(false)
   const [uploadError, setUploadError] = useState<MessageCode | null>(null)
   const [fileInputKey, setFileInputKey] = useState(0)
@@ -59,15 +68,19 @@ export function MedicineScreen() {
     { key: 'category', label: t('ক্যাটাগরি', 'Category'), placeholder: t('জ্বর', 'Fever') },
     { key: 'price', label: t('মূল্য', 'Price'), placeholder: '৳', numeric: true, disabled: true },
   ]
-  // The customer sends the list (or a prescription) only; staff send the prices (see QuoteNotice).
-  const bill = calcMedicine(catalog.pricing, [])
+  const deliveryOptions = catalog.deliveryOptions.medicine
+  const delivery = pickDeliveryOption(deliveryOptions, draft.deliveryOptionId)
+  // The customer sends the list (or a prescription) only; staff send the prices (see QuoteNotice). The delivery charge is the chosen type's.
+  const bill = calcMedicine(catalog.pricing, [], delivery?.fee)
   const check = validateForm(
     createMedicineOrderSchema,
     {
       address: addressText(draft.place),
       addressPin: addressPin(draft.place),
       contactMobile: draft.mobile,
-      schedule: draft.schedule,
+      deliveryOptionId: delivery?.id,
+      // An এখনই type needs no date or time: the order is for today, now.
+      schedule: delivery?.asap ? undefined : draft.schedule,
       prescriptionUploadId: draft.prescription?.id,
       items: draft.rows.filter(isRowStarted).map(row => ({
         name: row.name ?? '',
@@ -85,7 +98,7 @@ export function MedicineScreen() {
     if (!check.success) return setShowError(true)
     placeOrder.mutate(check.data, {
       onSuccess: () => {
-        setDraft(current => ({ ...current, place: fromMyLocation(user.location), schedule: EMPTY_SCHEDULE, prescription: null, rows: [{}] }))
+        setDraft(current => ({ ...current, place: fromMyLocation(user.location), deliveryOptionId: null, schedule: EMPTY_SCHEDULE, prescription: null, rows: [{}] }))
         setFileInputKey(key => key + 1)
         setShowError(false)
       },
@@ -101,7 +114,7 @@ export function MedicineScreen() {
           <BillSummary
             lines={[
               [t('ঔষুধ মূল্য', 'Medicine cost'), t('পরে জানানো হবে', 'We will send it')],
-              [t('ডেলিভারী চার্জ', 'Delivery charge'), bill.deliveryFee],
+              [deliveryOptions.length > 1 && delivery ? t(`ডেলিভারী চার্জ (${delivery.name.bn})`, `Delivery charge (${delivery.name.en})`) : t('ডেলিভারী চার্জ', 'Delivery charge'), bill.deliveryFee],
             ]}
             totalLabel="Total"
             total={t(`${taka(bill.total)} + ঔষুধের দাম`, `${taka(bill.total)} + medicine`)}
@@ -122,7 +135,13 @@ export function MedicineScreen() {
           <input type="tel" inputMode="tel" value={draft.mobile} onChange={e => update({ mobile: e.target.value })} placeholder="01XXXXXXXXX" />
         </Field>
       </div>
-      <DeliverySchedule value={draft.schedule} onChange={schedule => update({ schedule })} />
+      <ListDelivery
+        options={deliveryOptions}
+        option={delivery}
+        onOption={deliveryOptionId => update({ deliveryOptionId })}
+        schedule={draft.schedule}
+        onSchedule={schedule => update({ schedule })}
+      />
       <div className="invoice-upload">
         <input key={fileInputKey} id="prescription" type="file" accept="image/*,.pdf" onChange={e => pickFile(e.target.files?.[0])} />
         <label htmlFor="prescription" aria-busy={upload.isPending}>
@@ -138,7 +157,14 @@ export function MedicineScreen() {
           </div>
         )}
       </div>
-      <LineTable template="1.2fr .8fr 1fr .9fr .8fr" columns={columns} rows={draft.rows} onChange={rows => update({ rows })} addLabel={t('আরো এড করুন', 'Add more')} />
+      <LineTable
+        template="1.2fr .8fr 1fr .9fr .8fr"
+        columns={columns}
+        rows={draft.rows}
+        onChange={rows => update({ rows })}
+        addLabel={t('আরো এড করুন', 'Add more')}
+        suggest="medicine"
+      />
     </ServiceCard>
   )
 }

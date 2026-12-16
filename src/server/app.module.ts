@@ -19,6 +19,7 @@ import { NotificationsModule } from './notifications/notifications.module'
 import { HomeModule } from './home/home.module'
 import { OffersModule } from './offers/offers.module'
 import { OrdersModule } from './orders/orders.module'
+import { ProductsModule } from './products/products.module'
 import { PrismaModule } from './prisma/prisma.module'
 import { RolesModule } from './roles/roles.module'
 import { SystemModule } from './system/system.module'
@@ -51,6 +52,7 @@ import { UsersModule } from './users/users.module'
     AdminsModule,
     RolesModule,
     CatalogModule,
+    ProductsModule,
     UploadsModule,
     OrdersModule,
     NotificationsModule,

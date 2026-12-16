@@ -2,6 +2,7 @@
 
 import {
   adminNextStatuses,
+  ASAP_LABEL,
   directionsLink,
   FORM_ERROR_PRIORITY,
   type GeoPoint,
@@ -21,7 +22,7 @@ import {
   validateForm,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, FileText, MapPin, Phone, Plus, Route, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FileText, MapPin, Phone, Plus, Route, Send, Trash2, Zap } from 'lucide-react'
 import Link from 'next/link'
 import { use, useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -106,8 +107,26 @@ function OrderView({ order }: { order: OrderDetail }) {
           <Card title={t('অর্ডারের বিবরণ', 'Order details')}>
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
               <dt className="text-muted">{t('ডেলিভারি', 'Delivery')}</dt>
-              <dd className="font-medium">
-                {formatDate(order.scheduledDate)} · {order.scheduledTime}
+              <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                {order.delivery && (
+                  <Badge tone={order.delivery.asap ? 'danger' : 'neutral'}>
+                    {order.delivery.asap && <Zap className="mr-1 size-3" aria-hidden="true" />}
+                    {text(order.delivery.name)}
+                  </Badge>
+                )}
+                {order.delivery?.asap ? (
+                  <span>
+                    {text(ASAP_LABEL)}
+                    <span className="font-normal text-muted">
+                      {' '}
+                      · {t('অর্ডার', 'placed')} {formatDate(order.scheduledDate)} · {order.scheduledTime}
+                    </span>
+                  </span>
+                ) : (
+                  <span>
+                    {formatDate(order.scheduledDate)} · {order.scheduledTime}
+                  </span>
+                )}
               </dd>
               {order.address && (
                 <>

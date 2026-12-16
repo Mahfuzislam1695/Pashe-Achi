@@ -218,7 +218,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
   }
 }
 
-/// আমার লোকেশন: the one location orders start from, always picked on the map.
+/// আমার লোকেশন: the one location orders start from, typed, with an optional map pin.
 class _MyLocation extends ConsumerStatefulWidget {
   const _MyLocation({required this.customer});
 
@@ -231,14 +231,13 @@ class _MyLocation extends ConsumerStatefulWidget {
 class _MyLocationState extends ConsumerState<_MyLocation> {
   bool _saved = false;
 
-  Future<void> _edit({required bool locate}) async {
+  Future<void> _edit() async {
     final l = ref.read(l10nProvider);
     setState(() => _saved = false);
     final place = await pickPlace(
       context,
       title: l.t('আমার লোকেশন', 'My location'),
       initial: widget.customer.location,
-      locate: locate,
       submitLabel: l.t('সেভ করুন', 'Save'),
       onSave: (place) async {
         final updated = await ref.read(apiProvider).setLocation(place);
@@ -277,12 +276,13 @@ class _MyLocationState extends ConsumerState<_MyLocation> {
                     children: [
                       if (location.details.isNotEmpty) Text(location.details, style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.ink)),
                       Text(location.address, style: const TextStyle(fontSize: 13, color: Kf.ink2, height: 1.45)),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 36)),
-                        onPressed: () => openLink(location.pin.mapLink),
-                        icon: const Icon(LucideIcons.externalLink, size: 13),
-                        label: Text(l.t('ম্যাপে দেখুন', 'Open map')),
-                      ),
+                      if (location.pin case final pin?)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 36)),
+                          onPressed: () => openLink(pin.mapLink),
+                          icon: const Icon(LucideIcons.externalLink, size: 13),
+                          label: Text(l.t('ম্যাপে দেখুন', 'Open map')),
+                        ),
                     ],
                   ),
                 ),
@@ -291,19 +291,16 @@ class _MyLocationState extends ConsumerState<_MyLocation> {
           )
         else
           Text(
-            l.t('ম্যাপে আপনার লোকেশন দিন, তাহলে অর্ডারে ঠিকানা আগে থেকেই বসবে।', 'Set your location on the map so your orders start with it.'),
+            l.t('আপনার লোকেশন দিন, তাহলে অর্ডারে ঠিকানা আগে থেকেই বসবে।', 'Set your location so your orders start with it.'),
             style: const TextStyle(color: Kf.muted, height: 1.5),
           ),
         if (_saved) ...[const SizedBox(height: 10), NoteBox(text: l.t('লোকেশন সেভ হয়েছে।', 'Location saved.'), icon: LucideIcons.circleCheck, tone: NoteTone.green)],
         const SizedBox(height: 12),
-        // One above the other: side by side, "ম্যাপে পরিবর্তন করুন" wraps onto two lines on a phone.
         SecondaryButton(
-          label: location != null ? l.t('ম্যাপে পরিবর্তন করুন', 'Change on map') : l.t('ম্যাপে লোকেশন দিন', 'Set on map'),
-          icon: LucideIcons.map,
-          onPressed: () => _edit(locate: location == null),
+          label: location != null ? l.t('লোকেশন পরিবর্তন করুন', 'Change location') : l.t('লোকেশন দিন', 'Set location'),
+          icon: LucideIcons.mapPin,
+          onPressed: _edit,
         ),
-        const SizedBox(height: 10),
-        SecondaryButton(label: l.t('বর্তমান লোকেশন', 'Current location'), icon: LucideIcons.locateFixed, onPressed: () => _edit(locate: true)),
       ],
     );
   }

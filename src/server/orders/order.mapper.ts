@@ -34,6 +34,8 @@ export function toOrderSummary(order: OrderWithUser, withCustomer = false): Orde
     total: order.total,
     scheduledDate: isoDate(order.scheduledDate),
     scheduledTime: order.scheduledTime,
+    // The type's names as they were when the order was placed (a rename or delete changes no order).
+    delivery: order.deliveryOptionBn ? { name: { bn: order.deliveryOptionBn, en: order.deliveryOptionEn || order.deliveryOptionBn }, asap: order.deliveryAsap } : null,
     createdAt: order.createdAt.toISOString(),
     ...(withCustomer ? { customer: { id: order.user.id, name: order.user.name, mobile: order.user.mobile } } : {}),
   }

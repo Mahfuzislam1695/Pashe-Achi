@@ -9,10 +9,12 @@ import type {
   ListCustomersQuery,
   ListOffersQuery,
   ListOrdersQuery,
+  ListProductsQuery,
   ListStaffQuery,
   NotificationStatsQuery,
   OfferStatsQuery,
   OrderStatsQuery,
+  ProductStatsQuery,
 } from '@/shared'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
@@ -42,6 +44,10 @@ export const queryKeys = {
   offers: ['offers'] as const,
   offerList: (filters: Partial<ListOffersQuery>) => ['offers', 'list', filters] as const,
   offerStats: (filters: Partial<OfferStatsQuery>) => ['offers', 'stats', filters] as const,
+  products: ['products'] as const,
+  productList: (filters: Partial<ListProductsQuery>) => ['products', 'list', filters] as const,
+  productStats: (filters: Partial<ProductStatsQuery>) => ['products', 'stats', filters] as const,
+  productCategories: ['products', 'categories'] as const,
   staff: ['staff'] as const,
   roles: ['roles'] as const,
   system: ['system'] as const,
@@ -106,6 +112,13 @@ export const useAdminHome = () => useQuery({ queryKey: queryKeys.home, queryFn: 
 export const useOffers = (filters: Partial<ListOffersQuery>) => useQuery({ queryKey: queryKeys.offerList(filters), queryFn: () => api.offers.list(filters), ...paged })
 
 export const useOfferStats = (filters: Partial<OfferStatsQuery>) => useQuery({ queryKey: queryKeys.offerStats(filters), queryFn: () => api.offers.stats(filters), ...paged })
+
+/** Products for the bazar and medicine suggestions, by service, then list order and name. */
+export const useProducts = (filters: Partial<ListProductsQuery>) => useQuery({ queryKey: queryKeys.productList(filters), queryFn: () => api.products.list(filters), ...paged })
+
+export const useProductStats = (filters: Partial<ProductStatsQuery>) => useQuery({ queryKey: queryKeys.productStats(filters), queryFn: () => api.products.stats(filters), ...paged })
+/** The Home category tiles, for the product form and the list filter. */
+export const useProductCategories = () => useQuery({ queryKey: queryKeys.productCategories, queryFn: api.products.categories })
 
 export const useStaff = (filters: Partial<ListStaffQuery>) => useQuery({ queryKey: queryKeys.staffList(filters), queryFn: () => api.staff.list(filters), ...paged })
 

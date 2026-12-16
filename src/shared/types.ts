@@ -1,5 +1,6 @@
-import type { ActorType, AuditAction, AuditEntity, HomeBannerTarget, HomeSectionId, HomeTone, Lang, NotificationType, OfferStatus, OrderStatus, ServiceId, Text } from './enums'
+import type { ActorType, AuditAction, AuditEntity, HomeBannerTarget, HomeSectionId, HomeTone, Lang, ListService, NotificationType, OfferStatus, OrderStatus, ServiceId, Text } from './enums'
 import type { DeliveryHours } from './delivery-hours'
+import type { OrderDeliveryDto } from './delivery-options'
 import type { GeoPoint } from './geo'
 import type { Permission } from './permissions'
 import type { Pricing } from './pricing'
@@ -99,6 +100,21 @@ export interface VehicleDto {
   sortOrder: number
 }
 
+/**
+ * A delivery type the bazar or medicine form offers (নরমাল, ইমার্জেন্সি, …), made by staff in
+ * Catalog. `asap` (এখনই): no date or time to choose; the order is for today, now.
+ */
+export interface DeliveryOptionDto {
+  id: string
+  service: ListService
+  name: Text
+  /** The delivery charge an order of this type starts with (staff may change it in the quote). */
+  fee: number
+  asap: boolean
+  isActive: boolean
+  sortOrder: number
+}
+
 export interface SupportSettings {
   phone: string
   whatsapp: string
@@ -118,6 +134,12 @@ export interface CatalogDto {
   deliveryHours: DeliveryHours
   /** Whether the customer sign-in screens show the password box. */
   customerAuth: CustomerAuthSettings
+  /**
+   * The delivery types of the bazar and medicine forms, in list order (customers get the active
+   * ones; the admin panel all of them). `pricing.bazarDeliveryFee` and `medicineDeliveryFee` are
+   * each list's default type's charge (`defaultDeliveryOption`).
+   */
+  deliveryOptions: Record<ListService, DeliveryOptionDto[]>
 }
 
 export interface OrderCustomerRef {
@@ -137,7 +159,10 @@ export interface OrderSummary {
   summary: string
   total: number
   scheduledDate: string
+  /** HH:mm. For an এখনই order, the time it was placed (show ASAP_LABEL in its place). */
   scheduledTime: string
+  /** The delivery type a bazar or medicine order was placed with; null for shifting, parcel and orders from before delivery types. */
+  delivery: OrderDeliveryDto | null
   createdAt: string
   /** Present in admin responses. */
   customer?: OrderCustomerRef
@@ -275,9 +300,11 @@ export interface HomeCategoryDto {
   id: string
   name: Text
   tone: HomeTone
-  /** A tap adds a bazar list row with this name; otherwise it only opens the form. */
+  /** Without products, a tap adds a bazar list row with this name; otherwise it only opens the form. */
   addsItem: boolean
   imageUrl: string | null
+  /** Its active bazar products. With any, a tap opens the category's page (GET /products/categories/:id). */
+  productCount: number
 }
 
 export interface HomeSectionDto {
@@ -395,6 +422,64 @@ export interface StaffStatsDto {
   active: number
   /** Every role, with how many accounts hold it. */
   byRole: { id: string; name: Text; isSystem: boolean; count: number }[]
+}
+
+/**
+ * A product staff set up for the bazar or medicine list: what the item box suggests as the customer
+ * types (GET /products). Picking one fills the row's empty boxes. Products have no price: staff
+ * still price every line in the quote.
+ */
+export interface ProductDto {
+  id: string
+  service: ListService
+  /** English falls back to Bangla. */
+  name: Text
+  /** The usual quantity, e.g. "1 কেজি" or "1 পাতা". */
+  quantity: string | null
+  /** Bazar. */
+  variety: string | null
+  /** Medicine. */
+  company: string | null
+  category: string | null
+  /** The uploaded picture (versioned, public), or null. */
+  imageUrl: string | null
+}
+
+export interface AdminProductDto extends ProductDto {
+  nameBn: string
+  nameEn: string | null
+  /** Other names and spellings the search also matches ("alu, aloo"); never shown to customers. */
+  keywords: string | null
+  /** Bazar: the Home category tile it is listed under. */
+  homeCategoryId: string | null
+  homeCategoryName: Text | null
+  /** Whether it has an uploaded picture. */
+  uploaded: boolean
+  isActive: boolean
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** GET /products/categories/:id: a Home category's page, its active bazar products in staff's order. */
+export interface CategoryProductsDto {
+  category: HomeCategoryDto
+  products: ProductDto[]
+}
+
+/** GET /admin/products/categories: the Home category tiles, for the product form and the list filter. */
+export interface ProductCategoryDto {
+  id: string
+  name: Text
+  isActive: boolean
+  /** All its bazar products, on or off. */
+  productCount: number
+}
+
+/** GET /admin/products/stats: how many products the search matches in each service. */
+export interface ProductStatsDto {
+  total: number
+  byService: Record<ListService, number>
 }
 
 /** GET /admin/offers/stats. */

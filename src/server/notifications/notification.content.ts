@@ -1,4 +1,4 @@
-import { isQuotedService, ORDER_STATUS_LABELS, type OrderStatus, orderCode, SERVICE_LABELS, type ServiceId, type Text } from '@/shared'
+import { ASAP_LABEL, isQuotedService, ORDER_STATUS_LABELS, type OrderStatus, orderCode, SERVICE_LABELS, type ServiceId, type Text } from '@/shared'
 
 import type { NotificationContent } from './notification.mapper'
 
@@ -15,7 +15,18 @@ interface OrderRef {
   total: number
   scheduledDate: Date
   scheduledTime: string
+  /** Bazar and medicine: the delivery type's names then, and whether it was এখনই. */
+  deliveryOptionBn?: string | null
+  deliveryOptionEn?: string | null
+  deliveryAsap?: boolean
   user: { name: string }
+}
+
+/** The order's delivery type as staff read it: "ইমার্জেন্সি (এখনই)"; null without one. */
+function deliveryType(order: OrderRef): Text | null {
+  if (!order.deliveryOptionBn) return null
+  const en = order.deliveryOptionEn || order.deliveryOptionBn
+  return order.deliveryAsap ? { bn: `${order.deliveryOptionBn} (এখনই)`, en: `${en} (ASAP)` } : { bn: order.deliveryOptionBn, en }
 }
 
 /** A bill before a quote: the fees the customer saw when ordering, or the last quote. */
@@ -79,15 +90,20 @@ const STATUS_MESSAGES: Partial<Record<OrderStatus, Text>> = {
 
 const withNote = (text: Text, note: string | null): Text => (note ? { bn: `${text.bn} ${note}`, en: `${text.en} ${note}` } : text)
 
-/** To admins: a customer placed an order. Bazar, medicine and shifting orders still need staff to price them. */
+/**
+ * To admins: a customer placed an order. Bazar, medicine and shifting orders still need staff to
+ * price them. An এখনই order says so in the title, so it stands out.
+ */
 export function orderCreatedContent(order: OrderRef): NotificationContent {
   const code = orderCode(order.number)
   const service = SERVICE_LABELS[order.service]
   const amount: Text = isQuotedService(order.service) ? { bn: 'দাম দিতে হবে', en: 'needs pricing' } : { bn: `${order.total} টাকা`, en: `Tk ${order.total}` }
+  const type = deliveryType(order)
+  const parts = (lang: keyof Text) => [service[lang], type?.[lang], order.user.name, amount[lang]].filter(Boolean).join(' · ')
   return {
     type: 'ORDER_CREATED',
-    title: { bn: `নতুন অর্ডার ${code}`, en: `New order ${code}` },
-    body: { bn: `${service.bn} · ${order.user.name} · ${amount.bn}`, en: `${service.en} · ${order.user.name} · ${amount.en}` },
+    title: order.deliveryAsap ? { bn: `নতুন অর্ডার ${code} (এখনই)`, en: `New order ${code} (ASAP)` } : { bn: `নতুন অর্ডার ${code}`, en: `New order ${code}` },
+    body: { bn: parts('bn'), en: parts('en') },
     data: { orderId: order.id, orderCode: code },
   }
 }
@@ -118,13 +134,15 @@ export function statusChangedContent(order: OrderRef, to: OrderStatus, note: str
 /** To admins: the customer accepted the staff's prices, so the order is booked (and can be bought and delivered). */
 export function customerConfirmedContent(order: OrderRef, to: OrderStatus): NotificationContent {
   const code = orderCode(order.number)
-  const delivery = `${order.scheduledDate.toISOString().slice(0, 10)}, ${order.scheduledTime}`
+  const day = order.scheduledDate.toISOString().slice(0, 10)
+  // An এখনই order was given the time it was placed; it goes as soon as possible.
+  const delivery: Text = order.deliveryAsap ? { bn: ASAP_LABEL.bn, en: ASAP_LABEL.en.toLowerCase() } : { bn: `${day}, ${order.scheduledTime}`, en: `${day}, ${order.scheduledTime}` }
   return {
     type: 'ORDER_STATUS',
     title: { bn: `অর্ডার ${code} কনফার্ম`, en: `Order ${code} confirmed` },
     body: {
-      bn: `${order.user.name} দাম কনফার্ম করেছেন · মোট ${order.total} টাকা · ডেলিভারি ${delivery}।`,
-      en: `${order.user.name} confirmed the price · Tk ${order.total} · delivery ${delivery}.`,
+      bn: `${order.user.name} দাম কনফার্ম করেছেন · মোট ${order.total} টাকা · ডেলিভারি ${delivery.bn}।`,
+      en: `${order.user.name} confirmed the price · Tk ${order.total} · delivery ${delivery.en}.`,
     },
     data: { orderId: order.id, orderCode: code, status: to },
   }

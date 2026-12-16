@@ -23,19 +23,19 @@ import {
   validateForm,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Eye, EyeOff, ImagePlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowDown, ArrowUp, Eye, EyeOff, ImagePlus, Package, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
+import Link from 'next/link'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { PermissionGate } from '@/admin/components/permission-gate'
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, PicturePicker, Thumb } from '@/admin/components/picture-picker'
 import { Badge, Button, Card, Empty, ErrorNote, Field, Input, Loading, PageHeader, Select, Textarea } from '@/admin/components/ui'
 import { api } from '@/admin/lib/api'
 import { useLang } from '@/admin/lib/i18n'
 import { queryKeys, useAdminHome, useCurrentAdmin } from '@/admin/lib/queries'
 import { cn, errorCode } from '@/admin/lib/utils'
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 type Kind = 'banners' | 'categories'
 
 /** The tile colours as the customer site draws them (the admin theme has its own tokens). */
@@ -72,7 +72,7 @@ function HomeEditor() {
       {home.data && (
         <>
           <Banners rows={home.data.banners} canEdit={canEdit} />
-          <Categories rows={home.data.categories} canEdit={canEdit} />
+          <Categories rows={home.data.categories} canEdit={canEdit} canSeeProducts={!!admin && can(admin, 'catalog.view')} />
           <ServicePictures images={home.data.serviceImages} canEdit={canEdit} />
           <Sections sections={home.data.sections} canEdit={canEdit} />
         </>
@@ -132,64 +132,6 @@ function RowControls({ kind, rowIds, id, label, isActive, canEdit, onEdit, onTog
       >
         <Trash2 className="size-4 text-danger-ink" />
       </Button>
-    </div>
-  )
-}
-
-function Thumb({ url, aspect = 'aspect-video', className }: { url: string | null; aspect?: string; className?: string }) {
-  return (
-    <div className={cn('overflow-hidden rounded-lg border border-line bg-canvas', aspect, className)}>
-      {url ? (
-        <img src={url} alt="" className="size-full object-cover" />
-      ) : (
-        <span className="grid size-full place-items-center text-muted">
-          <ImagePlus className="size-5" />
-        </span>
-      )}
-    </div>
-  )
-}
-
-/** Choose or replace a picture, and undo an upload. The file is sent when the form is saved. */
-function PicturePicker({ current, uploaded, hint, file, drop, onFile, onDrop, onError }: { current: string | null; uploaded: boolean; hint: string; file: File | null; drop: boolean; onFile: (file: File) => void; onDrop: () => void; onError: (code: MessageCode) => void }) {
-  const { t } = useLang()
-  const [preview, setPreview] = useState<string | null>(null)
-  useEffect(() => {
-    if (!file) return setPreview(null)
-    const url = URL.createObjectURL(file)
-    setPreview(url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-  const shown = preview ?? (drop ? null : current)
-  return (
-    <div className="grid gap-2">
-      <span className="text-sm font-medium">{t('ছবি', 'Picture')}</span>
-      <div className="grid grid-cols-[160px_minmax(0,1fr)] items-start gap-3">
-        <Thumb url={shown} />
-        <div className="grid gap-2 text-sm">
-          <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 font-semibold hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700">
-            <ImagePlus className="size-4" />
-            {shown ? t('ছবি বদলান', 'Change picture') : t('ছবি বাছুন', 'Choose picture')}
-            <input
-              type="file"
-              accept={IMAGE_TYPES.join(',')}
-              className="sr-only"
-              onChange={event => {
-                const chosen = event.target.files?.[0]
-                if (!chosen) return
-                if (!IMAGE_TYPES.includes(chosen.type) || chosen.size > MAX_IMAGE_BYTES) return onError('image.invalid')
-                onFile(chosen)
-              }}
-            />
-          </label>
-          {uploaded && !drop && !file && (
-            <button type="button" className="w-fit text-left text-xs font-semibold text-danger-ink hover:underline" onClick={onDrop}>
-              {t('আপলোড করা ছবি সরান', 'Remove the uploaded picture')}
-            </button>
-          )}
-          <span className="text-xs text-muted">{hint}</span>
-        </div>
-      </div>
     </div>
   )
 }
@@ -351,7 +293,7 @@ function BannerForm({ banner, onDone }: { banner: AdminHomeBannerDto | null; onD
   )
 }
 
-function Categories({ rows, canEdit }: { rows: AdminHomeCategoryDto[]; canEdit: boolean }) {
+function Categories({ rows, canEdit, canSeeProducts }: { rows: AdminHomeCategoryDto[]; canEdit: boolean; canSeeProducts: boolean }) {
   const { t, text } = useLang()
   const [editing, setEditing] = useState<AdminHomeCategoryDto | 'new' | null>(null)
   const ids = rows.map(row => row.id)
@@ -379,7 +321,14 @@ function Categories({ rows, canEdit }: { rows: AdminHomeCategoryDto[]; canEdit: 
                 <span className={cn('size-3 shrink-0 rounded-full', TONE_SWATCH[row.tone])} title={text(HOME_TONE_LABELS[row.tone])} />
                 {text(row.name)}
               </p>
-              <p className="text-sm text-muted">{row.addsItem ? t('বাজারের লিস্টে যোগ হয়', 'Adds to the bazar list') : t('শুধু বাজারের ফর্ম খোলে', 'Only opens the bazar form')}</p>
+              <p className="text-sm text-muted">
+                {row.productCount > 0
+                  ? t('চাপলে এর পণ্যের পাতা খোলে', 'A tap opens its products')
+                  : row.addsItem
+                    ? t('বাজারের লিস্টে যোগ হয়', 'Adds to the bazar list')
+                    : t('শুধু বাজারের ফর্ম খোলে', 'Only opens the bazar form')}
+              </p>
+              <CategoryProducts count={row.productCount} href={canSeeProducts ? `/admin/products?service=bazar&category=${encodeURIComponent(row.id)}` : null} />
               {!row.isActive && <Badge>{t('লুকানো', 'Hidden')}</Badge>}
             </div>
             <RowControls
@@ -396,6 +345,24 @@ function Categories({ rows, canEdit }: { rows: AdminHomeCategoryDto[]; canEdit: 
         ))}
       </ul>
     </Card>
+  )
+}
+
+/** "১২টি পণ্য": the tile's products customers see, linking to them on the products page. */
+function CategoryProducts({ count, href }: { count: number; href: string | null }) {
+  const { t } = useLang()
+  const label = t(`${count}টি চালু পণ্য`, `${count} products shown`)
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-muted">
+      <Package className="size-3.5" />
+      {href ? (
+        <Link href={href} className="font-semibold text-brand-700 hover:underline">
+          {label}
+        </Link>
+      ) : (
+        label
+      )}
+    </p>
   )
 }
 
@@ -477,7 +444,7 @@ function CategoryForm({ category, onDone }: { category: AdminHomeCategoryDto | n
       />
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" className="size-4 accent-brand-600" checked={draft.addsItem} onChange={e => edit('addsItem', e.target.checked)} />
-        {t('চাপলে এই নামে বাজারের লিস্টে একটি সারি যোগ হবে (বন্ধ থাকলে শুধু ফর্ম খুলবে)', 'A tap adds a bazar list row with this name (off, it only opens the form)')}
+        {t('পণ্য না থাকলে, চাপলে এই নামে বাজারের লিস্টে একটি সারি যোগ হবে (বন্ধ থাকলে শুধু ফর্ম খুলবে)। পণ্য থাকলে পণ্যের পাতা খোলে।', 'Without products, a tap adds a bazar list row with this name (off, it only opens the form). With products, it opens their page.')}
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" className="size-4 accent-brand-600" checked={draft.isActive} onChange={e => edit('isActive', e.target.checked)} />

@@ -58,4 +58,5 @@ abstract final class LucideIcons {
   static const IconData userPlus = IconData(57762, fontFamily: 'Lucide');
   static const IconData userRound = IconData(58472, fontFamily: 'Lucide');
   static const IconData x = IconData(57778, fontFamily: 'Lucide');
+  static const IconData zap = IconData(57780, fontFamily: 'Lucide');
 }

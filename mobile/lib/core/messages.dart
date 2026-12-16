@@ -47,6 +47,7 @@ const messages = <String, Bilingual>{
   'account.active_orders': Bilingual('চলমান অর্ডার শেষ বা বাতিল হলে তারপর অ্যাকাউন্ট মুছতে পারবেন।', 'Finish or cancel your running orders first, then delete your account.'),
   // The app's own: shown on the welcome screen after the customer deleted their account.
   'account.deleted': Bilingual('আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে।', 'Your account has been deleted.'),
+  'delivery.unavailable': Bilingual('এই ডেলিভারির ধরনটি এখন নেই, আরেকটি বেছে নিন।', 'This delivery type is no longer offered. Choose another.'),
   'vehicle.unavailable': Bilingual('এই গাড়ীটি এখন পাওয়া যাচ্ছে না।', 'This vehicle is not available right now.'),
   'field.invalid': Bilingual('তথ্যটি সঠিক নয়।', 'This value is not valid.'),
   'validation': Bilingual('তথ্যগুলো ঠিকভাবে দিন।', 'Please check the information you entered.'),
@@ -65,14 +66,14 @@ Bilingual messageText(String? code) => messages[code] ?? messages['server']!;
 /// Each form shows one message: the first of these that applies, in the order of the original
 /// screens (src/shared/schemas/orders.ts FORM_ERROR_PRIORITY).
 const formErrorPriority = <String, List<String>>{
-  'bazar': ['bazar.rows', 'bazar.details', 'location.required', 'mobile.invalid', 'schedule.required', 'schedule.past'],
-  'shifting': ['shifting.areas', 'location.required', 'schedule.required', 'schedule.past', 'shifting.vehicle', 'shifting.numbers'],
-  'medicine': ['medicine.rows', 'medicine.details', 'location.required', 'mobile.invalid', 'schedule.required', 'schedule.past'],
-  'parcel': ['parcel.details', 'location.required', 'mobile.invalid', 'schedule.required', 'schedule.past'],
-  'signup': ['auth.signup', 'mobile.invalid', 'location.required', 'password.required', 'password.short'],
+  'bazar': ['bazar.rows', 'bazar.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  'shifting': ['shifting.areas', 'schedule.required', 'schedule.past', 'shifting.vehicle', 'shifting.numbers'],
+  'medicine': ['medicine.rows', 'medicine.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  'parcel': ['parcel.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  'signup': ['auth.signup', 'mobile.invalid', 'location.address', 'password.required', 'password.short'],
   'login': ['auth.login', 'mobile.invalid', 'password.required', 'auth.no_account'],
   'profile': ['profile.name', 'profile.mobile', 'mobile.invalid'],
-  'location': ['location.required'],
+  'location': ['location.address'],
 };
 
 /// The first code in [priority] among [issueCodes]; otherwise the first known code; otherwise 'validation'.

@@ -31,6 +31,7 @@ const PAGES: [string, Permission][] = [
   ['/admin/orders', 'orders.view'],
   ['/admin/customers', 'customers.view'],
   ['/admin/catalog', 'catalog.view'],
+  ['/admin/products', 'catalog.view'],
   ['/admin/offers', 'offers.view'],
   ['/admin/notifications', 'notifications.view'],
   ['/admin/history', 'history.view'],

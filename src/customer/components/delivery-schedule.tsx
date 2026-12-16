@@ -1,8 +1,8 @@
 'use client'
 
-import { type DeliveryWindow, deliveryHoursNotice, isoDateInBd, type ScheduleInput, type ServiceId } from '@/shared'
-import { Clock } from 'lucide-react'
-import { useState } from 'react'
+import { type DeliveryOptionDto, type DeliveryWindow, deliveryHoursNotice, isoDateInBd, type ScheduleInput, type ServiceId } from '@/shared'
+import { Clock, Zap } from 'lucide-react'
+import { useId, useState } from 'react'
 
 import { useLang } from '@/customer/lib/i18n'
 import { Field, InlineField } from './ui'
@@ -64,5 +64,70 @@ export function DeliveryHoursNotice({ service, windows, className }: { service: 
         </span>
       </span>
     </p>
+  )
+}
+
+/**
+ * ডেলিভারির ধরন: the delivery types staff made in Catalog for the service (নরমাল, ইমার্জেন্সি, …), as
+ * radio cards with their charge; an এখনই type is marked. Nothing when there is no choice to make.
+ */
+export function DeliveryOptionPicker({ options, value, onChange }: { options: readonly DeliveryOptionDto[]; value: DeliveryOptionDto | undefined; onChange: (id: string) => void }) {
+  const { t, text, taka } = useLang()
+  const name = useId()
+  if (options.length < 2) return null
+  return (
+    <fieldset className="delivery-options">
+      <legend>{t('ডেলিভারির ধরন', 'Delivery type')}</legend>
+      <div className="delivery-option-list">
+        {options.map(option => {
+          const selected = option.id === value?.id
+          const Icon = option.asap ? Zap : Clock
+          return (
+            <label key={option.id} className={['delivery-option', selected && 'selected', option.asap && 'asap'].filter(Boolean).join(' ')}>
+              <input type="radio" name={name} value={option.id} checked={selected} onChange={() => onChange(option.id)} />
+              <Icon size={17} aria-hidden="true" />
+              <span className="delivery-option-text">
+                <strong>{text(option.name)}</strong>
+                <small>{option.asap ? t('এখনই, যত দ্রুত সম্ভব', 'Now, as soon as possible') : t('তারিখ ও সময় বেছে নিন', 'Pick a date and time')}</small>
+              </span>
+              <span className="delivery-option-fee">{taka(option.fee)}</span>
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
+/**
+ * The bazar and medicine forms' delivery: the type, then the date and time, or for an এখনই type a
+ * note that it comes as soon as possible (the order gets today and the time it is sent).
+ */
+export function ListDelivery({
+  options,
+  option,
+  onOption,
+  schedule,
+  onSchedule,
+}: {
+  options: readonly DeliveryOptionDto[]
+  option: DeliveryOptionDto | undefined
+  onOption: (id: string) => void
+  schedule: ScheduleInput
+  onSchedule: (value: ScheduleInput) => void
+}) {
+  const { t } = useLang()
+  return (
+    <>
+      <DeliveryOptionPicker options={options} value={option} onChange={onOption} />
+      {option?.asap ? (
+        <p className="delivery-asap" role="status">
+          <Zap size={16} aria-hidden="true" />
+          {t('যত দ্রুত সম্ভব ডেলিভারি করা হবে। তারিখ ও সময় দিতে হবে না।', 'We will deliver as soon as possible. No date or time needed.')}
+        </p>
+      ) : (
+        <DeliverySchedule value={schedule} onChange={onSchedule} />
+      )}
+    </>
   )
 }

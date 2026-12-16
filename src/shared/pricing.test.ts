@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { calcBazar, calcMedicine, calcParcel, calcShifting, DEFAULT_PRICING } from './pricing'
+import { calcBazar, calcMedicine, calcParcel, calcShifting, DEFAULT_PRICING, storedPricing } from './pricing'
 
 // Totals from the paper sketches.
 describe('pricing', () => {
@@ -40,5 +40,19 @@ describe('pricing', () => {
 
   it('parcel: delivery only', () => {
     expect(calcParcel(DEFAULT_PRICING).total).toBe(60)
+  })
+
+  it('bazar and medicine: the chosen delivery type sets the delivery charge', () => {
+    expect(calcBazar(DEFAULT_PRICING, [], 200)).toEqual({ itemsTotal: 0, serviceFee: 150, deliveryFee: 200, total: 350 })
+    expect(calcMedicine(DEFAULT_PRICING, [100], 120)).toEqual({ itemsTotal: 100, serviceFee: 0, deliveryFee: 120, total: 220 })
+    // Without one, the default type's charge that Catalog sends.
+    expect(calcBazar(DEFAULT_PRICING, []).deliveryFee).toBe(DEFAULT_PRICING.bazarDeliveryFee)
+  })
+
+  it('stores only the fees Catalog keeps: the bazar and medicine delivery charges are the delivery types\'', () => {
+    const stored = storedPricing(DEFAULT_PRICING)
+    expect(stored).not.toHaveProperty('bazarDeliveryFee')
+    expect(stored).not.toHaveProperty('medicineDeliveryFee')
+    expect(stored.parcelDeliveryFee).toBe(DEFAULT_PRICING.parcelDeliveryFee)
   })
 })

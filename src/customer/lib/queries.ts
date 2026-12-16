@@ -1,9 +1,9 @@
 'use client'
 
 import { isApiError } from '@/api-client'
-import type { CatalogDto, CustomerDto, CustomerLocationInput, MessageCode, OrderDetail } from '@/shared'
+import type { CatalogDto, CustomerDto, CustomerLocationInput, ListService, MessageCode, OrderDetail } from '@/shared'
 import { pickIssueCode } from '@/shared'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 
 import { api } from './api'
@@ -20,6 +20,8 @@ export const queryKeys = {
   notifications: ['notifications'] as const,
   notificationList: ['notifications', 'list'] as const,
   unread: ['notifications', 'unread'] as const,
+  products: (service: ListService, q: string) => ['products', service, q] as const,
+  category: (id: string) => ['products', 'category', id] as const,
 }
 
 const FIVE_MINUTES = 5 * 60 * 1000
@@ -33,6 +35,23 @@ export const useOffers = () => useQuery({ queryKey: queryKeys.offers, queryFn: a
 
 /** What the home page shows, as staff set it on /admin/home. */
 export const useHomeContent = () => useQuery({ queryKey: queryKeys.home, queryFn: api.home.content, staleTime: FIVE_MINUTES })
+
+/**
+ * The products the bazar or medicine item box suggests for `q` (already debounced; empty asks for
+ * nothing). While the next answer loads, the last one stays on screen.
+ */
+export const useProductSuggestions = (service: ListService, q: string) =>
+  useQuery({
+    queryKey: queryKeys.products(service, q),
+    queryFn: ({ signal }) => api.products.search(service, q, signal),
+    enabled: q.length > 0,
+    staleTime: FIVE_MINUTES,
+    placeholderData: keepPreviousData,
+  })
+
+/** A Home category's page: the tile and its products to add to the bazar list. */
+export const useCategoryProducts = (id: string) =>
+  useQuery({ queryKey: queryKeys.category(id), queryFn: () => api.products.category(id), staleTime: FIVE_MINUTES, retry: (count, error) => !(isApiError(error) && error.status === 404) && count < 2 })
 
 /**
  * The signed-in customer and the catalog. Only call this below the (main) layout, which renders
@@ -85,6 +104,10 @@ export function usePlaceOrder<TInput>(send: (input: TInput) => Promise<OrderDeta
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.orders })
       router.push(paths.orders)
+    },
+    // A delivery type or vehicle staff just switched off: the form shows what is offered now.
+    onError: error => {
+      if (isApiError(error) && (error.code === 'delivery.unavailable' || error.code === 'vehicle.unavailable')) void queryClient.invalidateQueries({ queryKey: queryKeys.catalog })
     },
   })
 }

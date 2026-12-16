@@ -13,6 +13,7 @@ import {
   customerLocationSchema,
   dashboardQuerySchema,
   deliveryHoursSchema,
+  deliveryOptionSchema,
   deviceRemoveSchema,
   deviceTokenSchema,
   idParamSchema,
@@ -29,6 +30,7 @@ import {
   homeSectionsSchema,
   homeServiceParamSchema,
   listOffersQuerySchema,
+  listProductsQuerySchema,
   listOrdersQuerySchema,
   listStaffQuerySchema,
   notificationStatsQuerySchema,
@@ -37,6 +39,9 @@ import {
   loginSchema,
   staffLoginSchema,
   offerSchema,
+  productSchema,
+  productSearchQuerySchema,
+  productStatsQuerySchema,
   pricingSchema,
   pushRemoveSchema,
   pushSubscriptionSchema,
@@ -49,10 +54,12 @@ import {
   supportSettingsSchema,
   updateAdminSchema,
   updateCustomerSchema,
+  updateDeliveryOptionSchema,
   updateHomeBannerSchema,
   updateHomeCategorySchema,
   updateOfferSchema,
   updateOrderStatusSchema,
+  updateProductSchema,
   updateRoleSchema,
   updateProfileSchema,
   updateVehicleSchema,
@@ -99,6 +106,14 @@ export class UpdateVehicleDto extends createZodDto(updateVehicleSchema) {}
 export class SupportSettingsDto extends createZodDto(supportSettingsSchema) {}
 export class CustomerAuthDto extends createZodDto(customerAuthSchema) {}
 export class DeliveryHoursDto extends createZodDto(deliveryHoursSchema) {}
+export class DeliveryOptionBodyDto extends createZodDto(deliveryOptionSchema) {}
+export class UpdateDeliveryOptionDto extends createZodDto(updateDeliveryOptionSchema) {}
+
+export class ProductBodyDto extends createZodDto(productSchema) {}
+export class UpdateProductDto extends createZodDto(updateProductSchema) {}
+export class ProductSearchQueryDto extends createZodDto(productSearchQuerySchema) {}
+export class ListProductsQueryDto extends createZodDto(listProductsQuerySchema) {}
+export class ProductStatsQueryDto extends createZodDto(productStatsQuerySchema) {}
 
 export class CreateAdminDto extends createZodDto(createAdminSchema) {}
 export class UpdateAdminDto extends createZodDto(updateAdminSchema) {}

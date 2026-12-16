@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,34 +16,18 @@ import '../../core/session.dart';
 import '../../ui/banners.dart';
 import '../../ui/location_sheet.dart';
 import '../../ui/lucide.dart';
+import '../../ui/product_thumb.dart';
 import '../../ui/theme.dart';
 import '../offers/offers_screen.dart';
 import '../services/drafts.dart';
 import '../services/service_frame.dart';
 import '../shell/main_shell.dart';
 
-final _coral = ServiceTone(
-  Kf.coral,
-  Color.alphaBlend(Kf.coral.withValues(alpha: 0.11), Kf.surface),
-  Color.lerp(Kf.coral, Kf.navy, 0.38)!,
-  Color.alphaBlend(Kf.coral.withValues(alpha: 0.28), Kf.surface),
-  LucideIcons.shoppingBag,
-);
-
-/// A category tile's colours, by the name staff picked.
-ServiceTone _tone(String name) => switch (name) {
-  'coral' => _coral,
-  'green' => const ServiceTone(Kf.green, Kf.greenSoft, Kf.greenInk, Kf.greenLine, LucideIcons.shoppingBag),
-  'orange' => const ServiceTone(Kf.orangeIcon, Kf.orangeSoft, Kf.orangeInk, Kf.orangeLine, LucideIcons.shoppingBag),
-  'violet' => const ServiceTone(Kf.violet, Kf.violetTint, Kf.violetInk, Kf.violetLine, LucideIcons.shoppingBag),
-  'neutral' => const ServiceTone(Kf.muted, Kf.surface2, Kf.ink2, Kf.line, LucideIcons.shoppingBag),
-  _ => const ServiceTone(Kf.blue, Kf.blueSoft, Kf.blueInk, Kf.blueLine, LucideIcons.shoppingBag),
-};
-
 /// Home, where the app opens (the website's features/home.tsx): the customer's location and a search
 /// that writes the bazar list, then what staff set on /admin/home: the banners, the bazar's categories,
 /// the service pictures and each section's heading and visibility. আজকের অফার comes from the Offers page.
-/// There is no product catalog: categories and searches become bazar list rows. If the content can't
+/// A category with products opens its page (CategoryScreen: মাছ → রুই, ইলিশ …); one without, and the
+/// searches, become bazar list rows. No cart and no prices: staff price the list. If the content can't
 /// load, the location, the search and the services still work.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -63,6 +49,22 @@ class HomeScreen extends ConsumerWidget {
     void openService(ServiceId service) => StatefulNavigationShell.of(context).goBranch(branchOf(service));
     void openBazar([String? item]) {
       if (item != null) addBazarItem(ref, item);
+      openService(ServiceId.bazar);
+    }
+
+    // A category with products opens its page; otherwise the form, with a row named after it unless it is আরও.
+    void openCategory(HomeCategory category) {
+      if (category.productCount > 0) {
+        context.push('/category/${category.id}');
+      } else if (category.addsItem) {
+        openBazar(l.text(category.name));
+      } else {
+        openBazar();
+      }
+    }
+
+    void openProduct(Product product) {
+      addBazarRow(ref, productRow(product, l.text(product.name)));
       openService(ServiceId.bazar);
     }
 
@@ -88,7 +90,7 @@ class HomeScreen extends ConsumerWidget {
                 children: [
                   const _LocationRow(),
                   const SizedBox(height: 8),
-                  _HomeSearch(categories: categories, onAdd: openBazar, onService: openService),
+                  _HomeSearch(categories: categories, onAdd: openBazar, onService: openService, onCategory: openCategory, onProduct: openProduct),
                   if (home != null && home.banners.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     HomeBanners(banners: home.banners, onOpenOffers: () => context.push('/offers'), onOpenService: openService),
@@ -106,7 +108,7 @@ class HomeScreen extends ConsumerWidget {
                       childAspectRatio: 0.92,
                       children: [
                         for (final category in categories)
-                          _CategoryTile(category: category, onTap: () => category.addsItem ? openBazar(l.text(category.name)) : openBazar()),
+                          _CategoryTile(category: category, onTap: () => openCategory(category)),
                       ],
                     ),
                   ],
@@ -179,7 +181,8 @@ class _Heading extends StatelessWidget {
   }
 }
 
-/// The delivery location (আমার লোকেশন) at the top; a tap changes it on the map, as in Profile.
+/// The delivery location (আমার লোকেশন) at the top; a tap changes it (typed, with an optional map pin),
+/// as in Profile.
 class _LocationRow extends ConsumerWidget {
   const _LocationRow();
 
@@ -211,7 +214,7 @@ class _LocationRow extends ConsumerWidget {
                 children: [
                   Text(l.t('ডেলিভারি লোকেশন', 'Delivery location'), style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
                   Text(
-                    location == null ? l.t('ম্যাপে লোকেশন দিন', 'Set your location') : shortArea(location.address),
+                    location == null ? l.t('লোকেশন দিন', 'Set your location') : shortArea(location.address),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Kf.navy),
@@ -227,14 +230,17 @@ class _LocationRow extends ConsumerWidget {
   }
 }
 
-/// "কী খুঁজছেন?": suggests the services and categories that match, and always offers to put the
-/// words on the bazar list (the keyboard's Go does that too).
+/// "কী খুঁজছেন?": suggests the services, categories and bazar products that match (a product goes on
+/// the list with its usual quantity), and always offers to put the words on the bazar list (the
+/// keyboard's Go does that too).
 class _HomeSearch extends ConsumerStatefulWidget {
-  const _HomeSearch({required this.categories, required this.onAdd, required this.onService});
+  const _HomeSearch({required this.categories, required this.onAdd, required this.onService, required this.onCategory, required this.onProduct});
 
   final List<HomeCategory> categories;
   final void Function([String? item]) onAdd;
   final ValueChanged<ServiceId> onService;
+  final ValueChanged<HomeCategory> onCategory;
+  final ValueChanged<Product> onProduct;
 
   @override
   ConsumerState<_HomeSearch> createState() => _HomeSearchState();
@@ -242,17 +248,49 @@ class _HomeSearch extends ConsumerStatefulWidget {
 
 class _HomeSearchState extends ConsumerState<_HomeSearch> {
   final _controller = TextEditingController();
+  Timer? _wait;
+
+  /// The newest product search asked; an older answer is dropped.
+  int _asked = 0;
+  List<Product> _products = const [];
 
   @override
   void dispose() {
+    _wait?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  void _add([String? item]) {
+  /// After a pause in typing, the bazar products that match (any failure suggests none).
+  void _changed(String _) {
+    final query = _controller.text.trim();
+    final asked = ++_asked;
+    _wait?.cancel();
+    setState(() {
+      if (query.isEmpty) _products = const [];
+    });
+    if (query.isEmpty) return;
+    _wait = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        final found = await ref.read(apiProvider).products(ServiceId.bazar, query);
+        if (mounted && asked == _asked) setState(() => _products = found.take(5).toList());
+      } catch (_) {
+        if (mounted && asked == _asked) setState(() => _products = const []);
+      }
+    });
+  }
+
+  /// Closes the search before leaving it.
+  void _close() {
     FocusScope.of(context).unfocus();
+    _wait?.cancel();
+    _asked++;
     _controller.clear();
-    setState(() {});
+    setState(() => _products = const []);
+  }
+
+  void _add([String? item]) {
+    _close();
     widget.onAdd(item);
   }
 
@@ -285,7 +323,7 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
       children: [
         TextField(
           controller: _controller,
-          onChanged: (_) => setState(() {}),
+          onChanged: _changed,
           onSubmitted: (value) {
             if (value.trim().isNotEmpty) _add(value.trim());
           },
@@ -316,9 +354,40 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
                 for (final category in categories)
                   suggestion(
                     icon: LucideIcons.shoppingBag,
-                    color: _tone(category.tone).color,
+                    color: ServiceTone.tile(category.tone).color,
                     label: l.text(category.name),
-                    onTap: () => category.addsItem ? _add(l.text(category.name)) : _add(),
+                    onTap: () {
+                      _close();
+                      widget.onCategory(category);
+                    },
+                  ),
+                for (final product in _products)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      _close();
+                      widget.onProduct(product);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      child: Row(
+                        children: [
+                          ProductThumb(product: product, size: 30),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(l.text(product.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
+                                if (product.details.isNotEmpty)
+                                  Text(product.details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
+                              ],
+                            ),
+                          ),
+                          const Icon(LucideIcons.plus, size: 16, color: Kf.green),
+                        ],
+                      ),
+                    ),
                   ),
                 suggestion(
                   icon: LucideIcons.plus,
@@ -345,7 +414,7 @@ class _CategoryTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
-    final tone = _tone(category.tone);
+    final tone = ServiceTone.tile(category.tone);
     final imageUrl = category.imageUrl;
     final blank = ColoredBox(color: tone.line);
     return Material(

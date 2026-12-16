@@ -23,8 +23,8 @@ For every type below:
 |---|---|---|---|
 | Personal info → **Name** | Yes | Required | App functionality, Account management |
 | Personal info → **Phone number** | Yes | Required | App functionality, Account management |
-| Personal info → **Address** | Yes | Required (delivery addresses picked on the map, with house/flat/road) | App functionality |
-| Location → **Precise location** | Yes | Required (the map pin of each address; the phone's location only when the customer taps "Current location") | App functionality |
+| Personal info → **Address** | Yes | Required (delivery addresses typed by the customer, with house/flat/road) | App functionality |
+| Location → **Precise location** | Yes | Optional (a map pin the customer may add to their location; the phone's location only when the customer taps "Current location") | App functionality |
 | Location → **Approximate location** | Yes | Optional (when the phone gives only an approximate position) | App functionality |
 | Financial info → **Purchase history** | Yes | Required (orders and their bills) | App functionality |
 | Health and fitness → **Health info** | Yes | Optional (prescriptions and medicine lists, when ordering medicine) | App functionality |

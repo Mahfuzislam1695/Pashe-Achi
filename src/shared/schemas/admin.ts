@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import type { DeliveryHours } from '../delivery-hours'
-import { ACTOR_TYPES, AUDIT_ACTIONS, AUDIT_ENTITIES, CUSTOMER_SORTS, NOTIFICATION_TYPES, OFFER_STATUSES, SERVICE_IDS } from '../enums'
+import { ACTOR_TYPES, AUDIT_ACTIONS, AUDIT_ENTITIES, CUSTOMER_SORTS, LIST_SERVICES, NOTIFICATION_TYPES, OFFER_STATUSES, SERVICE_IDS } from '../enums'
 import { addDays, dayCount, type DayRange, isoDateInBd, TIME_PATTERN } from '../format'
 import { ALL_PERMISSIONS, normalizePermissions } from '../permissions'
 import { amount, cursorQuery, isoDay, mobile, optionalText, orderedRange, pageQuery, password, rangeError, requiredText } from './common'
@@ -47,10 +47,12 @@ export const updateCustomerSchema = z
   .refine(value => value.isBlocked !== undefined || value.points !== undefined, { error: 'validation' })
 export type UpdateCustomerInput = z.infer<typeof updateCustomerSchema>
 
+/**
+ * ফি ও রেট. The bazar and medicine delivery charges are no longer here: they belong to each
+ * service's delivery types (`deliveryOptionSchema`).
+ */
 export const pricingSchema = z.object({
   bazarShoppingFee: amount(),
-  bazarDeliveryFee: amount(),
-  medicineDeliveryFee: amount(),
   parcelDeliveryFee: amount(),
   wagePerLabourer: amount(),
   loadingRatePerFloor: amount(),
@@ -69,6 +71,30 @@ export type VehicleInput = z.infer<typeof vehicleSchema>
 
 export const updateVehicleSchema = vehicleSchema.partial()
 export type UpdateVehicleInput = z.infer<typeof updateVehicleSchema>
+
+// No defaults here: a partial update must leave out what it doesn't send (Zod 4's partial() keeps defaults).
+const deliveryOptionFields = {
+  nameBn: requiredText('delivery.name', 40),
+  nameEn: requiredText('delivery.name', 40),
+  fee: amount(),
+  asap: z.boolean({ error: 'field.invalid' }),
+  isActive: z.boolean({ error: 'field.invalid' }),
+  sortOrder: z.number({ error: 'field.invalid' }).int({ error: 'field.invalid' }).min(0, { error: 'field.invalid' }).max(1000, { error: 'field.invalid' }),
+}
+
+/** A delivery type of the bazar or medicine form (নরমাল, ইমার্জেন্সি, …); `asap` is এখনই: no date or time to choose. */
+export const deliveryOptionSchema = z.object({
+  service: z.enum(LIST_SERVICES, { error: 'field.invalid' }),
+  ...deliveryOptionFields,
+  asap: deliveryOptionFields.asap.default(false),
+  isActive: deliveryOptionFields.isActive.default(true),
+  sortOrder: deliveryOptionFields.sortOrder.default(0),
+})
+export type DeliveryOptionInput = z.infer<typeof deliveryOptionSchema>
+
+/** Only what is sent changes; the service stays as it was made. */
+export const updateDeliveryOptionSchema = z.object(deliveryOptionFields).partial()
+export type UpdateDeliveryOptionInput = z.infer<typeof updateDeliveryOptionSchema>
 
 export const supportSettingsSchema = z.object({
   phone: requiredText('field.required', 20).regex(/^\+?[0-9]{6,15}$/, { error: 'field.invalid' }),

@@ -14,7 +14,9 @@ import {
   type CreateShiftingOrderInput,
   CUSTOMER_CANCELLABLE,
   type GeoPoint,
+  isoDateInBd,
   isQuotedService,
+  type ListService,
   type ListMyOrdersQuery,
   type ListOrdersQuery,
   type OrderDetail,
@@ -30,6 +32,7 @@ import {
   type ScheduleInput,
   type ServiceId,
   type ShiftingQuoteInput,
+  timeInBd,
   type UpdateOrderStatusInput,
 } from '@/shared'
 
@@ -74,9 +77,9 @@ export class OrdersService {
   // Customer: place orders
 
   async createBazar(userId: string, input: CreateBazarOrderInput, actor: AuditActor): Promise<OrderDetail> {
-    const pricing = await this.catalog.getPricing()
-    // No prices yet: the bill is the fees until staff send the quote.
-    const bill = calcBazar(pricing, [])
+    const [pricing, delivery] = await Promise.all([this.catalog.getPricing(), this.listDelivery('bazar', input)])
+    // No prices yet: the bill is the fees (the delivery type's charge) until staff send the quote.
+    const bill = calcBazar(pricing, [], delivery.fee ?? pricing.bazarDeliveryFee)
     return this.place({
       user: { connect: { id: userId } },
       service: 'bazar',
@@ -85,7 +88,7 @@ export class OrdersService {
       address: input.address,
       ...pinColumns('address', input.addressPin),
       note: blankToNull(input.note),
-      ...scheduleData(input.schedule),
+      ...delivery.columns,
       ...bill,
       items: {
         create: input.items.map((item, index) => ({
@@ -139,8 +142,8 @@ export class OrdersService {
   }
 
   async createMedicine(userId: string, input: CreateMedicineOrderInput, actor: AuditActor): Promise<OrderDetail> {
-    const pricing = await this.catalog.getPricing()
-    const bill = calcMedicine(pricing, [])
+    const [pricing, delivery] = await Promise.all([this.catalog.getPricing(), this.listDelivery('medicine', input)])
+    const bill = calcMedicine(pricing, [], delivery.fee ?? pricing.medicineDeliveryFee)
     const names = input.items.map(item => item.name).join(', ')
     return this.place(
       {
@@ -151,7 +154,7 @@ export class OrdersService {
         address: input.address,
         ...pinColumns('address', input.addressPin),
         note: blankToNull(input.note),
-        ...scheduleData(input.schedule),
+        ...delivery.columns,
         ...bill,
         items: {
           create: input.items.map((item, index) => ({
@@ -194,6 +197,25 @@ export class OrdersService {
         },
       },
     }, actor)
+  }
+
+  /**
+   * A new bazar or medicine order's delivery type (the customer's choice, or the default), its charge,
+   * and the columns it writes: the schedule (today and now for এখনই, else the one sent, which is then
+   * required) and the type's names as they are now.
+   */
+  private async listDelivery(service: ListService, input: { deliveryOptionId?: string | undefined; schedule?: ScheduleInput | undefined }) {
+    const option = await this.catalog.resolveDeliveryOption(service, input.deliveryOptionId)
+    const now = new Date()
+    const schedule = option?.asap ? { date: isoDateInBd(now), time: timeInBd(now) } : input.schedule
+    if (!schedule) throw AppException.badRequest('schedule.required')
+    return {
+      fee: option?.fee ?? null,
+      columns: {
+        ...scheduleData(schedule),
+        ...(option ? { deliveryOption: { connect: { id: option.id } }, deliveryOptionBn: option.nameBn, deliveryOptionEn: option.nameEn, deliveryAsap: option.asap } : {}),
+      },
+    }
   }
 
   /** Writes the order, its first timeline entry, its history entry and (for medicine) claims the prescription upload, atomically. */

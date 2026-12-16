@@ -15,6 +15,8 @@ export const webPaths = {
   /** The signed-in home screen (location, search, categories, services, offers). */
   home: HOME_PATH,
   service: (id: ServiceId) => `/${id}`,
+  /** A কাঁচা বাজার category's page (মাছ: রুই, ইলিশ …), under /bazar so the bazar tab stays marked. */
+  category: (id: string) => `/bazar/category/${encodeURIComponent(id)}`,
   orders: '/orders',
   order: (id: string) => `/orders/${encodeURIComponent(id)}`,
   notifications: '/notifications',

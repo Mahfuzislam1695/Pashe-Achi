@@ -40,6 +40,7 @@ import {
   MapPin,
   MapPinOff,
   Megaphone,
+  Package,
   Phone,
   Receipt,
   Settings2,
@@ -112,6 +113,12 @@ const ACTION_ICONS: Record<AuditAction, [LucideIcon, Tone]> = {
   HOME_CREATED: [House, 'success'],
   HOME_UPDATED: [House, 'brand'],
   HOME_DELETED: [House, 'danger'],
+  DELIVERY_OPTION_CREATED: [Truck, 'success'],
+  DELIVERY_OPTION_UPDATED: [Truck, 'brand'],
+  DELIVERY_OPTION_DELETED: [Truck, 'danger'],
+  PRODUCT_CREATED: [Package, 'success'],
+  PRODUCT_UPDATED: [Package, 'brand'],
+  PRODUCT_DELETED: [Package, 'danger'],
 }
 
 const MONEY_FIELDS = new Set([
@@ -129,6 +136,7 @@ const MONEY_FIELDS = new Set([
   'serviceFee',
   'deliveryFee',
   'total',
+  'fee',
 ])
 
 /** Delivery hours, stored as "08:00-10:00,18:00-21:00" (empty: any time). */
@@ -274,17 +282,19 @@ function EntityRef({ entry }: { entry: AuditLogDto }) {
         ? `/admin/customers/${id}`
         : type === 'STAFF' && can(me, 'staff.view')
           ? '/admin/staff'
-          : type === 'PRICING' || type === 'VEHICLE' || type === 'SUPPORT' || type === 'DELIVERY_HOURS'
+          : type === 'PRICING' || type === 'VEHICLE' || type === 'SUPPORT' || type === 'DELIVERY_HOURS' || type === 'DELIVERY_OPTION'
             ? '/admin/catalog'
-            : type === 'OFFER'
-              ? '/admin/offers'
-              : type === 'ROLE' && can(me, 'roles.view')
-                ? '/admin/roles'
-                : type === 'SYSTEM' && can(me, 'system.view')
-                  ? '/admin/system'
-                  : type === 'HOME' && can(me, 'home.view')
-                    ? '/admin/home'
-                    : null
+            : type === 'PRODUCT' && can(me, 'catalog.view')
+              ? '/admin/products'
+              : type === 'OFFER'
+                ? '/admin/offers'
+                : type === 'ROLE' && can(me, 'roles.view')
+                  ? '/admin/roles'
+                  : type === 'SYSTEM' && can(me, 'system.view')
+                    ? '/admin/system'
+                    : type === 'HOME' && can(me, 'home.view')
+                      ? '/admin/home'
+                      : null
   return (
     <>
       <span className="text-muted"> · </span>

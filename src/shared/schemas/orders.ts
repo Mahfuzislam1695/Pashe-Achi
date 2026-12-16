@@ -16,11 +16,21 @@ export const bazarItemSchema = z.object({
   variety: optionalText(80),
 })
 
+/** The delivery type the customer chose (Catalog's list for the service); left out, the default type. */
+const deliveryOptionId = z.string().min(1).max(64).optional()
+
+/**
+ * Bazar and medicine: the schedule is required unless the delivery type is এখনই (the API then sets
+ * today and the current time). The forms send it for every other type, so its checks still apply.
+ */
+const listSchedule = scheduleSchema.optional()
+
 export const createBazarOrderSchema = z.object({
   address: requiredText('bazar.details', 300),
   addressPin: optionalPin,
   contactMobile: mobile('bazar.details'),
-  schedule: scheduleSchema,
+  deliveryOptionId,
+  schedule: listSchedule,
   items: z.array(bazarItemSchema).min(1, { error: 'bazar.details' }).max(60, { error: 'field.invalid' }),
   note: optionalText(500),
 })
@@ -54,7 +64,8 @@ export const createMedicineOrderSchema = z
     address: requiredText('medicine.details', 300),
     addressPin: optionalPin,
     contactMobile: mobile('medicine.details'),
-    schedule: scheduleSchema,
+    deliveryOptionId,
+    schedule: listSchedule,
     prescriptionUploadId: z.string().min(1).max(64).optional(),
     items: z.array(medicineItemSchema).max(60, { error: 'field.invalid' }),
     note: optionalText(500),

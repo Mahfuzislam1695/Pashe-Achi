@@ -7,8 +7,10 @@ import '../core/domain.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/session.dart';
 import '../core/validation.dart';
 import 'lucide.dart';
+import 'product_thumb.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -27,9 +29,18 @@ class LineColumn {
 
 /// The bazar and medicine lists (the website's components/line-table.tsx): at least three rows, a
 /// greyed price box that staff fill in, and "add more" always shown, enabled once the last row's
-/// required boxes are filled.
+/// required boxes are filled. With [suggest], the name box suggests the products staff set up.
 class LineTable extends StatefulWidget {
-  const LineTable({super.key, required this.columns, required this.rows, required this.onChanged, required this.addLabel, required this.tone, required this.priceLabel});
+  const LineTable({
+    super.key,
+    required this.columns,
+    required this.rows,
+    required this.onChanged,
+    required this.addLabel,
+    required this.tone,
+    required this.priceLabel,
+    this.suggest,
+  });
 
   final List<LineColumn> columns;
   final List<Map<String, String>> rows;
@@ -37,6 +48,9 @@ class LineTable extends StatefulWidget {
   final String addLabel;
   final String priceLabel;
   final ServiceTone tone;
+
+  /// The service whose products the 'name' column suggests (bazar, medicine); null for none.
+  final ServiceId? suggest;
 
   @override
   State<LineTable> createState() => _LineTableState();
@@ -103,6 +117,17 @@ class _LineTableState extends State<LineTable> {
     widget.onChanged(rows);
   }
 
+  /// A suggested product: its name in the app's language, and its quantity, variety, company and
+  /// category in this table's boxes that are still empty (the customer's own text stays).
+  void _pick(int row, Product product, String name) {
+    final rows = [for (final r in _rows) {...r}];
+    rows[row]['name'] = name;
+    for (final MapEntry(:key, :value) in product.fills.entries) {
+      if (widget.columns.any((column) => column.key == key) && (rows[row][key] ?? '').trim().isEmpty) rows[row][key] = value;
+    }
+    widget.onChanged(rows);
+  }
+
   bool get _lastComplete {
     final last = _rows.last;
     return widget.columns.where((c) => !c.optional).every((c) => (last[c.key] ?? '').trim().isNotEmpty);
@@ -147,20 +172,21 @@ class _LineTableState extends State<LineTable> {
                     for (var j = 0; j < widget.columns.length; j++)
                       cell(
                         widget.columns[j].flex,
-                        TextField(
-                          controller: _controllers[i][j],
-                          onChanged: (value) => _edit(i, widget.columns[j].key, value),
-                          style: const TextStyle(fontSize: 13),
-                          textInputAction: TextInputAction.next,
-                          decoration: InputDecoration(
-                            hintText: widget.columns[j].hint,
-                            // The theme's hint is a size larger; in these narrow cells "1 কেজি" would be cut.
-                            hintStyle: const TextStyle(color: Kf.muted3, fontSize: 13, letterSpacing: 0),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 7, vertical: 12),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.lineStrong)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.lineStrong)),
-                          ),
-                        ),
+                        widget.suggest != null && widget.columns[j].key == 'name'
+                            ? _ProductField(
+                                service: widget.suggest!,
+                                controller: _controllers[i][j],
+                                decoration: _boxDecoration(widget.columns[j].hint),
+                                onChanged: (value) => _edit(i, 'name', value),
+                                onPicked: (product, name) => _pick(i, product, name),
+                              )
+                            : TextField(
+                                controller: _controllers[i][j],
+                                onChanged: (value) => _edit(i, widget.columns[j].key, value),
+                                style: const TextStyle(fontSize: 13),
+                                textInputAction: TextInputAction.next,
+                                decoration: _boxDecoration(widget.columns[j].hint),
+                              ),
                       ),
                     // Staff price every line; the customer never sends prices.
                     cell(
@@ -189,6 +215,251 @@ class _LineTableState extends State<LineTable> {
           ],
         );
       },
+    );
+  }
+}
+
+/// A line table box.
+InputDecoration _boxDecoration(String hint) => InputDecoration(
+  hintText: hint,
+  // The theme's hint is a size larger; in these narrow cells "1 কেজি" would be cut.
+  hintStyle: const TextStyle(color: Kf.muted3, fontSize: 13, letterSpacing: 0),
+  contentPadding: const EdgeInsets.symmetric(horizontal: 7, vertical: 12),
+  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.lineStrong)),
+  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.lineStrong)),
+);
+
+/// The item box of the bazar and medicine lists: as the customer types, the products staff set up
+/// (GET /products) show under it; picking one fills the row. Typing anything else still works.
+class _ProductField extends ConsumerStatefulWidget {
+  const _ProductField({required this.service, required this.controller, required this.decoration, required this.onChanged, required this.onPicked});
+
+  final ServiceId service;
+  final TextEditingController controller;
+  final InputDecoration decoration;
+  final ValueChanged<String> onChanged;
+  final void Function(Product product, String name) onPicked;
+
+  @override
+  ConsumerState<_ProductField> createState() => _ProductFieldState();
+}
+
+class _ProductFieldState extends ConsumerState<_ProductField> {
+  final _focus = FocusNode();
+
+  /// The newest question asked; an older answer is dropped.
+  int _asked = 0;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// Waits for a pause in typing, then asks the server. Any failure suggests nothing.
+  Future<Iterable<Product>> _suggestions(TextEditingValue value) async {
+    final query = value.text.trim();
+    final asked = ++_asked;
+    if (query.isEmpty) return const [];
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (!mounted || asked != _asked) return const [];
+    try {
+      final products = await ref.read(apiProvider).products(widget.service, query);
+      if (!mounted || asked != _asked) return const [];
+      final l = ref.read(l10nProvider);
+      // What the customer already typed, with nothing to add, isn't worth suggesting.
+      return products.where((product) => product.details.isNotEmpty || l.text(product.name) != query);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = ref.watch(l10nProvider);
+    return RawAutocomplete<Product>(
+      textEditingController: widget.controller,
+      focusNode: _focus,
+      optionsBuilder: _suggestions,
+      displayStringForOption: (product) => l.text(product.name),
+      onSelected: (product) => widget.onPicked(product, l.text(product.name)),
+      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) => TextField(
+        controller: controller,
+        focusNode: focusNode,
+        onChanged: widget.onChanged,
+        style: const TextStyle(fontSize: 13),
+        textInputAction: TextInputAction.next,
+        decoration: widget.decoration,
+      ),
+      optionsViewBuilder: (context, onSelected, options) => Align(
+        alignment: AlignmentDirectional.topStart,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Material(
+            color: Kf.surface,
+            elevation: 6,
+            shadowColor: const Color(0x3310213A),
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260, minWidth: 180),
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                shrinkWrap: true,
+                children: [
+                  for (final product in options)
+                    InkWell(
+                      onTap: () => onSelected(product),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (product.imageUrl != null) ...[
+                              ProductThumb(product: product, size: 32),
+                              const SizedBox(width: 10),
+                            ],
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(l.text(product.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
+                                  if (product.details.isNotEmpty)
+                                    Text(product.details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ডেলিভারির ধরন (the website's DeliveryOptionPicker): the types staff made in Catalog for the
+/// service (নরমাল, ইমার্জেন্সি, …), as cards with their charge; an এখনই type is marked in red.
+/// Nothing when there is no choice to make.
+class DeliveryOptionPicker extends ConsumerWidget {
+  const DeliveryOptionPicker({super.key, required this.options, required this.value, required this.onChanged, required this.tone});
+
+  final List<DeliveryOption> options;
+  final DeliveryOption? value;
+  final ValueChanged<String> onChanged;
+  final ServiceTone tone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (options.length < 2) return const SizedBox.shrink();
+    final l = ref.watch(l10nProvider);
+
+    Widget card(DeliveryOption option) {
+      final selected = option.id == value?.id;
+      final (color, soft, ink) = option.asap ? (Kf.danger, Kf.dangerSoft, Kf.dangerInk) : (tone.color, tone.soft, tone.ink);
+      final hint = option.asap ? l.t('এখনই, যত দ্রুত সম্ভব', 'Now, as soon as possible') : l.t('তারিখ ও সময় বেছে নিন', 'Pick a date and time');
+      return Semantics(
+        button: true,
+        selected: selected,
+        inMutuallyExclusiveGroup: true,
+        label: '${l.text(option.name)}, ${l.taka(option.fee)}, $hint',
+        excludeSemantics: true,
+        child: Material(
+          color: selected ? soft : Kf.surface,
+          borderRadius: BorderRadius.circular(Kf.radiusControl),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(Kf.radiusControl),
+            onTap: () => onChanged(option.id),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Kf.radiusControl),
+                border: Border.all(color: selected ? color : Kf.lineStrong, width: selected ? 1.6 : 1),
+              ),
+              child: Row(
+                children: [
+                  Icon(option.asap ? LucideIcons.zap : LucideIcons.clock, size: 18, color: selected || option.asap ? color : Kf.muted2),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(l.text(option.name), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Kf.navy)),
+                        const SizedBox(height: 1),
+                        Text(hint, style: const TextStyle(fontSize: 11.5, color: Kf.muted, height: 1.3)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(l.taka(option.fee), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: selected ? ink : Kf.navy)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return LabeledField(
+      label: l.t('ডেলিভারির ধরন', 'Delivery type'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, option) in options.indexed) ...[if (index > 0) const SizedBox(height: 8), card(option)],
+        ],
+      ),
+    );
+  }
+}
+
+/// The bazar and medicine forms' delivery (the website's ListDelivery): the type, then the date and
+/// time, or for an এখনই type a note that it comes as soon as possible (the server gives the order
+/// today and the time it is sent).
+class ListDeliveryField extends ConsumerWidget {
+  const ListDeliveryField({
+    super.key,
+    required this.options,
+    required this.option,
+    required this.onOption,
+    required this.schedule,
+    required this.onSchedule,
+    required this.tone,
+  });
+
+  final List<DeliveryOption> options;
+  final DeliveryOption? option;
+  final ValueChanged<String> onOption;
+  final Schedule schedule;
+  final ValueChanged<Schedule> onSchedule;
+  final ServiceTone tone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (options.length > 1) ...[DeliveryOptionPicker(options: options, value: option, onChanged: onOption, tone: tone), const SizedBox(height: 14)],
+        if (option?.asap ?? false)
+          Semantics(
+            liveRegion: true,
+            child: NoteBox(
+              text: l.t('যত দ্রুত সম্ভব ডেলিভারি করা হবে। তারিখ ও সময় দিতে হবে না।', 'We will deliver as soon as possible. No date or time needed.'),
+              icon: LucideIcons.zap,
+              tone: NoteTone.orange,
+            ),
+          )
+        else
+          ScheduleField(value: schedule, onChanged: onSchedule),
+      ],
     );
   }
 }

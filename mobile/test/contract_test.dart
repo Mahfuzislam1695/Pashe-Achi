@@ -64,14 +64,35 @@ void main() {
   });
 
   test('sign up, profile and location', () async {
-    final result = await api.signup(name: 'Contract Test', mobile: mobile, location: place, lang: Lang.en);
+    // Sign up takes a typed location, with no map pin.
+    final result = await api.signup(name: 'Contract Test', mobile: mobile, location: const Place(address: 'উত্তরা, ঢাকা', details: 'বাসা ১২'), lang: Lang.en);
     await tokens.save(result.tokens);
     expect(result.user.mobile, mobile);
-    expect(result.user.location?.details, 'বাসা ১২');
+    expect([result.user.location?.address, result.user.location?.details, result.user.location?.pin], ['উত্তরা, ঢাকা', 'বাসা ১২', null]);
     final me = await api.updateProfile(name: 'Contract টেস্ট', mobile: mobile, lang: Lang.bn);
     expect([me.name, me.lang], ['Contract টেস্ট', Lang.bn]);
     final moved = await api.setLocation(const Place(address: 'মিরপুর ১০, ঢাকা', pin: GeoPoint(23.8069, 90.3687)));
-    expect(moved.location?.address, 'মিরপুর ১০, ঢাকা');
+    expect([moved.location?.address, moved.location?.pin], ['মিরপুর ১০, ঢাকা', const GeoPoint(23.8069, 90.3687)]);
+  });
+
+  test('an এখনই delivery type, and product suggestions', () async {
+    final catalog = await api.catalog();
+    final options = catalog.deliveryOptionsOf(ServiceId.bazar);
+    // The migration made নরমাল and ইমার্জেন্সি; staff may have changed them since.
+    expect(catalog.pricing.bazarDeliveryFee, defaultDeliveryOption(options)?.fee ?? catalog.pricing.bazarDeliveryFee);
+    final asap = options.where((option) => option.asap).firstOrNull;
+    // Nothing more to check on a server whose staff removed every এখনই type.
+    if (asap == null) return;
+    final order = await api.createBazar(place: place, contactMobile: mobile, deliveryOptionId: asap.id, items: const [{'name': 'আলু', 'quantity': '1 কেজি'}]);
+    expect([order.deliveryFee, order.delivery?.asap, order.scheduledDate], [asap.fee, true, isoDate(nowInDhaka())]);
+    expect((await api.cancelOrder(order.id)).status, OrderStatus.cancelled);
+    // Parses, whatever products the server has.
+    await api.products(ServiceId.bazar, 'আলু');
+    // A Home category with products opens its page (the migration's starting list fills মাছ, মাংস …).
+    final category = (await api.home()).categories.where((category) => category.productCount > 0).firstOrNull;
+    if (category == null) return;
+    final page = await api.categoryProducts(category.id);
+    expect([page.category.id, page.products.length], [category.id, category.productCount]);
   });
 
   late OrderDetail bazar;
@@ -89,8 +110,10 @@ void main() {
     final vehicle = (await api.catalog()).vehicles.first;
     final shifting = await api.createShifting(loading: place, unloading: place, schedule: tomorrow, vehicleId: vehicle.id, labourers: 2, loadingFloor: 3, unloadingFloor: 1);
     expect(shifting.shifting?.vehicleRate, isNull);
-    final parcel = await api.createParcel(product: 'বই', weight: '২ কেজি', pickup: place, dropoff: place, receiverMobile: '01711111111', schedule: tomorrow);
+    // A typed address with no pin goes without one.
+    final parcel = await api.createParcel(product: 'বই', weight: '২ কেজি', pickup: place, dropoff: const Place(address: 'ধানমন্ডি ২৭, ঢাকা'), receiverMobile: '01711111111', schedule: tomorrow);
     expect(parcel.parcel?.product, 'বই');
+    expect([parcel.parcel?.pickupPin, parcel.parcel?.dropoffPin], [place.pin, null]);
 
     for (final order in [medicine, shifting, parcel]) {
       expect((await api.cancelOrder(order.id)).status, OrderStatus.cancelled);

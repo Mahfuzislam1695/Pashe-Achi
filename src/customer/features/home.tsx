@@ -8,18 +8,20 @@ import { useId, useState } from 'react'
 
 import { Carousel, type Slide, useServiceCharges } from '@/customer/components/banner'
 import { LocationSheet, locationInput } from '@/customer/components/location-sheet'
-import { useAddToBazar } from '@/customer/lib/drafts'
+import { DEBOUNCE_MS, productDetails, ProductThumb, useDebounced } from '@/customer/components/product-suggest'
+import { type BazarItem, productItem, useAddToBazar } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
-import { useHomeContent, useOffers, useSaveMyLocation, useSession } from '@/customer/lib/queries'
+import { useHomeContent, useOffers, useProductSuggestions, useSaveMyLocation, useSession } from '@/customer/lib/queries'
 import { OfferCard } from './offers'
 import { SERVICE_ICONS } from './orders'
 
 /**
  * Home, where a signed-in customer lands: their location, a search that writes the bazar list, then
  * what staff set on /admin/home: the banners, the bazar's categories, the service pictures and each
- * section's heading and visibility. আজকের অফার comes from the Offers page. There is no product catalog:
- * categories and searches become bazar list rows, which staff price as usual. If the content can't
+ * section's heading and visibility. আজকের অফার comes from the Offers page. A category with products
+ * opens its page (features/category.tsx: মাছ → রুই, ইলিশ …); one without, and the searches, become
+ * bazar list rows. There is no cart and no price: staff price the list as usual. If the content can't
  * load, the location, the search and the services still work.
  */
 export function HomeScreen() {
@@ -31,15 +33,18 @@ export function HomeScreen() {
   const offers = useOffers().data ?? []
   const categories = home?.categories ?? []
 
-  const openBazar = (item?: string) => {
+  const openBazar = (item?: string | BazarItem) => {
     if (item) addToBazar(item)
     router.push(paths.service('bazar'))
   }
+  // A category with products opens its page; otherwise the form, with a row named after it unless it is আরও.
+  const openCategory = (category: HomeCategoryDto) =>
+    category.productCount > 0 ? router.push(paths.category(category.id)) : openBazar(category.addsItem ? text(category.name) : undefined)
 
   return (
     <div className="home-screen">
       <LocationRow />
-      <HomeSearch categories={categories} onAdd={openBazar} />
+      <HomeSearch categories={categories} onAdd={openBazar} onCategory={openCategory} />
 
       {!!home?.banners.length && <HomeBanners banners={home.banners} />}
 
@@ -50,7 +55,7 @@ export function HomeScreen() {
           </div>
           <div className="home-categories">
             {categories.map(category => (
-              <button key={category.id} type="button" className={`home-category tone-${category.tone}`} onClick={() => openBazar(category.addsItem ? text(category.name) : undefined)}>
+              <button key={category.id} type="button" className={`home-category tone-${category.tone}`} onClick={() => openCategory(category)}>
                 <CategoryImage category={category} />
                 <span>{text(category.name)}</span>
               </button>
@@ -120,10 +125,19 @@ function LocationRow() {
 }
 
 /**
- * "কী খুঁজছেন?": suggests the services and categories that match, and always offers to put the
- * words on the bazar list (Enter does that too).
+ * "কী খুঁজছেন?": suggests the services, categories and bazar products that match (a product goes on
+ * the list with its usual quantity), and always offers to put the words on the bazar list (Enter does
+ * that too).
  */
-function HomeSearch({ categories, onAdd }: { categories: HomeCategoryDto[]; onAdd: (item?: string) => void }) {
+function HomeSearch({
+  categories,
+  onAdd,
+  onCategory,
+}: {
+  categories: HomeCategoryDto[]
+  onAdd: (item?: string | BazarItem) => void
+  onCategory: (category: HomeCategoryDto) => void
+}) {
   const { t, text } = useLang()
   const paths = usePaths()
   const listId = useId()
@@ -133,6 +147,9 @@ function HomeSearch({ categories, onAdd }: { categories: HomeCategoryDto[]; onAd
   const matches = (label: Text) => !!needle && (label.bn.includes(words) || label.en.toLocaleLowerCase().includes(needle))
   const services = SERVICE_IDS.filter(service => matches(SERVICE_LABELS[service]))
   const found = categories.filter(category => matches(category.name))
+  const settled = useDebounced(words, DEBOUNCE_MS)
+  const products = useProductSuggestions('bazar', settled).data ?? []
+  const shownProducts = words ? products.slice(0, 5) : []
 
   return (
     <form
@@ -170,12 +187,27 @@ function HomeSearch({ categories, onAdd }: { categories: HomeCategoryDto[]; onAd
           })}
           {found.map(category => (
             <li key={category.id}>
-              <button type="button" className={`tone-${category.tone}`} onClick={() => onAdd(category.addsItem ? text(category.name) : undefined)}>
+              <button type="button" className={`tone-${category.tone}`} onClick={() => onCategory(category)}>
                 <CategoryImage category={category} />
                 {text(category.name)}
               </button>
             </li>
           ))}
+          {shownProducts.map(product => {
+            const details = productDetails(product)
+            return (
+              <li key={product.id}>
+                <button type="button" className="svc-bazar home-suggestion-product" onClick={() => onAdd(productItem(product, text(product.name)))}>
+                  <ProductThumb product={product} className="home-suggestion-photo" />
+                  <span>
+                    {text(product.name)}
+                    {details && <small>{details}</small>}
+                  </span>
+                  <Plus size={16} aria-hidden="true" />
+                </button>
+              </li>
+            )
+          })}
           <li>
             <button type="button" className="svc-bazar" onClick={() => onAdd(words)}>
               <Plus size={17} aria-hidden="true" />
@@ -188,7 +220,7 @@ function HomeSearch({ categories, onAdd }: { categories: HomeCategoryDto[]; onAd
   )
 }
 
-/** The four services with their live charges (the bottom nav no longer lists them), so it shows before the content has loaded too. */
+/** The four services with their pictures and live charges (the bottom nav names them too), so it shows before the content has loaded too. */
 function HomeServices({ heading, images }: { heading?: Text | undefined; images?: Record<(typeof SERVICE_IDS)[number], string> | undefined }) {
   const { t, text } = useLang()
   const paths = usePaths()

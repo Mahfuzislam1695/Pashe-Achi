@@ -14,7 +14,6 @@ import '../../core/messages.dart';
 import '../../core/models.dart';
 import '../../core/session.dart';
 import '../../core/validation.dart';
-import '../../ui/address_field.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 
@@ -202,8 +201,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _name = TextEditingController();
   final _mobile = TextEditingController();
   final _password = TextEditingController();
+  final _address = TextEditingController();
   final _mobileFocus = FocusNode();
-  Place? _location;
   bool _showPassword = false;
   bool _busy = false;
   String? _error;
@@ -227,6 +226,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     _name.dispose();
     _mobile.dispose();
     _password.dispose();
+    _address.dispose();
     _mobileFocus.dispose();
     super.dispose();
   }
@@ -238,7 +238,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Future<void> _submit(bool passwordOn) async {
     final password = passwordOn ? _password.text : null;
     final check = widget.signup
-        ? validateSignup(name: _name.text, mobile: _mobile.text, location: _location, password: password, passwordOn: passwordOn)
+        ? validateSignup(name: _name.text, mobile: _mobile.text, location: _address.text, password: password, passwordOn: passwordOn)
         : validateLogin(mobile: _mobile.text, password: password, passwordOn: passwordOn);
     if (check != null) return setState(() => _error = check);
     setState(() {
@@ -248,7 +248,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final session = ref.read(sessionProvider.notifier);
     try {
       if (widget.signup) {
-        await session.signup(name: _name.text.trim(), mobile: normalizeMobile(_mobile.text), location: _location!, password: password);
+        await session.signup(name: _name.text.trim(), mobile: normalizeMobile(_mobile.text), location: Place(address: _address.text.trim()), password: password);
       } else {
         await session.login(mobile: normalizeMobile(_mobile.text), password: password);
       }
@@ -341,13 +341,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           ),
                           if (signup) ...[
                             const SizedBox(height: 14),
-                            AddressField(
+                            // Typed, as on the website: no map (owner's choice).
+                            LabeledField(
                               label: l.t('লোকেশন', 'Location'),
-                              value: _location,
-                              onChanged: (place) {
-                                setState(() => _location = place);
-                                _changed();
-                              },
+                              child: TextField(
+                                controller: _address,
+                                onChanged: (_) => _changed(),
+                                maxLength: 300,
+                                textInputAction: passwordOn ? TextInputAction.next : TextInputAction.done,
+                                autofillHints: const [AutofillHints.fullStreetAddress],
+                                onSubmitted: (_) => passwordOn ? null : _submit(passwordOn),
+                                decoration: InputDecoration(
+                                  hintText: l.t('যেমন: বাসা ১২, রোড ৫, মিরপুর ১০, ঢাকা', 'e.g. House 12, Road 5, Mirpur 10, Dhaka'),
+                                  prefixIcon: const Icon(LucideIcons.house, size: 17),
+                                  counterText: '',
+                                ),
+                              ),
                             ),
                           ],
                           if (passwordOn) ...[

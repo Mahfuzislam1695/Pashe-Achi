@@ -6,6 +6,7 @@ import { adminNextStatuses, isAwaitingPrice } from '../enums'
 import { joinAddress, mapLink, toGeoPoint } from '../geo'
 import { loginSchema, signupSchema } from './auth'
 import { customerLocationSchema, geoPointSchema, reverseGeocodeQuerySchema } from './locations'
+import { deliveryOptionSchema, updateDeliveryOptionSchema } from './admin'
 import { offerSchema, updateOfferSchema } from './offers'
 import {
   confirmOrderSchema,
@@ -17,6 +18,7 @@ import {
   quoteOrderSchema,
   shiftingQuoteSchema,
 } from './orders'
+import { listProductsQuerySchema, productSchema, productSearchQuerySchema, updateProductSchema } from './products'
 import { deviceRemoveSchema, deviceTokenSchema, isPushEndpoint, pushSubscriptionSchema } from './push'
 
 const today = isoDateInBd()
@@ -108,6 +110,54 @@ describe('bazar order', () => {
     expect(pickIssueCode(codes(createBazarOrderSchema.safeParse({ ...valid, schedule: { date: '2000-01-01', time: '09:00' } })), FORM_ERROR_PRIORITY.bazar)).toBe(
       'schedule.past',
     )
+  })
+
+  it('takes a delivery type, and may leave out the schedule (an এখনই type; the API checks which)', () => {
+    const asap = createBazarOrderSchema.parse({ ...valid, deliveryOptionId: 'delivery_bazar_emergency', schedule: undefined })
+    expect(asap.deliveryOptionId).toBe('delivery_bazar_emergency')
+    expect(asap.schedule).toBeUndefined()
+    expect(createBazarOrderSchema.safeParse({ ...valid, deliveryOptionId: '' }).success).toBe(false)
+    expect(createMedicineOrderSchema.safeParse({ address: 'House 1', contactMobile: '01712345678', items: [], prescriptionUploadId: 'upl_1', deliveryOptionId: 'x' }).success).toBe(true)
+  })
+})
+
+describe('delivery types', () => {
+  const valid = { service: 'bazar', nameBn: 'ইমার্জেন্সি', nameEn: 'Emergency', fee: 200, asap: true }
+
+  it('needs both names and a whole, non-negative charge, for bazar or medicine', () => {
+    expect(deliveryOptionSchema.parse(valid)).toMatchObject({ isActive: true, sortOrder: 0 })
+    expect(codes(deliveryOptionSchema.safeParse({ ...valid, nameEn: ' ' }))).toContain('delivery.name')
+    expect(codes(deliveryOptionSchema.safeParse({ ...valid, fee: -1 }))).toContain('field.invalid')
+    expect(codes(deliveryOptionSchema.safeParse({ ...valid, fee: 1.5 }))).toContain('field.invalid')
+    expect(deliveryOptionSchema.safeParse({ ...valid, service: 'parcel' }).success).toBe(false)
+  })
+
+  it('keeps its service on an update', () => {
+    expect(updateDeliveryOptionSchema.parse({ service: 'medicine', fee: 90 })).toEqual({ fee: 90 })
+  })
+})
+
+describe('products', () => {
+  it('needs the Bangla name; everything else is optional', () => {
+    expect(productSchema.parse({ service: 'bazar', nameBn: ' আলু ' })).toMatchObject({ nameBn: 'আলু', isActive: true, sortOrder: 0 })
+    expect(codes(productSchema.safeParse({ service: 'bazar', nameBn: '' }))).toContain('product.name')
+    expect(productSchema.safeParse({ service: 'shifting', nameBn: 'আলু' }).success).toBe(false)
+    expect(updateProductSchema.parse({ service: 'medicine', company: 'Beximco' })).toEqual({ company: 'Beximco' })
+  })
+
+  it('searches with the words trimmed, and lists by service', () => {
+    expect(productSearchQuerySchema.parse({ service: 'medicine', q: ' nap ' }).q).toBe('nap')
+    expect(productSearchQuerySchema.safeParse({ service: 'medicine', q: '  ' }).success).toBe(false)
+    expect(listProductsQuerySchema.parse({ service: 'bazar', active: 'true' })).toMatchObject({ service: 'bazar', active: 'true', page: 1, limit: 25 })
+  })
+
+  it('puts a bazar product in a Home category, or takes it out with null; an edit without it leaves it alone', () => {
+    expect(productSchema.parse({ service: 'bazar', nameBn: 'রুই মাছ', homeCategoryId: 'home_cat_fish' }).homeCategoryId).toBe('home_cat_fish')
+    expect(productSchema.parse({ service: 'bazar', nameBn: 'রুই মাছ' })).not.toHaveProperty('homeCategoryId')
+    expect(updateProductSchema.parse({ homeCategoryId: null })).toEqual({ homeCategoryId: null })
+    expect(updateProductSchema.parse({ quantity: '1 কেজি' })).toEqual({ quantity: '1 কেজি' })
+    expect(codes(updateProductSchema.safeParse({ homeCategoryId: '' }))).toContain('field.invalid')
+    expect(listProductsQuerySchema.parse({ category: 'none' })).toMatchObject({ category: 'none', page: 1 })
   })
 })
 

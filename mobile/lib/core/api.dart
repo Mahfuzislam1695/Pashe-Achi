@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../config.dart';
+import 'domain.dart';
 import 'i18n.dart';
 import 'messages.dart';
 import 'models.dart';
@@ -231,6 +232,19 @@ class Api {
 
   Future<List<Offer>> offers() => _send('GET', '/offers', parse: (d) => [for (final o in d as List) Offer.fromJson(o as Json)]);
 
+  /// What the bazar or medicine item box suggests for what the customer typed: up to 8 products, best first.
+  Future<List<Product>> products(ServiceId service, String query, {CancelToken? cancel}) => _send(
+    'GET',
+    '/products',
+    query: {'service': service.name, 'q': query},
+    cancel: cancel,
+    parse: (d) => [for (final p in d as List) Product.fromJson(p as Json)],
+  );
+
+  /// A Home category's page: the tile and its active bazar products (404 once the tile is gone or off).
+  Future<CategoryProducts> categoryProducts(String id) =>
+      _send('GET', '/products/categories/${Uri.encodeComponent(id)}', parse: (d) => CategoryProducts.fromJson(d as Json));
+
   /// The address for a map pin, or null when the map has none (the customer then types the area).
   Future<String?> reverseGeocode(GeoPoint pin, Lang lang, {CancelToken? cancel}) => _send(
     'GET',
@@ -251,17 +265,32 @@ class Api {
 
   Future<OrderDetail> order(String id) => _send('GET', '/orders/${Uri.encodeComponent(id)}', parse: (d) => OrderDetail.fromJson(d as Json));
 
-  Future<OrderDetail> createBazar({required Place place, required String contactMobile, required Schedule schedule, required List<Map<String, String>> items}) => _send(
+  /// [schedule] is left out for an এখনই delivery type: the server gives the order today and the time now.
+  Future<OrderDetail> createBazar({
+    required Place place,
+    required String contactMobile,
+    String? deliveryOptionId,
+    Schedule? schedule,
+    required List<Map<String, String>> items,
+  }) => _send(
     'POST',
     '/orders/bazar',
-    data: {'address': place.text, 'addressPin': place.pin.toJson(), 'contactMobile': contactMobile, 'schedule': schedule.toJson(), 'items': items},
+    data: {
+      'address': place.text,
+      'addressPin': ?place.pin?.toJson(),
+      'contactMobile': contactMobile,
+      'deliveryOptionId': ?deliveryOptionId,
+      'schedule': ?schedule?.toJson(),
+      'items': items,
+    },
     parse: (d) => OrderDetail.fromJson(d as Json),
   );
 
   Future<OrderDetail> createMedicine({
     required Place place,
     required String contactMobile,
-    required Schedule schedule,
+    String? deliveryOptionId,
+    Schedule? schedule,
     String? prescriptionUploadId,
     required List<Map<String, String>> items,
   }) => _send(
@@ -269,9 +298,10 @@ class Api {
     '/orders/medicine',
     data: {
       'address': place.text,
-      'addressPin': place.pin.toJson(),
+      'addressPin': ?place.pin?.toJson(),
       'contactMobile': contactMobile,
-      'schedule': schedule.toJson(),
+      'deliveryOptionId': ?deliveryOptionId,
+      'schedule': ?schedule?.toJson(),
       'prescriptionUploadId': ?prescriptionUploadId,
       'items': items,
     },
@@ -292,8 +322,8 @@ class Api {
     data: {
       'loadingArea': loading.text,
       'unloadingArea': unloading.text,
-      'loadingPin': loading.pin.toJson(),
-      'unloadingPin': unloading.pin.toJson(),
+      'loadingPin': ?loading.pin?.toJson(),
+      'unloadingPin': ?unloading.pin?.toJson(),
       'schedule': schedule.toJson(),
       'vehicleId': vehicleId,
       'labourers': labourers,
@@ -318,8 +348,8 @@ class Api {
       'weight': ?weight,
       'pickupAddress': pickup.text,
       'dropoffAddress': dropoff.text,
-      'pickupPin': pickup.pin.toJson(),
-      'dropoffPin': dropoff.pin.toJson(),
+      'pickupPin': ?pickup.pin?.toJson(),
+      'dropoffPin': ?dropoff.pin?.toJson(),
       'receiverMobile': receiverMobile,
       'schedule': schedule.toJson(),
     },

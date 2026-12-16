@@ -4,7 +4,19 @@ import type { Stream } from 'node:stream'
 
 import { Test } from '@nestjs/testing'
 import type { NestExpressApplication } from '@nestjs/platform-express'
-import { API_PREFIX, BUILT_IN_ROLES, DEFAULT_DELIVERY_HOURS, DEFAULT_PRICING, DEFAULT_VEHICLES, isoDateInBd, type OrderDetail, SOCKET_EVENTS, SOCKET_NAMESPACE } from '@/shared'
+import {
+  API_PREFIX,
+  BUILT_IN_ROLES,
+  DEFAULT_DELIVERY_HOURS,
+  DEFAULT_PRICING,
+  DEFAULT_VEHICLES,
+  isoDateInBd,
+  type OrderDetail,
+  type ProductDto,
+  SOCKET_EVENTS,
+  SOCKET_NAMESPACE,
+  storedPricing,
+} from '@/shared'
 import bcrypt from 'bcryptjs'
 import { Client } from 'pg'
 import { io, type Socket } from 'socket.io-client'
@@ -75,7 +87,8 @@ describe('Pashe Achi API (e2e)', () => {
     const tables = await prisma.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`
     await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map(table => `"${table.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`)
     await prisma.$executeRawUnsafe(`ALTER SEQUENCE "Order_number_seq" RESTART WITH 1001`)
-    await prisma.pricing.create({ data: { id: 1, ...DEFAULT_PRICING } })
+    // No delivery types: bazar and medicine use the Catalog defaults until 'delivery types and products' makes some.
+    await prisma.pricing.create({ data: { id: 1, ...storedPricing(DEFAULT_PRICING) } })
     await prisma.vehicle.createMany({ data: DEFAULT_VEHICLES.map((vehicle, index) => ({ ...vehicle, sortOrder: index })) })
     // The truncate removed the roles the migration created.
     for (const role of BUILT_IN_ROLES) await prisma.role.create({ data: { ...role, permissions: [...role.permissions] } })
@@ -1384,6 +1397,199 @@ describe('Pashe Achi API (e2e)', () => {
       expect(roles[0]!.permissions.length).toBeGreaterThan(20)
       const actions = (await admin.get(api(`/admin/audit?entityType=ROLE&entityId=${spare.id}`)).expect(200)).body.items.map((entry: { action: string }) => entry.action)
       expect(actions).toEqual(['ROLE_DELETED', 'ROLE_CREATED'])
+    })
+  })
+
+  describe('delivery types and products', () => {
+    const items = [{ name: 'আলু', quantity: '1 কেজি' }]
+    const medicines = [{ name: 'Napa', quantity: '1 পাতা', company: 'Beximco', category: 'জ্বর' }]
+
+    // The tests above price bazar and medicine with no delivery types (the Catalog defaults).
+    afterAll(async () => {
+      await prisma.deliveryOption.deleteMany()
+      await prisma.product.deleteMany()
+    })
+
+    it('prices and schedules a bazar order by the delivery type chosen; এখনই needs no date or time', async () => {
+      const admin = await adminAgent()
+      const add = async (body: object) => (await admin.post(api('/admin/catalog/delivery-options')).send(body).expect(201)).body as { id: string }
+      const normal = await add({ service: 'bazar', nameBn: 'নরমাল', nameEn: 'Normal', fee: 90 })
+      const emergency = await add({ service: 'bazar', nameBn: 'ইমার্জেন্সি', nameEn: 'Emergency', fee: 200, asap: true, sortOrder: 1 })
+      expect(emergency).toMatchObject({ service: 'bazar', name: { bn: 'ইমার্জেন্সি', en: 'Emergency' }, fee: 200, asap: true, isActive: true, sortOrder: 1 })
+
+      // Customers get the active types; the default one's charge is still Catalog's bazar delivery charge (app 1.0.0 reads it).
+      const { agent } = await signup('01712000061')
+      const catalog = (await agent.get(api('/catalog')).expect(200)).body
+      expect(catalog.deliveryOptions.bazar.map((option: { id: string }) => option.id)).toEqual([normal.id, emergency.id])
+      expect(catalog.deliveryOptions.medicine).toEqual([])
+      expect(catalog.pricing.bazarDeliveryFee).toBe(90)
+
+      const base = { address: 'বাসা ১', contactMobile: '01712000061', items }
+      // এখনই: today, at the time it is sent, at its own charge.
+      const asap = (await agent.post(api('/orders/bazar')).send({ ...base, deliveryOptionId: emergency.id }).expect(201)).body as OrderDetail
+      expect(asap).toMatchObject({ deliveryFee: 200, total: 350, scheduledDate: isoDateInBd(), delivery: { name: { bn: 'ইমার্জেন্সি', en: 'Emergency' }, asap: true } })
+      expect(asap.scheduledTime).toMatch(/^\d{2}:\d{2}$/)
+      // Without a type (app 1.0.0) the order gets the default one, which needs a date and time.
+      await agent.post(api('/orders/bazar')).send(base).expect(400).expect(res => expect(res.body.code).toBe('schedule.required'))
+      const plain = (await agent.post(api('/orders/bazar')).send({ ...base, schedule }).expect(201)).body as OrderDetail
+      expect(plain).toMatchObject({ deliveryFee: 90, scheduledTime: schedule.time, delivery: { name: { en: 'Normal' }, asap: false } })
+      await agent.post(api('/orders/bazar')).send({ ...base, schedule, deliveryOptionId: 'nope' }).expect(400).expect(res => expect(res.body.code).toBe('delivery.unavailable'))
+
+      // Staff see it on the order, and the new-order notification flags এখনই.
+      expect((await admin.get(api(`/admin/orders/${asap.id}`)).expect(200)).body.delivery).toEqual({ name: { bn: 'ইমার্জেন্সি', en: 'Emergency' }, asap: true })
+      const inbox = await waitFor(async () => {
+        const items = (await admin.get(api('/admin/notifications')).expect(200)).body.items as { title: { en: string }; body: { bn: string } }[]
+        return items.find(item => item.title.en === `New order ${asap.code} (ASAP)`)
+      })
+      expect(inbox.body.bn).toContain('ইমার্জেন্সি (এখনই)')
+
+      // A change only applies to what is sent, and later orders: this one keeps its name and charge.
+      const changed = (await admin.patch(api(`/admin/catalog/delivery-options/${emergency.id}`)).send({ nameEn: 'Urgent', fee: 250 }).expect(200)).body
+      expect(changed).toMatchObject({ name: { en: 'Urgent' }, fee: 250, asap: true, isActive: true, sortOrder: 1 })
+      await admin.delete(api(`/admin/catalog/delivery-options/${emergency.id}`)).expect(204)
+      expect((await agent.get(api(`/orders/${asap.id}`)).expect(200)).body).toMatchObject({ deliveryFee: 200, delivery: { name: { en: 'Emergency' }, asap: true } })
+    })
+
+    it('keeps one active delivery type in each service, records each change and is for staff who edit Catalog', async () => {
+      const admin = await adminAgent()
+      const only = (await admin.post(api('/admin/catalog/delivery-options')).send({ service: 'medicine', nameBn: 'নরমাল', nameEn: 'Normal', fee: 60 }).expect(201)).body as { id: string }
+      await admin.patch(api(`/admin/catalog/delivery-options/${only.id}`)).send({ isActive: false }).expect(400).expect(res => expect(res.body.code).toBe('delivery.last_option'))
+      await admin.delete(api(`/admin/catalog/delivery-options/${only.id}`)).expect(400).expect(res => expect(res.body.code).toBe('delivery.last_option'))
+      const express = (await admin.post(api('/admin/catalog/delivery-options')).send({ service: 'medicine', nameBn: 'এক্সপ্রেস', nameEn: 'Express', fee: 120, sortOrder: 1 }).expect(201)).body as { id: string }
+      await admin.patch(api(`/admin/catalog/delivery-options/${only.id}`)).send({ isActive: false }).expect(200)
+      await admin.delete(api(`/admin/catalog/delivery-options/${express.id}`)).expect(400).expect(res => expect(res.body.code).toBe('delivery.last_option'))
+
+      // Staff still see a type that is off; customers don't, and can't order with it.
+      expect((await admin.get(api('/admin/catalog')).expect(200)).body.deliveryOptions.medicine).toHaveLength(2)
+      const { agent } = await signup('01712000062')
+      expect((await agent.get(api('/catalog')).expect(200)).body.deliveryOptions.medicine.map((option: { id: string }) => option.id)).toEqual([express.id])
+      const order = { address: 'বাসা ২', contactMobile: '01712000062', schedule, items: medicines }
+      await agent.post(api('/orders/medicine')).send({ ...order, deliveryOptionId: only.id }).expect(400).expect(res => expect(res.body.code).toBe('delivery.unavailable'))
+      expect((await agent.post(api('/orders/medicine')).send(order).expect(201)).body).toMatchObject({ deliveryFee: 120, total: 120, delivery: { name: { en: 'Express' } } })
+
+      const log = (await admin.get(api(`/admin/audit?entityType=DELIVERY_OPTION&entityId=${only.id}`)).expect(200)).body.items
+      expect(log.map((entry: { action: string }) => entry.action)).toEqual(['DELIVERY_OPTION_UPDATED', 'DELIVERY_OPTION_CREATED'])
+      expect(log[0].changes).toEqual([{ field: 'isActive', from: true, to: false }])
+
+      await admin.post(api('/admin/staff')).send({ name: 'Op', mobile: '01912000081', password: 'staffpass1', roleId: ROLE_ID.OPERATOR }).expect(201)
+      const operator = request.agent(app.getHttpServer())
+      await operator.post(api('/admin/auth/login')).send({ mobile: '01912000081', password: 'staffpass1' }).expect(200)
+      await operator.post(api('/admin/catalog/delivery-options')).send({ service: 'bazar', nameBn: 'ক', nameEn: 'K', fee: 1 }).expect(403)
+      await operator.post(api('/admin/products')).send({ service: 'bazar', nameBn: 'ক' }).expect(403)
+    })
+
+    it('lets staff set up products that the bazar and medicine lists suggest, best matches first', async () => {
+      const admin = await adminAgent()
+      const add = async (body: object) => (await admin.post(api('/admin/products')).send(body).expect(201)).body as ProductDto & { isActive: boolean; sortOrder: number }
+      const potato = await add({ service: 'bazar', nameBn: 'আলু', nameEn: 'Potato', quantity: '1 কেজি', variety: 'দেশি', keywords: 'alu, aloo' })
+      expect(potato).toMatchObject({ name: { bn: 'আলু', en: 'Potato' }, quantity: '1 কেজি', variety: 'দেশি', company: null, isActive: true, sortOrder: 0 })
+      await admin.post(api('/admin/products')).send({ service: 'bazar', nameBn: 'আলু' }).expect(409).expect(res => expect(res.body.code).toBe('product.name_taken'))
+      await add({ service: 'bazar', nameBn: 'মিষ্টি আলু', nameEn: 'Sweet potato' })
+      await add({ service: 'bazar', nameBn: 'আলুবোখারা', isActive: false })
+      const taro = await add({ service: 'bazar', nameBn: 'কচু' })
+      await add({ service: 'medicine', nameBn: 'নাপা ৫০০', nameEn: 'Napa 500', quantity: '1 পাতা', company: 'Beximco', category: 'জ্বর', keywords: 'paracetamol' })
+
+      const { agent } = await signup('01712000063')
+      const search = async (service: string, q: string) =>
+        ((await agent.get(api('/products')).query({ service, q }).expect(200)).body as ProductDto[]).map(product => product.name.bn)
+      // A name that starts with the words first; a switched-off product never shows; English falls back to Bangla.
+      expect(await search('bazar', 'আলু')).toEqual(['আলু', 'মিষ্টি আলু'])
+      expect(await search('bazar', 'ALU')).toEqual(['আলু'])
+      expect(await search('medicine', 'আলু')).toEqual([])
+      const [napa] = (await agent.get(api('/products')).query({ service: 'medicine', q: 'PARA' }).expect(200)).body as ProductDto[]
+      expect(napa).toEqual({ id: expect.any(String), service: 'medicine', name: { bn: 'নাপা ৫০০', en: 'Napa 500' }, quantity: '1 পাতা', variety: null, company: 'Beximco', category: 'জ্বর', imageUrl: null })
+      await agent.get(api('/products')).query({ service: 'parcel', q: 'x' }).expect(400)
+      await agent.get(api('/admin/products')).expect(401)
+
+      // Staff page through them by service, with a count per service for the tabs.
+      expect((await admin.get(api('/admin/products')).query({ service: 'bazar', limit: 2 }).expect(200)).body).toMatchObject({ total: 4, page: 1, limit: 2, pageCount: 2 })
+      expect((await admin.get(api('/admin/products/stats')).query({ q: 'আলু' }).expect(200)).body).toEqual({ total: 3, byService: { bazar: 3, medicine: 0 } })
+      expect((await admin.get(api('/admin/products/stats')).query({ active: 'false' }).expect(200)).body.total).toBe(1)
+
+      // An edit changes only what it sends: hiding keeps the order and the details.
+      await admin.patch(api(`/admin/products/${potato.id}`)).send({ sortOrder: 5 }).expect(200)
+      expect((await admin.patch(api(`/admin/products/${potato.id}`)).send({ isActive: false }).expect(200)).body).toMatchObject({ isActive: false, sortOrder: 5, variety: 'দেশি', keywords: 'alu, aloo' })
+      expect(await search('bazar', 'আলু')).toEqual(['মিষ্টি আলু'])
+      await admin.delete(api(`/admin/products/${taro.id}`)).expect(204)
+      const actions = (await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${potato.id}`)).expect(200)).body.items.map((entry: { action: string }) => entry.action)
+      expect(actions).toEqual(['PRODUCT_UPDATED', 'PRODUCT_UPDATED', 'PRODUCT_CREATED'])
+      expect((await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${taro.id}`)).expect(200)).body.items[0].action).toBe('PRODUCT_DELETED')
+    })
+
+    it('lists a Home category’s products on its page, with their pictures', async () => {
+      const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000', 'hex')
+      const pdf = Buffer.from('%PDF-1.4 not a picture', 'latin1')
+      const admin = await adminAgent()
+      const fish = (await admin.post(api('/admin/home/categories')).send({ nameBn: 'মাছ (পরীক্ষা)', nameEn: 'Fish (test)', tone: 'blue' }).expect(201)).body as { id: string; productCount: number }
+      expect(fish.productCount).toBe(0)
+      const meat = (await admin.post(api('/admin/home/categories')).send({ nameBn: 'মাংস (পরীক্ষা)' }).expect(201)).body as { id: string }
+      const add = async (body: object) => (await admin.post(api('/admin/products')).send(body).expect(201)).body as ProductDto & { homeCategoryId: string | null; homeCategoryName: { bn: string } | null; uploaded: boolean }
+      const hilsa = await add({ service: 'bazar', nameBn: 'ইলিশ (পরীক্ষা)', quantity: '1 কেজি', keywords: 'ilish', homeCategoryId: fish.id, sortOrder: 2 })
+      expect(hilsa).toMatchObject({ homeCategoryId: fish.id, homeCategoryName: { bn: 'মাছ (পরীক্ষা)', en: 'Fish (test)' }, uploaded: false, imageUrl: null })
+      const rohu = await add({ service: 'bazar', nameBn: 'রুই (পরীক্ষা)', homeCategoryId: fish.id, sortOrder: 1 })
+      await add({ service: 'bazar', nameBn: 'পাঙ্গাস (পরীক্ষা)', homeCategoryId: fish.id, isActive: false })
+      const loose = await add({ service: 'bazar', nameBn: 'লবণ (পরীক্ষা)' })
+      expect(loose.homeCategoryId).toBeNull()
+
+      // A category is for bazar products, and must exist.
+      await admin.post(api('/admin/products')).send({ service: 'medicine', nameBn: 'স্যালাইন (পরীক্ষা)', homeCategoryId: fish.id }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      await admin.post(api('/admin/products')).send({ service: 'bazar', nameBn: 'কাতলা (পরীক্ষা)', homeCategoryId: 'no-such-category' }).expect(400).expect(res => expect(res.body.code).toBe('product.category_missing'))
+
+      // Home counts each tile's active products; the page lists them in staff's order.
+      const tile = async (id: string) => ((await request(app.getHttpServer()).get(api('/home')).expect(200)).body.categories as { id: string; productCount: number }[]).find(row => row.id === id)
+      expect((await tile(fish.id))?.productCount).toBe(2)
+      expect((await tile(meat.id))?.productCount).toBe(0)
+      const { agent } = await signup('01712000064')
+      const page = (await agent.get(api(`/products/categories/${fish.id}`)).expect(200)).body as { category: { id: string; productCount: number }; products: ProductDto[] }
+      expect(page.category).toMatchObject({ id: fish.id, name: { bn: 'মাছ (পরীক্ষা)' }, productCount: 2 })
+      expect(page.products.map(product => product.name.bn)).toEqual(['রুই (পরীক্ষা)', 'ইলিশ (পরীক্ষা)'])
+      await request(app.getHttpServer()).get(api(`/products/categories/${fish.id}`)).expect(401)
+      await agent.get(api('/products/categories/no-such-category')).expect(404)
+      await admin.patch(api(`/admin/home/categories/${meat.id}`)).send({ isActive: false }).expect(200)
+      await agent.get(api(`/products/categories/${meat.id}`)).expect(404)
+
+      // Staff filter by category (or none), and pick from every tile with its count.
+      const names = async (category: string) => ((await admin.get(api('/admin/products')).query({ category }).expect(200)).body.items as { nameBn: string }[]).map(row => row.nameBn)
+      expect(await names(fish.id)).toEqual(['পাঙ্গাস (পরীক্ষা)', 'রুই (পরীক্ষা)', 'ইলিশ (পরীক্ষা)'])
+      expect(await names('none')).toContain('লবণ (পরীক্ষা)')
+      expect(await names('none')).not.toContain('রুই (পরীক্ষা)')
+      const tiles = (await admin.get(api('/admin/products/categories')).expect(200)).body as { id: string; productCount: number; isActive: boolean }[]
+      expect(tiles.find(row => row.id === fish.id)).toMatchObject({ productCount: 3, isActive: true })
+      expect(tiles.find(row => row.id === meat.id)).toMatchObject({ productCount: 0, isActive: false })
+
+      // A picture: checked, served to anyone with a URL that changes, then removed.
+      await admin.put(api(`/admin/products/${rohu.id}/image`)).attach('file', pdf, { filename: 'a.pdf', contentType: 'application/pdf' }).expect(400).expect(res => expect(res.body.code).toBe('image.invalid'))
+      const pictured = (await admin.put(api(`/admin/products/${rohu.id}/image`)).attach('file', png, { filename: 'a.png', contentType: 'image/png' }).expect(200)).body as { imageUrl: string; uploaded: boolean }
+      expect(pictured.uploaded).toBe(true)
+      expect(pictured.imageUrl).toMatch(new RegExp(`^/${API_PREFIX}/products/${rohu.id}/image\\?v=\\d+$`))
+      const picture = await request(app.getHttpServer()).get(pictured.imageUrl).expect(200)
+      expect(picture.headers['content-type']).toBe('image/png')
+      expect(picture.headers['cache-control']).toContain('public')
+      expect(((await agent.get(api(`/products/categories/${fish.id}`)).expect(200)).body.products[0] as ProductDto).imageUrl).toBe(pictured.imageUrl)
+      await new Promise(resolve => setTimeout(resolve, 5))
+      const replaced = (await admin.put(api(`/admin/products/${rohu.id}/image`)).attach('file', png, { filename: 'b.png', contentType: 'image/png' }).expect(200)).body as { imageUrl: string }
+      expect(replaced.imageUrl).not.toBe(pictured.imageUrl)
+      expect(((await agent.get(api('/products')).query({ service: 'bazar', q: 'রুই (পরীক্ষা)' }).expect(200)).body as ProductDto[])[0]?.imageUrl).toBe(replaced.imageUrl)
+      expect((await admin.delete(api(`/admin/products/${rohu.id}/image`)).expect(200)).body).toMatchObject({ imageUrl: null, uploaded: false })
+      await request(app.getHttpServer()).get(api(`/products/${rohu.id}/image`)).expect(404)
+
+      // History names the category, never its id; a PATCH without it leaves it alone.
+      await admin.patch(api(`/admin/products/${hilsa.id}`)).send({ homeCategoryId: meat.id }).expect(200)
+      expect((await admin.patch(api(`/admin/products/${hilsa.id}`)).send({ quantity: '2 কেজি' }).expect(200)).body).toMatchObject({ homeCategoryId: meat.id, quantity: '2 কেজি' })
+      const entries = (await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${hilsa.id}`)).expect(200)).body.items as { action: string; changes: { field: string; from: unknown; to: unknown }[] }[]
+      expect(entries.flatMap(entry => entry.changes).filter(change => change.field === 'homeCategory')).toEqual([
+        { field: 'homeCategory', from: 'মাছ (পরীক্ষা)', to: 'মাংস (পরীক্ষা)' },
+        { field: 'homeCategory', from: null, to: 'মাছ (পরীক্ষা)' },
+      ])
+      const rohuEntries = (await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${rohu.id}`)).expect(200)).body.items as { changes: { field: string; to: unknown }[] }[]
+      expect(rohuEntries.flatMap(entry => entry.changes).filter(change => change.field === 'image').map(change => change.to)).toEqual(['removed', 'replaced', 'added'])
+
+      // Deleting the tile keeps its products, uncategorised; deleting a product takes its picture with it.
+      await admin.delete(api(`/admin/home/categories/${meat.id}`)).expect(204)
+      expect((await prisma.product.findUniqueOrThrow({ where: { id: hilsa.id } })).homeCategoryId).toBeNull()
+      await admin.put(api(`/admin/products/${rohu.id}/image`)).attach('file', png, { filename: 'c.png', contentType: 'image/png' }).expect(200)
+      await admin.delete(api(`/admin/products/${rohu.id}`)).expect(204)
+      await request(app.getHttpServer()).get(api(`/products/${rohu.id}/image`)).expect(404)
     })
   })
 })

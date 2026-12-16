@@ -54,10 +54,8 @@ class _Issues {
     if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(schedule.time)) add('schedule.required');
   }
 
-  void place(Place? place, String code, int max) {
-    text(place?.text ?? '', code, max);
-    if (place == null) add('location.required');
-  }
+  /// A typed address (the pin is optional, as on the website).
+  void place(Place? place, String code, int max) => text(place?.text ?? '', code, max);
 
   String? pick(List<String> priority) => codes.isEmpty ? null : pickIssueCode(codes, priority);
 }
@@ -88,11 +86,12 @@ void _password(_Issues issues, String? password) {
   }
 }
 
-String? validateSignup({required String name, required String mobile, required Place? location, String? password, required bool passwordOn}) {
+/// [location] is the typed address (signupSchema's location.address).
+String? validateSignup({required String name, required String mobile, required String location, String? password, required bool passwordOn}) {
   final issues = _Issues()
     ..text(name, 'auth.signup', 80)
-    ..mobile(mobile, 'auth.signup');
-  if (location == null) issues.add('location.required');
+    ..mobile(mobile, 'auth.signup')
+    ..text(location, 'location.address', 300);
   if (passwordOn) _password(issues, password);
   return issues.pick(formErrorPriority['signup']!);
 }
@@ -112,11 +111,12 @@ String? validateChangePassword({required String current, required String next}) 
   return issues.pick(const ['password.wrong', 'password.short']);
 }
 
-String? validateBazar({required Place? place, required String contactMobile, required Schedule schedule, required List<Map<String, String>> rows}) {
+/// [asap]: an এখনই delivery type, which takes no date or time.
+String? validateBazar({required Place? place, required String contactMobile, required Schedule schedule, bool asap = false, required List<Map<String, String>> rows}) {
   final issues = _Issues()
     ..place(place, 'bazar.details', 300)
-    ..mobile(contactMobile, 'bazar.details')
-    ..schedule(schedule);
+    ..mobile(contactMobile, 'bazar.details');
+  if (!asap) issues.schedule(schedule);
   final started = rows.where(isRowStarted).toList();
   if (started.isEmpty) issues.add('bazar.details');
   if (started.length > 60) issues.add('field.invalid');
@@ -129,11 +129,18 @@ String? validateBazar({required Place? place, required String contactMobile, req
   return issues.pick(formErrorPriority['bazar']!);
 }
 
-String? validateMedicine({required Place? place, required String contactMobile, required Schedule schedule, required bool hasPrescription, required List<Map<String, String>> rows}) {
+String? validateMedicine({
+  required Place? place,
+  required String contactMobile,
+  required Schedule schedule,
+  bool asap = false,
+  required bool hasPrescription,
+  required List<Map<String, String>> rows,
+}) {
   final issues = _Issues()
     ..place(place, 'medicine.details', 300)
-    ..mobile(contactMobile, 'medicine.details')
-    ..schedule(schedule);
+    ..mobile(contactMobile, 'medicine.details');
+  if (!asap) issues.schedule(schedule);
   final started = rows.where(isRowStarted).toList();
   if (started.length > 60) issues.add('field.invalid');
   for (final row in started) {

@@ -270,7 +270,13 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   Widget _details(L10n l, OrderDetail order) {
     final rows = <Widget>[];
     void add(String label, String value, {GeoPoint? pin}) => rows.add(_DetailRow(label: label, value: value, pin: pin));
-    add(order.service == ServiceId.shifting ? l.t('শিফটিং এর সময়', 'Shifting time') : l.t('ডেলিভারি', 'Delivery'), '${l.formatDate(order.scheduledDate)} · ${order.scheduledTime}');
+    // The delivery type comes first; an এখনই order shows "যত দ্রুত সম্ভব" in place of the time it was placed.
+    final delivery = order.delivery;
+    final when = delivery != null && delivery.asap ? l.text(asapLabel) : '${l.formatDate(order.scheduledDate)} · ${order.scheduledTime}';
+    add(
+      order.service == ServiceId.shifting ? l.t('শিফটিং এর সময়', 'Shifting time') : l.t('ডেলিভারি', 'Delivery'),
+      delivery == null ? when : '${l.text(delivery.name)} · $when',
+    );
     if (order.address != null) add(l.t('ঠিকানা', 'Address'), order.address!, pin: order.addressPin);
     if (order.contactMobile.isNotEmpty) add(l.t('মোবা', 'Mobile'), order.contactMobile);
     final shifting = order.shifting;

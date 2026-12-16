@@ -5,24 +5,30 @@ import {
   type CatalogDto,
   type DeliveryHours,
   deliveryHoursSchema,
+  type DeliveryOptionDto,
+  deliveryOptionSchema,
   type DeliveryWindow,
   describeDeliveryHours,
   formatDeliveryWindows,
+  LIST_SERVICES,
+  type ListService,
   type MessageCode,
   parseDeliveryWindows,
-  type Pricing,
   pricingSchema,
   SERVICE_IDS,
   SERVICE_LABELS,
   type ServiceId,
+  type StoredPricing,
+  storedPricing,
   supportSettingsSchema,
   toAmount,
+  updateDeliveryOptionSchema,
   validateForm,
   type VehicleDto,
   vehicleSchema,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Save, Trash2 } from 'lucide-react'
+import { Plus, Save, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -61,11 +67,14 @@ function Catalog() {
       <ErrorNote code={catalog.isError ? errorCode(catalog.error) : null} />
       {catalog.data && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <PricingCard pricing={catalog.data.pricing} editable={editable} />
+          <PricingCard pricing={storedPricing(catalog.data.pricing)} editable={editable} />
           <div className="grid min-w-0 content-start gap-5">
             <SupportCard catalog={catalog.data} editable={editable} />
             <DeliveryHoursCard hours={catalog.data.deliveryHours} editable={editable} />
             <CustomerAuthCard password={catalog.data.customerAuth.password} editable={can(admin, 'catalog.customer_signin')} />
+          </div>
+          <div className="lg:col-span-2">
+            <DeliveryOptionsCard options={catalog.data.deliveryOptions} editable={editable} />
           </div>
           <div className="lg:col-span-2">
             <VehiclesCard vehicles={catalog.data.vehicles} editable={editable} />
@@ -87,16 +96,17 @@ function useCatalogMutation<TInput, TResult>(send: (input: TInput) => Promise<TR
   })
 }
 
-function PricingCard({ pricing, editable }: { pricing: Pricing; editable: boolean }) {
+/** The fees and rates Catalog stores; the bazar and medicine delivery charges are the delivery types' (DeliveryOptionsCard). */
+function PricingCard({ pricing, editable }: { pricing: StoredPricing; editable: boolean }) {
   const { t } = useLang()
-  const [form, setForm] = useState<Record<keyof Pricing, string>>(() => Object.fromEntries(Object.entries(pricing).map(([key, value]) => [key, String(value)])) as Record<keyof Pricing, string>)
+  const [form, setForm] = useState<Record<keyof StoredPricing, string>>(
+    () => Object.fromEntries(Object.entries(pricing).map(([key, value]) => [key, String(value)])) as Record<keyof StoredPricing, string>,
+  )
   const [error, setError] = useState<MessageCode | null>(null)
   const save = useCatalogMutation(api.catalog.updatePricing, t('দাম সেভ হয়েছে', 'Prices saved'))
 
-  const fields: [keyof Pricing, string][] = [
+  const fields: [keyof StoredPricing, string][] = [
     ['bazarShoppingFee', t('বাজার ক্রয় বাবদ মজুরী', 'Bazar shopping fee')],
-    ['bazarDeliveryFee', t('বাজার ডেলিভারী খরচ', 'Bazar delivery charge')],
-    ['medicineDeliveryFee', t('ঔষুধ ডেলিভারী চার্জ', 'Medicine delivery charge')],
     ['parcelDeliveryFee', t('পার্সেল ডেলিভারী খরচ', 'Parcel delivery charge')],
     ['wagePerLabourer', t('লেবার জনপ্রতি মজুরী', 'Wage per labourer')],
     ['loadingRatePerFloor', t('প্রতি ফ্লোর (loading)', 'Per floor (loading)')],
@@ -430,5 +440,215 @@ function VehiclesCard({ vehicles, editable }: { vehicles: VehicleDto[]; editable
         <ErrorNote code={error ?? (create.isError ? errorCode(create.error) : update.isError ? errorCode(update.error) : null)} />
       </div>
     </Card>
+  )
+}
+
+type DeliveryOptionForm = { nameBn: string; nameEn: string; fee: string; asap: boolean; sortOrder: string; isActive: boolean }
+const toOptionForm = (option?: DeliveryOptionDto, sortOrder = 0): DeliveryOptionForm => ({
+  nameBn: option?.name.bn ?? '',
+  nameEn: option?.name.en ?? '',
+  fee: option ? String(option.fee) : '',
+  asap: option?.asap ?? false,
+  sortOrder: String(option?.sortOrder ?? sortOrder),
+  isActive: option?.isActive ?? true,
+})
+const toOptionBody = (form: DeliveryOptionForm) => ({
+  ...form,
+  fee: form.fee.trim() === '' ? NaN : toAmount(form.fee),
+  sortOrder: toAmount(form.sortOrder),
+})
+
+/**
+ * ডেলিভারির ধরন: what the bazar and medicine forms offer (নরমাল, ইমার্জেন্সি, …), one table per
+ * service. The customer's delivery charge is the chosen type's; an এখনই type asks for no date or time.
+ */
+function DeliveryOptionsCard({ options, editable }: { options: Record<ListService, DeliveryOptionDto[]>; editable: boolean }) {
+  const { t } = useLang()
+  return (
+    <Card title={t('ডেলিভারির ধরন ও চার্জ', 'Delivery types and charges')}>
+      <p className="mb-4 text-sm text-muted">
+        {t(
+          'বাজার ও ঔষুধের ফর্মে গ্রাহক একটি ধরন বেছে নেন, ডেলিভারী চার্জ সেই ধরনের। “এখনই” ধরনে তারিখ ও সময় লাগে না: অর্ডারটি আজকের, যত দ্রুত সম্ভব। ফর্ম শুরু হয় প্রথম চালু ধরন দিয়ে যেটি এখনই নয়। প্রতিটি সেবায় অন্তত একটি ধরন চালু থাকতে হবে।',
+          'Customers pick a type on the bazar and medicine forms, and the delivery charge is that type’s. An “ASAP” type needs no date or time: the order is for today, as soon as possible. The forms start on the first active type that isn’t ASAP. Each service keeps at least one active type.',
+        )}
+      </p>
+      <div className="grid gap-6">
+        {LIST_SERVICES.map(service => (
+          <DeliveryOptionTable key={service} service={service} options={options[service]} editable={editable} />
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+function DeliveryOptionTable({ service, options, editable }: { service: ListService; options: DeliveryOptionDto[]; editable: boolean }) {
+  const { t, text, taka } = useLang()
+  const [adding, setAdding] = useState<DeliveryOptionForm | null>(null)
+  const [editing, setEditing] = useState<{ id: string; form: DeliveryOptionForm } | null>(null)
+  const [error, setError] = useState<MessageCode | null>(null)
+  const create = useCatalogMutation(api.catalog.createDeliveryOption, t('ডেলিভারির ধরন যোগ হয়েছে', 'Delivery type added'))
+  const update = useCatalogMutation(
+    (input: { id: string; body: ReturnType<typeof toOptionBody> }) => api.catalog.updateDeliveryOption(input.id, input.body),
+    t('ডেলিভারির ধরন সেভ হয়েছে', 'Delivery type saved'),
+  )
+  const remove = useCatalogMutation(api.catalog.deleteDeliveryOption, t('ডেলিভারির ধরন মুছে ফেলা হয়েছে', 'Delivery type deleted'))
+
+  const saveNew = () => {
+    if (!adding) return
+    const check = validateForm(deliveryOptionSchema, { service, ...toOptionBody(adding) }, [])
+    if (!check.success) return setError(check.code)
+    setError(null)
+    create.mutate(check.data, { onSuccess: () => setAdding(null) })
+  }
+  const saveEdit = () => {
+    if (!editing) return
+    const body = toOptionBody(editing.form)
+    const check = validateForm(updateDeliveryOptionSchema, body, [])
+    if (!check.success) return setError(check.code)
+    setError(null)
+    update.mutate({ id: editing.id, body }, { onSuccess: () => setEditing(null) })
+  }
+  const startAdding = () => {
+    setEditing(null)
+    setAdding(toOptionForm(undefined, options.reduce((max, option) => Math.max(max, option.sortOrder + 1), 0)))
+  }
+
+  const row = (form: DeliveryOptionForm, onChange: (form: DeliveryOptionForm) => void) => (
+    <>
+      <Td>
+        <Input aria-label={t('বাংলা নাম', 'Name (Bangla)')} className="h-8" value={form.nameBn} onChange={e => onChange({ ...form, nameBn: e.target.value })} />
+      </Td>
+      <Td>
+        <Input aria-label={t('ইংরেজি নাম', 'Name (English)')} className="h-8" value={form.nameEn} onChange={e => onChange({ ...form, nameEn: e.target.value })} />
+      </Td>
+      <Td>
+        <Input aria-label={t('চার্জ', 'Charge')} className="h-8 w-24 text-right" type="number" min={0} inputMode="numeric" value={form.fee} onChange={e => onChange({ ...form, fee: e.target.value })} />
+      </Td>
+      <Td>
+        <label className="inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-brand-600" checked={form.asap} onChange={e => onChange({ ...form, asap: e.target.checked })} />
+          {t('এখনই', 'ASAP')}
+        </label>
+      </Td>
+      <Td>
+        <Input aria-label={t('ক্রম', 'Order')} className="h-8 w-20" type="number" min={0} inputMode="numeric" value={form.sortOrder} onChange={e => onChange({ ...form, sortOrder: e.target.value })} />
+      </Td>
+      <Td>
+        <label className="inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-brand-600" checked={form.isActive} onChange={e => onChange({ ...form, isActive: e.target.checked })} />
+          {t('চালু', 'Active')}
+        </label>
+      </Td>
+    </>
+  )
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold text-navy">{text(SERVICE_LABELS[service])}</h3>
+        {editable && !adding && (
+          <Button size="sm" variant="secondary" onClick={startAdding}>
+            <Plus className="size-4" />
+            {t('ধরন যোগ করুন', 'Add type')}
+          </Button>
+        )}
+      </div>
+      <Table>
+        <thead>
+          <tr>
+            <Th>{t('বাংলা নাম', 'Name (Bangla)')}</Th>
+            <Th>{t('ইংরেজি নাম', 'Name (English)')}</Th>
+            <Th>{t('চার্জ', 'Charge')}</Th>
+            <Th>{t('এখনই', 'ASAP')}</Th>
+            <Th>{t('ক্রম', 'Order')}</Th>
+            <Th>{t('অবস্থা', 'Status')}</Th>
+            {editable && <Th />}
+          </tr>
+        </thead>
+        <tbody>
+          {!options.length && !adding && (
+            <tr>
+              <td className="border-b border-line px-3 py-2.5 text-muted" colSpan={editable ? 7 : 6}>
+                {t('কোনো ধরন নেই। একটি যোগ করুন, না হলে ফর্মে আগের ডেলিভারী চার্জ লাগবে।', 'No types yet. Add one; until then the forms use the default delivery charge.')}
+              </td>
+            </tr>
+          )}
+          {options.map(option =>
+            editing?.id === option.id ? (
+              <tr key={option.id}>
+                {row(editing.form, form => setEditing({ id: option.id, form }))}
+                <Td className="whitespace-nowrap">
+                  <Button size="sm" loading={update.isPending} onClick={saveEdit}>
+                    {t('সেভ', 'Save')}
+                  </Button>{' '}
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                    {t('বাতিল', 'Cancel')}
+                  </Button>
+                </Td>
+              </tr>
+            ) : (
+              <tr key={option.id}>
+                <Td className="font-medium">{option.name.bn}</Td>
+                <Td>{option.name.en}</Td>
+                <Td className="tabular-nums">{taka(option.fee)}</Td>
+                <Td>
+                  {option.asap ? (
+                    <Badge tone="danger">
+                      <Zap className="mr-1 size-3" aria-hidden="true" />
+                      {t('এখনই', 'ASAP')}
+                    </Badge>
+                  ) : (
+                    <span className="text-muted">{t('তারিখ ও সময়', 'Date and time')}</span>
+                  )}
+                </Td>
+                <Td className="tabular-nums">{option.sortOrder}</Td>
+                <Td>{option.isActive ? <Badge tone="brand">{t('চালু', 'Active')}</Badge> : <Badge>{t('বন্ধ', 'Hidden')}</Badge>}</Td>
+                {editable && (
+                  <Td className="whitespace-nowrap text-right">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setAdding(null)
+                        setEditing({ id: option.id, form: toOptionForm(option) })
+                      }}
+                    >
+                      {t('এডিট', 'Edit')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t(`${option.name.bn} মুছুন`, `Delete ${option.name.en}`)}
+                      loading={remove.isPending && remove.variables === option.id}
+                      onClick={() => {
+                        if (window.confirm(t(`"${option.name.bn}" মুছে ফেলবেন? আগের অর্ডারে নামটি থেকে যাবে।`, `Delete "${option.name.en}"? Past orders keep its name.`))) remove.mutate(option.id)
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </Td>
+                )}
+              </tr>
+            ),
+          )}
+          {adding && (
+            <tr>
+              {row(adding, setAdding)}
+              <Td className="whitespace-nowrap">
+                <Button size="sm" loading={create.isPending} onClick={saveNew}>
+                  {t('যোগ করুন', 'Add')}
+                </Button>{' '}
+                <Button size="sm" variant="ghost" onClick={() => setAdding(null)}>
+                  {t('বাতিল', 'Cancel')}
+                </Button>
+              </Td>
+            </tr>
+          )}
+        </tbody>
+      </Table>
+      <div className="mt-2">
+        <ErrorNote code={error ?? (create.isError ? errorCode(create.error) : update.isError ? errorCode(update.error) : remove.isError ? errorCode(remove.error) : null)} />
+      </div>
+    </div>
   )
 }
