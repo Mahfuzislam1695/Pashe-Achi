@@ -20,6 +20,17 @@ export function LangProvider({ initialLang, children }: { initialLang: Lang; chi
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>
 }
 
+const keepLang = () => {}
+
+/**
+ * Its children speak `lang` whatever the panel's language is (the order slip is always Bangla, for the
+ * customer). It leaves the page's own language and the cookie alone.
+ */
+export function FixedLang({ lang, children }: { lang: Lang; children: React.ReactNode }) {
+  const value = useMemo(() => ({ lang, setLang: keepLang }), [lang])
+  return <LangContext.Provider value={value}>{children}</LangContext.Provider>
+}
+
 /** Same convention as the customer app: every visible string is written as t('বাংলা', 'English'). */
 export function useLang() {
   const { lang, setLang } = useContext(LangContext)

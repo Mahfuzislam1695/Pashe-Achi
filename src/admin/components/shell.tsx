@@ -149,16 +149,16 @@ function Frame({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="sticky top-0 hidden h-screen border-r border-line bg-surface lg:block">{sidebar}</aside>
+    <div className="min-h-screen lg:grid lg:grid-cols-[248px_1fr] print:block! print:min-h-0">
+      <aside className="sticky top-0 hidden h-screen border-r border-line bg-surface lg:block print:hidden!">{sidebar}</aside>
       {menuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div className="fixed inset-0 z-40 lg:hidden print:hidden">
           <button type="button" className="absolute inset-0 bg-navy/40" aria-label={t('মেনু বন্ধ করুন', 'Close menu')} onClick={() => setMenuOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-surface shadow-raised">{sidebar}</aside>
         </div>
       )}
       <div className="min-w-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6 print:hidden">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label={t('মেনু খুলুন', 'Open menu')} onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
           </Button>
@@ -197,7 +197,7 @@ function Frame({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
         </header>
-        <main className="w-full p-4 sm:p-6">{children}</main>
+        <main className="w-full p-4 sm:p-6 print:p-0!">{children}</main>
       </div>
     </div>
   )

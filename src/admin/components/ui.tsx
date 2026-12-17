@@ -10,7 +10,7 @@ import { cn } from '@/admin/lib/utils'
 
 // Small building blocks in the shadcn style (cva + tailwind-merge), themed with the tokens in globals.css.
 
-const buttonVariants = cva(
+export const buttonVariants = cva(
   'inline-flex shrink-0 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-[color,background-color,border-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config.dart';
 import '../../core/api.dart';
+import '../../core/bazar_price.dart';
 import '../../core/data.dart';
 import '../../core/domain.dart';
 import '../../core/i18n.dart';
@@ -21,8 +24,10 @@ const _filterFrom = 7;
 
 /// A কাঁচা বাজার category's page (the website's features/category.tsx; owner's markup: মাছ → রুই,
 /// কাতলা, ইলিশ …): the products staff put under the tile on /admin/products, each added to (or taken
-/// off) the bazar list with its usual quantity, and the way to the list. Staff still price the list;
-/// the customer can write anything else on it.
+/// off) the bazar list with its usual quantity, and the way to the list. A product with varieties
+/// lists them with their prices (owner's request: show the varieties); the chosen one goes on the list,
+/// and choosing another while it is on the list changes that row. Staff still price the list; the
+/// customer can write anything else on it.
 class CategoryScreen extends ConsumerStatefulWidget {
   const CategoryScreen({super.key, required this.id});
 
@@ -35,18 +40,31 @@ class CategoryScreen extends ConsumerStatefulWidget {
 class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   final _filter = TextEditingController();
 
+  /// The variety chosen on each card not yet on the list, by product id; the first until one is.
+  final _chosen = <String, String>{};
+
   @override
   void dispose() {
     _filter.dispose();
     super.dispose();
   }
 
-  void _toggle(Product product, String name, bool added) {
+  void _toggle(Product product, String name, bool added, String? variety) {
     HapticFeedback.selectionClick();
     if (added) {
       removeBazarItem(ref, name);
     } else {
-      addBazarRow(ref, productRow(product, name));
+      addBazarRow(ref, productRow(product, name, variety: variety));
+    }
+  }
+
+  /// A card's variety: on the list it changes that row (never adding one); otherwise it is kept for "যোগ করুন".
+  void _choose(Product product, String name, bool added, String variety) {
+    HapticFeedback.selectionClick();
+    if (added) {
+      setBazarVariety(ref, name, variety);
+    } else {
+      setState(() => _chosen[product.id] = variety);
     }
   }
 
@@ -54,7 +72,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   Widget build(BuildContext context) {
     final l = ref.watch(l10nProvider);
     final page = ref.watch(categoryProductsProvider(widget.id));
-    final names = bazarNames(ref.watch(bazarDraftProvider));
+    final draft = ref.watch(bazarDraftProvider);
+    final names = bazarNames(draft);
     final value = page.value;
     final tone = value == null ? ServiceTone.of(ServiceId.bazar) : ServiceTone.tile(value.category.tone);
     final gutter = Kf.gutter(context);
@@ -64,7 +83,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(value == null ? l.text(ServiceId.bazar.label) : l.text(value.category.name))),
       body: value != null
-          ? _content(l, value, names, tone, gutter)
+          ? _content(l, value, draft, names, tone, gutter)
           : ListView(
               padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24),
               children: [
@@ -105,15 +124,17 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     );
   }
 
-  Widget _content(L10n l, CategoryProducts page, Set<String> names, ServiceTone tone, double gutter) {
+  Widget _content(L10n l, CategoryProducts page, BazarDraft draft, Set<String> names, ServiceTone tone, double gutter) {
     final category = page.category;
     final products = page.products;
     final words = _filter.text.trim();
     final needle = words.toLowerCase();
     final shown = words.isEmpty ? products : products.where((p) => p.name.bn.contains(words) || p.name.en.toLowerCase().contains(needle)).toList();
     final scale = MediaQuery.textScalerOf(context);
-    // The picture, two lines of name, one of details and the button.
-    final extent = 112 + scale.scale(14) * 1.3 * 2 + scale.scale(12) * 1.45 + scale.scale(13) + 66;
+    // The picture, two lines of name, one of details, the most varieties a card lists, and the button.
+    final varieties = shown.fold<int>(0, (most, product) => math.max(most, product.choices.length));
+    final varietyRows = varieties == 0 ? 0.0 : 6 + varieties * (math.max(36.0, scale.scale(12.5) * 1.45 + 14) + 4);
+    final extent = 112 + scale.scale(14) * 1.3 * 2 + scale.scale(12) * 1.45 + scale.scale(13) + 66 + varietyRows;
     final width = MediaQuery.sizeOf(context).width;
     final side = width > 760 ? (width - 720) / 2 : gutter;
 
@@ -155,7 +176,17 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                 final product = shown[index];
                 final name = l.text(product.name);
                 final added = names.contains(name.trim());
-                return _ProductCard(product: product, name: name, added: added, tone: tone, onToggle: () => _toggle(product, name, added));
+                // On the list, its row's variety (priced as the form prices it); else this card's choice.
+                final variety = (added ? bazarVariety(draft, name) : null) ?? _chosen[product.id] ?? product.variety ?? '';
+                return _ProductCard(
+                  product: product,
+                  name: name,
+                  added: added,
+                  tone: tone,
+                  variety: variety,
+                  onChoose: (chosen) => _choose(product, name, added, chosen),
+                  onToggle: () => _toggle(product, name, added, product.choices.isEmpty ? null : variety),
+                );
               },
             ),
           ),
@@ -219,21 +250,40 @@ class _Header extends ConsumerWidget {
   }
 }
 
-/// One product: its picture, name, usual quantity and the add/remove toggle.
+/// One product: its picture, name, usual quantity, its varieties to choose from (when it has several)
+/// and the add/remove toggle.
 class _ProductCard extends ConsumerWidget {
-  const _ProductCard({required this.product, required this.name, required this.added, required this.tone, required this.onToggle});
+  const _ProductCard({
+    required this.product,
+    required this.name,
+    required this.added,
+    required this.tone,
+    required this.variety,
+    required this.onChoose,
+    required this.onToggle,
+  });
 
   final Product product;
   final String name;
   final bool added;
   final ServiceTone tone;
+
+  /// The variety chosen: the list row's while it is on the list.
+  final String variety;
+  final ValueChanged<String> onChoose;
   final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
-    // "1 কেজি · দেশি · ৳350", or with several varieties "1 কেজি · ৳300–৳480".
-    final details = [product.quantity, if (product.variants.length == 1) product.variety, product.priceRange].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    final choices = product.choices;
+    // The variety the list prices the row with; none for the customer's own.
+    final checked = choices.isEmpty ? null : pickVariant(choices, variety);
+    // "1 কেজি · দেশি · ৳350"; with varieties, what their prices are for ("দর প্রতি 1 কেজি").
+    final details = choices.isNotEmpty
+        ? (pricesPer(l, product) ?? '')
+        : [product.quantity, product.variety, product.priceRange].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    final checkedLabel = checked == null ? null : varietyLabel(l, checked.variety);
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -253,6 +303,25 @@ class _ProductCard extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 2, 10, 0),
               child: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Kf.muted)),
+            ),
+          if (choices.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, variant) in choices.indexed) ...[
+                    if (i > 0) const SizedBox(height: 4),
+                    _VarietyRow(
+                      label: varietyLabel(l, variant.variety),
+                      price: varietyPrice(l, variant),
+                      checked: identical(variant, checked),
+                      tone: tone,
+                      onTap: () => onChoose(variant.variety ?? ''),
+                    ),
+                  ],
+                ],
+              ),
             ),
           const Spacer(),
           Padding(
@@ -277,7 +346,9 @@ class _ProductCard extends ConsumerWidget {
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            added ? l.t('লিস্টে আছে', 'On the list') : l.t('যোগ করুন', 'Add'),
+                            added
+                                ? (checkedLabel == null ? l.t('লিস্টে আছে', 'On the list') : l.t('লিস্টে আছে · $checkedLabel', 'On the list · $checkedLabel'))
+                                : l.t('যোগ করুন', 'Add'),
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: added ? Colors.white : tone.ink),
                           ),
@@ -290,6 +361,60 @@ class _ProductCard extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One of a card's varieties: a radio dot, its name and its price (the website's .category-variants).
+class _VarietyRow extends StatelessWidget {
+  const _VarietyRow({required this.label, required this.price, required this.checked, required this.tone, required this.onTap});
+
+  final String label;
+  final String price;
+  final bool checked;
+  final ServiceTone tone;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = checked ? tone.ink : Kf.ink;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: checked,
+      label: '$label, $price',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: checked ? tone.soft : Kf.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: checked ? tone.color : Kf.line)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              child: Row(
+                children: [
+                  Container(
+                    width: 15,
+                    height: 15,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: checked ? tone.color : Kf.muted3, width: 1.5)),
+                    child: checked ? Container(width: 7, height: 7, decoration: BoxDecoration(shape: BoxShape.circle, color: tone.color)) : null,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: checked ? FontWeight.w600 : FontWeight.w500, color: ink)),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(price, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink)),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

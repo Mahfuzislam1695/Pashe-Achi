@@ -40,6 +40,8 @@
     "cookie-parser": "1.4.7",
     "dotenv": "16.6.1",
     "helmet": "8.3.0",
+    "html-to-image": "1.11.13",
+    "jspdf": "4.2.1",
     "leaflet": "1.9.4",
     "lucide-react": "1.54.0",
     "multer": "2.4.0",

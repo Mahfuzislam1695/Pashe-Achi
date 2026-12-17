@@ -8,6 +8,7 @@ import 'package:kingfisher/core/i18n.dart';
 import 'package:kingfisher/core/messages.dart';
 import 'package:kingfisher/core/models.dart';
 import 'package:kingfisher/core/pricing.dart';
+import 'package:kingfisher/core/product_rows.dart';
 import 'package:kingfisher/core/validation.dart';
 import 'package:kingfisher/features/services/drafts.dart';
 
@@ -306,6 +307,28 @@ void main() {
       expect(productRow(page.products.last, 'ইলিশ'), {'name': 'ইলিশ', 'productId': 'p2', 'unit': '', 'variants': '[]'});
       const draft = BazarDraft(rows: [{'name': ' রুই '}, {'name': ''}, {'quantity': '1'}, {'name': 'আলু'}]);
       expect(bazarNames(draft), {'রুই', 'আলু'});
+
+      // Several varieties are each a choice: the chosen one goes on the row, and a category card's
+      // choice changes that row's variety (and so its price) without adding one.
+      final rui = Product.fromJson({
+        'id': 'p3',
+        'service': 'bazar',
+        'name': {'bn': 'রুই মাছ', 'en': 'Rohu'},
+        'quantity': '1 কেজি',
+        'variants': [
+          {'variety': 'পুকুরের', 'price': 345},
+          {'variety': 'সাগর', 'price': 400},
+          {'variety': 'নদী', 'price': 420},
+        ],
+      });
+      expect(page.products.first.choices, isEmpty);
+      expect([for (final variant in rui.choices) variant.variety], ['পুকুরের', 'সাগর', 'নদী']);
+      expect([productRow(rui, 'রুই মাছ')['variety'], productRow(rui, 'রুই মাছ', variety: 'নদী')['variety']], ['পুকুরের', 'নদী']);
+      expect(productRow(rui, 'রুই মাছ', variety: '').containsKey('variety'), isFalse);
+      final rows = withVariety([productRow(rui, 'রুই মাছ'), {'name': 'আলু', 'variety': 'দেশি'}], ' রুই মাছ ', 'সাগর');
+      expect([for (final row in rows) row['variety']], ['সাগর', 'দেশি']);
+      expect(rowPrice(rows.first), 400);
+      expect([bazarVariety(BazarDraft(rows: rows), 'রুই মাছ'), bazarVariety(BazarDraft(rows: rows), 'ইলিশ')], ['সাগর', null]);
     });
   });
 }

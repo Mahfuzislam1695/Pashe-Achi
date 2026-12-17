@@ -63,8 +63,9 @@ class HomeScreen extends ConsumerWidget {
       }
     }
 
-    void openProduct(Product product) {
-      addBazarRow(ref, productRow(product, l.text(product.name)));
+    // A product goes on the list with its usual quantity, and the variety picked from its lines, if any.
+    void openProduct(Product product, String? variety) {
+      addBazarRow(ref, productRow(product, l.text(product.name), variety: variety));
       openService(ServiceId.bazar);
     }
 
@@ -240,7 +241,7 @@ class _HomeSearch extends ConsumerStatefulWidget {
   final void Function([String? item]) onAdd;
   final ValueChanged<ServiceId> onService;
   final ValueChanged<HomeCategory> onCategory;
-  final ValueChanged<Product> onProduct;
+  final void Function(Product product, String? variety) onProduct;
 
   @override
   ConsumerState<_HomeSearch> createState() => _HomeSearchState();
@@ -362,11 +363,21 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
                     },
                   ),
                 for (final product in _products)
+                  if (product.choices.isNotEmpty)
+                    // The product once, then a line per variety with its price, to add that one.
+                    _VarietyLines(
+                      product: product,
+                      onPick: (variety) {
+                        _close();
+                        widget.onProduct(product, variety);
+                      },
+                    )
+                  else
                   InkWell(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () {
                       _close();
-                      widget.onProduct(product);
+                      widget.onProduct(product, null);
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -396,6 +407,81 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
                   onTap: () => _add(words),
                 ),
               ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A product with varieties in Home's search (the website's .home-suggestion-group): its picture, name
+/// and what the prices are for, then a line per variety with its price and a +.
+class _VarietyLines extends ConsumerWidget {
+  const _VarietyLines({required this.product, required this.onPick});
+
+  final Product product;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    final name = l.text(product.name);
+    final per = pricesPer(l, product);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 7, 10, 2),
+          child: Row(
+            children: [
+              ProductThumb(product: product, size: 30),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
+                    if (per != null) Text(per, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (final variant in product.choices)
+          Semantics(
+            button: true,
+            label: l.t(
+              'বাজারের লিস্টে যোগ করুন: $name, ${varietyLabel(l, variant.variety)}, ${varietyPrice(l, variant)}',
+              'Add to the bazar list: $name, ${varietyLabel(l, variant.variety)}, ${varietyPrice(l, variant)}',
+            ),
+            onTap: () => onPick(variant.variety ?? ''),
+            excludeSemantics: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => onPick(variant.variety ?? ''),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 50, end: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          varietyLabel(l, variant.variety),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: Kf.ink),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(varietyPrice(l, variant), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
+                      const SizedBox(width: 10),
+                      const Icon(LucideIcons.plus, size: 16, color: Kf.green),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
       ],

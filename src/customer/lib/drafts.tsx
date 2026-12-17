@@ -24,13 +24,19 @@ export function DraftsProvider({ children }: { children: React.ReactNode }) {
  */
 export type BazarItem = { name: string; quantity?: string; variety?: string; productId?: string; unit?: string; variants?: string }
 
-/** The row a product becomes on the bazar list, named in the page's language. */
-export const productItem = (product: ProductDto, name: string): BazarItem => ({
-  name,
-  ...productRowKeys(product),
-  ...(product.quantity ? { quantity: product.quantity } : {}),
-  ...(product.variety ? { variety: product.variety } : {}),
-})
+/**
+ * The row a product becomes on the bazar list, named in the page's language: with `variety`, the one
+ * the customer chose (a category card, a suggestion line; '' for the plain row), else the first.
+ */
+export function productItem(product: ProductDto, name: string, variety?: string): BazarItem {
+  const chosen = variety ?? product.variety ?? ''
+  return {
+    name,
+    ...productRowKeys(product),
+    ...(product.quantity ? { quantity: product.quantity } : {}),
+    ...(chosen ? { variety: chosen } : {}),
+  }
+}
 
 const PENDING_BAZAR_ITEMS = 'bazar:pending'
 /** The bazar form's draft (useDraft('bazar') in features/bazar.tsx); only its rows matter here. */
@@ -56,7 +62,8 @@ export function useTakeBazarItems(): () => BazarItem[] {
 
 /**
  * The bazar list as a category page sees it: the items on it, queued for the form or already in its
- * draft, and adding or removing one. The form is not open meanwhile, so the store holds the one copy.
+ * draft, adding or removing one, and the variety of one on it. The form is not open meanwhile, so the
+ * store holds the one copy.
  */
 export function useBazarPicks() {
   const store = useContext(DraftsContext)
@@ -64,6 +71,7 @@ export function useBazarPicks() {
   const queued = () => (store?.get(PENDING_BAZAR_ITEMS) as BazarItem[] | undefined) ?? []
   const draft = () => store?.get(BAZAR_DRAFT) as { rows: Record<string, string>[] } | undefined
   const names = new Set([...queued(), ...(draft()?.rows ?? [])].map(row => row.name?.trim()).filter((name): name is string => !!name))
+  const named = (name: string) => (row: { name?: string | undefined }) => row.name?.trim() === name.trim()
   return {
     /** How many items the list has. */
     count: names.size,
@@ -73,10 +81,23 @@ export function useBazarPicks() {
       refresh()
     },
     remove: (name: string) => {
-      const same = (row: { name?: string }) => row.name?.trim() === name.trim()
+      const same = named(name)
       store?.set(PENDING_BAZAR_ITEMS, queued().filter(item => !same(item)))
       const current = draft()
       if (current) store?.set(BAZAR_DRAFT, { ...current, rows: current.rows.filter(row => !same(row)) })
+      refresh()
+    },
+    /** The variety of the list's row with this name ('' for none); undefined when it isn't on the list. */
+    variety: (name: string): string | undefined => {
+      const row = [...(draft()?.rows ?? []), ...queued()].find(named(name))
+      return row ? (row.variety ?? '') : undefined
+    },
+    /** Changes the variety of the list's rows with this name (a category card's choice), never adding one. */
+    setVariety: (name: string, variety: string) => {
+      const same = named(name)
+      store?.set(PENDING_BAZAR_ITEMS, queued().map(item => (same(item) ? { ...item, variety } : item)))
+      const current = draft()
+      if (current) store?.set(BAZAR_DRAFT, { ...current, rows: current.rows.map(row => (same(row) ? { ...row, variety } : row)) })
       refresh()
     },
   }

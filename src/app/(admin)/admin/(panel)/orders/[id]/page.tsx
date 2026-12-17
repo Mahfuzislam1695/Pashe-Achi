@@ -22,13 +22,13 @@ import {
   validateForm,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, FileText, MapPin, Phone, Plus, Route, Send, Trash2, Zap } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FileDown, FileText, MapPin, Phone, Plus, Route, Send, Trash2, Zap } from 'lucide-react'
 import Link from 'next/link'
 import { use, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { AuditFeed } from '@/admin/components/audit-feed'
-import { Badge, Button, Card, Empty, ErrorNote, Field, Input, Loading, StatusBadge, Table, Td, Textarea, Th } from '@/admin/components/ui'
+import { Badge, Button, buttonVariants, Card, Empty, ErrorNote, Field, Input, Loading, StatusBadge, Table, Td, Textarea, Th } from '@/admin/components/ui'
 import { api } from '@/admin/lib/api'
 import { useLang } from '@/admin/lib/i18n'
 import { PermissionGate } from '@/admin/components/permission-gate'
@@ -99,7 +99,14 @@ function OrderView({ order }: { order: OrderDetail }) {
             {text(SERVICE_LABELS[order.service])} · {t('অর্ডারের সময়', 'Placed')} {formatDate(order.createdAt, true)}
           </p>
         </div>
-        <p className="text-2xl font-semibold tabular-nums">{taka(order.total)}</p>
+        <div className="flex items-center gap-3">
+          {/* The paper slip the rider hands the customer (PDF or print). */}
+          <Link href={`/admin/orders/${order.id}/slip`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+            <FileDown className="size-4" />
+            {t('অর্ডার স্লিপ', 'Order slip')}
+          </Link>
+          <p className="text-2xl font-semibold tabular-nums">{taka(order.total)}</p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[2fr_1fr]">

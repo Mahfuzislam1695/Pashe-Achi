@@ -23,8 +23,9 @@ export const isRowComplete = (row: Row | undefined, columns: Column[]) => !!row 
 
 /**
  * The row boxes a picked product fills, when they are empty (the name is always set; `variety` is
- * its first variety). The row also keeps what its price needs (lib/product-rows.ts); typing in the
- * item box drops that, so the customer's own item has no price.
+ * its first variety, or the one picked from the suggestions, which replaces the box's text). The row
+ * also keeps what its price needs (lib/product-rows.ts); typing in the item box drops that, so the
+ * customer's own item has no price.
  */
 const PRODUCT_FIELDS = ['quantity', 'variety', 'company', 'category'] as const satisfies readonly (keyof ProductDto)[]
 
@@ -81,7 +82,7 @@ export function LineTable({
         return key === 'name' ? { ...dropProduct(row), name: value } : { ...row, [key]: value }
       }),
     )
-  const pick = (index: number, product: ProductDto) =>
+  const pick = (index: number, product: ProductDto, variety?: string) =>
     onChange(
       shown.map((row, i) => {
         if (i !== index) return row
@@ -90,6 +91,8 @@ export function LineTable({
           const value = product[field]
           if (value && columns.some(column => column.key === field && !column.disabled) && !hasValue(row[field])) filled[field] = value
         }
+        // A variety picked from the suggestions is the customer's choice ('' its plain row).
+        if (variety !== undefined && columns.some(column => column.key === 'variety')) filled.variety = variety
         return filled
       }),
     )
@@ -123,7 +126,7 @@ export function LineTable({
                   placeholder={column.placeholder}
                   value={row.name ?? ''}
                   onChange={value => update(index, 'name', value)}
-                  onPick={picked => pick(index, picked)}
+                  onPick={(picked, variety) => pick(index, picked, variety)}
                 />
               ) : product && column.key === 'quantity' ? (
                 <ChoiceInput

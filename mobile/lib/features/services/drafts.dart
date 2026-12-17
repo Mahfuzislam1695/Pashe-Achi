@@ -132,15 +132,38 @@ void addBazarRow(WidgetRef ref, Map<String, String> row) {
   ref.read(bazarDraftProvider.notifier).set(draft.copyWith(rows: [...draft.rows.where(isRowStarted), row]));
 }
 
-/// The row a product becomes on the bazar list, named in the app's language, with its usual quantity
-/// and first variety, and what its price needs (core/product_rows.dart: the দর box shows it, and the
-/// order line starts from it).
-Map<String, String> productRow(Product product, String name) => {
-  'name': name,
-  ...productRowKeys(product),
-  'quantity': ?product.quantity,
-  'variety': ?product.variety,
-};
+/// The row a product becomes on the bazar list, named in the app's language, with its usual quantity,
+/// the [variety] the customer chose (a category card, a suggestion line; '' for the plain row) or else
+/// the first, and what its price needs (core/product_rows.dart: the দর box shows it, and the order
+/// line starts from it).
+Map<String, String> productRow(Product product, String name, {String? variety}) {
+  final chosen = variety ?? product.variety ?? '';
+  return {
+    'name': name,
+    ...productRowKeys(product),
+    'quantity': ?product.quantity,
+    if (chosen.isNotEmpty) 'variety': chosen,
+  };
+}
+
+/// The variety of the bazar list's row with this name ('' for none); null when it isn't on the list.
+String? bazarVariety(BazarDraft draft, String name) {
+  for (final row in draft.rows) {
+    if ((row['name'] ?? '').trim() == name.trim()) return row['variety'] ?? '';
+  }
+  return null;
+}
+
+/// The rows with this name given [variety] (a category card's choice); the others as they were.
+Rows withVariety(Rows rows, String name, String variety) => [
+  for (final row in rows) (row['name'] ?? '').trim() == name.trim() ? {...row, 'variety': variety} : row,
+];
+
+/// Changes the variety of the bazar list's rows with this name, never adding one.
+void setBazarVariety(WidgetRef ref, String name, String variety) {
+  final draft = ref.read(bazarDraftProvider);
+  ref.read(bazarDraftProvider.notifier).set(draft.copyWith(rows: withVariety(draft.rows, name, variety)));
+}
 
 /// Takes every row with this name off the bazar list (a category page's second tap).
 void removeBazarItem(WidgetRef ref, String name) {

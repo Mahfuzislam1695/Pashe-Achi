@@ -962,6 +962,17 @@ input::placeholder { color: var(--muted-3); }
 .choice-price + .choice-check { margin-left: 0; }
 .choice-list li.current .choice-check { visibility: visible; }
 .choice-list li.current strong { color: var(--svc-ink, var(--blue)); }
+/* A product with varieties in the item box's suggestions (owner's request: show the varieties): the
+   product once, then a line per variety with its price. Long lists scroll. */
+.suggest-list { max-height: min(360px, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.suggest-list li.suggest-group { display: block; padding: 0; cursor: default; }
+.suggest-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 2px; }
+.suggest-head > span:not(.product-blank) { display: grid; gap: 1px; min-width: 0; }
+.suggest-group > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.suggest-list li.suggest-variant { gap: 12px; min-height: 38px; padding: 6px 10px 6px 22px; }
+.suggest-list .suggest-group:has(.suggest-photo) li.suggest-variant { padding-left: 52px; }
+.suggest-variant strong { font-weight: 500; white-space: nowrap; }
+.suggest-list li.suggest-variant.active strong { color: var(--svc-ink, var(--blue)); }
 
 /* Photos and banners (components/banner.tsx; photos in public/images): the banner on top of the
    shifting, medicine and parcel forms and the home slider on the bazar form, at phone size; the
@@ -1068,10 +1079,18 @@ input::placeholder { color: var(--muted-3); }
 .home-offers { display: grid; grid-auto-columns: min(80%, 290px); grid-auto-flow: column; gap: 12px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x mandatory; scrollbar-width: thin; overscroll-behavior-x: contain; }
 .home-offers > .offer-card { scroll-snap-align: start; box-shadow: none; }
 .home-offers .offer-body p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.home-suggestion-product > span { display: grid; flex: 1; min-width: 0; }
+.home-suggestion-product > span:not(.product-blank) { display: grid; flex: 1; min-width: 0; }
 .home-suggestion-product small { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .home-suggestions .product-blank { flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; }
 .home-suggestions .product-blank svg { width: 15px; height: 15px; }
+/* A product with varieties in Home's search: the product once, then a line per variety to add. */
+.home-suggestion-group { display: grid; gap: 1px; }
+.home-suggestion-head { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px 0; color: var(--ink); font-size: 13px; font-weight: 600; }
+.home-suggestion-head > span:not(.product-blank) { display: grid; flex: 1; min-width: 0; }
+.home-suggestion-head small { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.home-suggestions .home-suggestion-variant { min-height: 40px; padding-left: 48px; font-weight: 500; }
+.home-suggestion-variant > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-suggestion-variant > b { color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Category page (features/category.tsx: মাছ → রুই, ইলিশ …) and the bazar form's category chips. The
    tile's tone sets --svc; a product without a picture is a tile in it. The bar to the list takes the
@@ -1097,6 +1116,16 @@ input::placeholder { color: var(--muted-3); }
 .category-item > :nth-last-child(2) { margin-bottom: 10px; }
 .category-item > button:hover { border-color: var(--svc); }
 .category-item.added > button { border-color: var(--svc); background: var(--svc); color: #fff; }
+.category-item > button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A product's varieties on its card (owner's request): the chosen one goes on the list; on the list, a
+   new choice changes its row. */
+.category-variants { display: grid; gap: 4px; min-width: 0; margin: 6px 10px 0; padding: 0; border: 0; }
+.category-variants label { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 9px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 12.5px; cursor: pointer; transition: border-color var(--ease), background-color var(--ease); }
+.category-variants label:hover { border-color: var(--svc-line); }
+.category-variants label.on { border-color: var(--svc); background: var(--svc-soft); color: var(--svc-ink); font-weight: 600; }
+.category-variants input { flex-shrink: 0; width: 15px; height: 15px; margin: 0; accent-color: var(--svc); }
+.category-variants span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.category-variants b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .category-own { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
 .category-own a { color: var(--svc-ink, var(--blue)); font-weight: 600; }
 .category-own-link { justify-self: start; }

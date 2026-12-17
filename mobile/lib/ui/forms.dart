@@ -128,13 +128,15 @@ class _LineTableState extends State<LineTable> {
 
   /// A suggested product: its name in the app's language, what its price needs (core/product_rows.dart),
   /// and its quantity, first variety, company and category in this table's boxes that are still empty
-  /// (the customer's own text stays).
-  void _pick(int row, Product product, String name) {
+  /// (the customer's own text stays). A [variety] picked from the suggestions is the customer's choice
+  /// ('' its plain row) and replaces the variety box.
+  void _pick(int row, Product product, String name, {String? variety}) {
     final rows = [for (final r in _rows) {...r}];
     rows[row] = {...dropProduct(rows[row]), 'name': name, ...productRowKeys(product)};
     for (final MapEntry(:key, :value) in product.fills.entries) {
       if (widget.columns.any((column) => column.key == key) && (rows[row][key] ?? '').trim().isEmpty) rows[row][key] = value;
     }
+    if (variety != null && widget.columns.any((column) => column.key == 'variety')) rows[row]['variety'] = variety;
     widget.onChanged(rows);
   }
 
@@ -155,7 +157,7 @@ class _LineTableState extends State<LineTable> {
           controller: _controllers[i][j],
           decoration: _boxDecoration(column.hint),
           onChanged: (value) => _edit(i, 'name', value),
-          onPicked: (picked, name) => _pick(i, picked, name),
+          onPicked: (picked, name, variety) => _pick(i, picked, name, variety: variety),
         );
       }
       if (product != null && (column.key == 'quantity' || (column.key == 'variety' && varieties.isNotEmpty))) {
@@ -421,8 +423,13 @@ InputDecoration _boxDecoration(String hint) => InputDecoration(
   enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.lineStrong)),
 );
 
+/// What a suggestion picks: a product, or one of its varieties ('' for its plain row).
+typedef _Suggestion = ({Product product, String? variety});
+
 /// The item box of the bazar and medicine lists: as the customer types, the products staff set up
-/// (GET /products) show under it; picking one fills the row. Typing anything else still works.
+/// (GET /products) show under it; picking one fills the row. A product with varieties shows once,
+/// with each variety its own line and price (owner's request: show the varieties), so picking one
+/// fills the variety too. Typing anything else still works.
 class _ProductField extends ConsumerStatefulWidget {
   const _ProductField({required this.service, required this.controller, required this.decoration, required this.onChanged, required this.onPicked});
 
@@ -430,7 +437,7 @@ class _ProductField extends ConsumerStatefulWidget {
   final TextEditingController controller;
   final InputDecoration decoration;
   final ValueChanged<String> onChanged;
-  final void Function(Product product, String name) onPicked;
+  final void Function(Product product, String name, String? variety) onPicked;
 
   @override
   ConsumerState<_ProductField> createState() => _ProductFieldState();
@@ -448,8 +455,9 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
     super.dispose();
   }
 
-  /// Waits for a pause in typing, then asks the server. Any failure suggests nothing.
-  Future<Iterable<Product>> _suggestions(TextEditingValue value) async {
+  /// Waits for a pause in typing, then asks the server. Any failure suggests nothing. A product with
+  /// varieties becomes one suggestion per variety.
+  Future<Iterable<_Suggestion>> _suggestions(TextEditingValue value) async {
     final query = value.text.trim();
     final asked = ++_asked;
     if (query.isEmpty) return const [];
@@ -460,7 +468,13 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
       if (!mounted || asked != _asked) return const [];
       final l = ref.read(l10nProvider);
       // What the customer already typed, with nothing to add, isn't worth suggesting.
-      return products.where((product) => product.details.isNotEmpty || l.text(product.name) != query);
+      final shown = products.where((product) => product.details.isNotEmpty || l.text(product.name) != query);
+      return <_Suggestion>[
+        for (final product in shown) ...[
+          if (product.choices.isEmpty) (product: product, variety: null),
+          for (final variant in product.choices) (product: product, variety: variant.variety ?? ''),
+        ],
+      ];
     } catch (_) {
       return const [];
     }
@@ -469,12 +483,12 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
   @override
   Widget build(BuildContext context) {
     final l = ref.watch(l10nProvider);
-    return RawAutocomplete<Product>(
+    return RawAutocomplete<_Suggestion>(
       textEditingController: widget.controller,
       focusNode: _focus,
       optionsBuilder: _suggestions,
-      displayStringForOption: (product) => l.text(product.name),
-      onSelected: (product) => widget.onPicked(product, l.text(product.name)),
+      displayStringForOption: (option) => l.text(option.product.name),
+      onSelected: (option) => widget.onPicked(option.product, l.text(option.product.name), option.variety),
       fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) => TextField(
         controller: controller,
         focusNode: focusNode,
@@ -494,21 +508,26 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
             borderRadius: BorderRadius.circular(12),
             clipBehavior: Clip.antiAlias,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260, minWidth: 180),
+              constraints: const BoxConstraints(maxHeight: 300, minWidth: 200),
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 shrinkWrap: true,
                 children: [
-                  for (final product in options)
+                  for (final (i, option) in options.indexed)
+                    if (option.variety != null) ...[
+                      // A product with varieties: its name once, above its first variety.
+                      if (i == 0 || options.elementAt(i - 1).product.id != option.product.id) _SuggestionHead(product: option.product),
+                      _variantLine(l, option, () => onSelected(option)),
+                    ] else
                     InkWell(
-                      onTap: () => onSelected(product),
+                      onTap: () => onSelected(option),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (product.imageUrl != null) ...[
-                              ProductThumb(product: product, size: 32),
+                            if (option.product.imageUrl != null) ...[
+                              ProductThumb(product: option.product, size: 32),
                               const SizedBox(width: 10),
                             ],
                             Flexible(
@@ -516,9 +535,9 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(l.text(product.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
-                                  if (product.details.isNotEmpty)
-                                    Text(product.details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
+                                  Text(l.text(option.product.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
+                                  if (option.product.details.isNotEmpty)
+                                    Text(option.product.details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
                                 ],
                               ),
                             ),
@@ -531,6 +550,69 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// One of a product's varieties in the suggestions: its name and price, under the product's head.
+  Widget _variantLine(L10n l, _Suggestion option, VoidCallback onTap) {
+    final variant = option.product.choices.firstWhere((v) => (v.variety ?? '') == option.variety, orElse: () => const ProductVariant());
+    final label = varietyLabel(l, option.variety);
+    final price = varietyPrice(l, variant);
+    return Semantics(
+      button: true,
+      label: '${l.text(option.product.name)}, $label, $price',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(start: option.product.imageUrl != null ? 54 : 24, end: 12),
+            child: Row(
+              children: [
+                Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: Kf.ink))),
+                const SizedBox(width: 12),
+                Text(price, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A product with varieties in the suggestions: its picture, name and what the prices are for. Not
+/// pickable itself; its varieties under it are.
+class _SuggestionHead extends ConsumerWidget {
+  const _SuggestionHead({required this.product});
+
+  final Product product;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    final per = pricesPer(l, product);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 2),
+      child: Row(
+        children: [
+          if (product.imageUrl != null) ...[
+            ProductThumb(product: product, size: 32),
+            const SizedBox(width: 10),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(l.text(product.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
+                if (per != null) Text(per, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

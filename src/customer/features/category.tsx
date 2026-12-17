@@ -1,11 +1,12 @@
 'use client'
 
 import { isApiError } from '@/api-client'
+import { pickVariant } from '@/shared'
 import { ArrowLeft, Check, ChevronRight, Plus, Search, ShoppingBasket } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
 
-import { productDetails, ProductThumb } from '@/customer/components/product-suggest'
+import { productDetails, ProductThumb, varietiesOf, varietyLabel, varietyPrice } from '@/customer/components/product-suggest'
 import { FormError, LoadingNote } from '@/customer/components/ui'
 import { productItem, useBazarPicks } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
@@ -18,8 +19,10 @@ const FILTER_FROM = 7
 /**
  * A কাঁচা বাজার category's page (owner's markup: মাছ → রুই, কাতলা, ইলিশ …): the products staff put
  * under the tile on /admin/products, each added to (or taken off) the bazar list with its usual
- * quantity, and the way to the list. Staff still price the list; the customer can write anything else
- * on it. The bar replaces the Chat/Call dock here.
+ * quantity, and the way to the list. A product with varieties lists them with their prices (owner's
+ * request: show the varieties); the chosen one goes on the list, and choosing another while it is on
+ * the list changes that row. Staff still price the list; the customer can write anything else on it.
+ * The bar replaces the Chat/Call dock here.
  */
 export function CategoryScreen({ id }: { id: string }) {
   const { t, text, digits } = useLang()
@@ -27,6 +30,8 @@ export function CategoryScreen({ id }: { id: string }) {
   const page = useCategoryProducts(id)
   const picks = useBazarPicks()
   const [filter, setFilter] = useState('')
+  /** The variety chosen on each card not yet on the list, by product id; the first until one is. */
+  const [chosen, setChosen] = useState<Record<string, string>>({})
 
   if (page.isPending) {
     return (
@@ -84,20 +89,40 @@ export function CategoryScreen({ id }: { id: string }) {
         {shown.map(product => {
           const name = text(product.name)
           const added = picks.has(name)
-          const details = productDetails(product)
+          const varieties = varietiesOf(product)
+          // On the list, its row's variety (priced as the form prices it); else this card's choice.
+          const variety = (added ? picks.variety(name) : undefined) ?? chosen[product.id] ?? product.variants[0]?.variety ?? ''
+          const checked = varieties.length ? pickVariant(varieties, variety) : null
+          const choose = (value: string) => (added ? picks.setVariety(name, value) : setChosen(current => ({ ...current, [product.id]: value })))
+          const details = !varieties.length ? productDetails(product) : product.quantity ? t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`) : ''
+          const onList = checked ? t(`লিস্টে আছে · ${varietyLabel(checked.variety, t)}`, `On the list · ${varietyLabel(checked.variety, t)}`) : t('লিস্টে আছে', 'On the list')
           return (
             <li key={product.id} className={`category-item ${added ? 'added' : ''}`}>
               <ProductThumb product={product} className="category-item-photo" />
               <strong>{name}</strong>
               {details && <small>{details}</small>}
+              {varieties.length > 0 && (
+                <fieldset className="category-variants" aria-label={t(`${name}: জাত বাছুন`, `${name}: choose a variety`)}>
+                  {varieties.map((variant, index) => {
+                    const on = variant === checked
+                    return (
+                      <label key={index} className={on ? 'on' : undefined}>
+                        <input type="radio" name={`variety-${product.id}`} checked={on} onChange={() => choose(variant.variety ?? '')} />
+                        <span>{varietyLabel(variant.variety, t)}</span>
+                        <b>{varietyPrice(variant, t)}</b>
+                      </label>
+                    )
+                  })}
+                </fieldset>
+              )}
               <button
                 type="button"
                 aria-pressed={added}
                 aria-label={added ? t(`${name} লিস্ট থেকে বাদ দিন`, `Take ${name} off the list`) : t(`${name} লিস্টে যোগ করুন`, `Add ${name} to the list`)}
-                onClick={() => (added ? picks.remove(name) : picks.add(productItem(product, name)))}
+                onClick={() => (added ? picks.remove(name) : picks.add(productItem(product, name, varieties.length ? variety : undefined)))}
               >
                 {added ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
-                {added ? t('লিস্টে আছে', 'On the list') : t('যোগ করুন', 'Add')}
+                <span>{added ? onList : t('যোগ করুন', 'Add')}</span>
               </button>
             </li>
           )

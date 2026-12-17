@@ -8,7 +8,7 @@ import { useId, useState } from 'react'
 
 import { Carousel, type Slide, useServiceCharges } from '@/customer/components/banner'
 import { LocationSheet, locationInput } from '@/customer/components/location-sheet'
-import { DEBOUNCE_MS, productDetails, ProductThumb, useDebounced } from '@/customer/components/product-suggest'
+import { DEBOUNCE_MS, productDetails, ProductThumb, useDebounced, varietiesOf, varietyLabel, varietyPrice } from '@/customer/components/product-suggest'
 import { type BazarItem, productItem, useAddToBazar } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
@@ -126,8 +126,8 @@ function LocationRow() {
 
 /**
  * "কী খুঁজছেন?": suggests the services, categories and bazar products that match (a product goes on
- * the list with its usual quantity), and always offers to put the words on the bazar list (Enter does
- * that too).
+ * the list with its usual quantity; one with varieties shows each with its price, to add that one),
+ * and always offers to put the words on the bazar list (Enter does that too).
  */
 function HomeSearch({
   categories,
@@ -194,13 +194,46 @@ function HomeSearch({
             </li>
           ))}
           {shownProducts.map(product => {
+            const name = text(product.name)
+            const varieties = varietiesOf(product)
+            if (varieties.length) {
+              // The product once, then a line per variety with its price.
+              return (
+                <li key={product.id} className="svc-bazar home-suggestion-group">
+                  <div className="home-suggestion-head">
+                    <ProductThumb product={product} className="home-suggestion-photo" />
+                    <span>
+                      {name}
+                      {product.quantity && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
+                    </span>
+                  </div>
+                  {varieties.map((variant, index) => {
+                    const label = varietyLabel(variant.variety, t)
+                    const price = varietyPrice(variant, t)
+                    return (
+                      <button
+                        key={index}
+                        type="button"
+                        className="home-suggestion-variant"
+                        aria-label={t(`বাজারের লিস্টে যোগ করুন: ${name}, ${label}, ${price}`, `Add to the bazar list: ${name}, ${label}, ${price}`)}
+                        onClick={() => onAdd(productItem(product, name, variant.variety ?? ''))}
+                      >
+                        <span>{label}</span>
+                        <b>{price}</b>
+                        <Plus size={16} aria-hidden="true" />
+                      </button>
+                    )
+                  })}
+                </li>
+              )
+            }
             const details = productDetails(product)
             return (
               <li key={product.id}>
-                <button type="button" className="svc-bazar home-suggestion-product" onClick={() => onAdd(productItem(product, text(product.name)))}>
+                <button type="button" className="svc-bazar home-suggestion-product" onClick={() => onAdd(productItem(product, name))}>
                   <ProductThumb product={product} className="home-suggestion-photo" />
                   <span>
-                    {text(product.name)}
+                    {name}
                     {details && <small>{details}</small>}
                   </span>
                   <Plus size={16} aria-hidden="true" />

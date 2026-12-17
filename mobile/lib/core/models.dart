@@ -686,6 +686,10 @@ class Product {
   /// The first variety, which a pick fills in.
   String? get variety => variants.isEmpty ? null : variants.first.variety;
 
+  /// Its varieties when the customer has a choice to make (two or more), which the suggestions, Home
+  /// search and category cards list one by one; none for a product with one or no variety.
+  List<ProductVariant> get choices => variants.length > 1 ? variants : const [];
+
   /// "৳345", or "৳300–৳480" for varieties at different prices (the cheapest to the dearest); null for none.
   String? get priceRange {
     final prices = [for (final variant in variants) ?variant.price];

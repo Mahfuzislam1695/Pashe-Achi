@@ -1,7 +1,7 @@
 'use client'
 
 import { isAwaitingPrice, type OrderSummary, SERVICE_LABELS } from '@/shared'
-import { Zap } from 'lucide-react'
+import { FileDown, Zap } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -23,6 +23,9 @@ export function OrderTable({ orders, showCustomer = true }: { orders: OrderSumma
           <Th>{t('ডেলিভারি', 'Delivery')}</Th>
           <Th className="text-right">{t('মোট', 'Total')}</Th>
           <Th>{t('অবস্থা', 'Status')}</Th>
+          <Th className="w-10">
+            <span className="sr-only">{t('অর্ডার স্লিপ', 'Order slip')}</span>
+          </Th>
         </tr>
       </thead>
       <tbody>
@@ -71,6 +74,17 @@ export function OrderTable({ orders, showCustomer = true }: { orders: OrderSumma
             </Td>
             <Td>
               <StatusBadge status={order.status} />
+            </Td>
+            <Td className="text-right">
+              <Link
+                href={`/admin/orders/${order.id}/slip`}
+                className="inline-grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
+                aria-label={t(`অর্ডার স্লিপ: ${order.code}`, `Order slip: ${order.code}`)}
+                title={t('অর্ডার স্লিপ', 'Order slip')}
+                onClick={event => event.stopPropagation()}
+              >
+                <FileDown className="size-4" />
+              </Link>
             </Td>
           </tr>
         ))}
