@@ -166,13 +166,29 @@ describe('products', () => {
     expect(listProductsQuerySchema.parse({ category: 'none' })).toMatchObject({ category: 'none', page: 1 })
   })
 
-  it('takes a whole, non-negative price (null clears it); an edit without it leaves it alone', () => {
-    expect(productSchema.parse({ service: 'bazar', nameBn: 'রুই মাছ', price: 350 }).price).toBe(350)
-    expect(productSchema.parse({ service: 'bazar', nameBn: 'রুই মাছ' })).not.toHaveProperty('price')
-    expect(updateProductSchema.parse({ price: null })).toEqual({ price: null })
-    expect(codes(productSchema.safeParse({ service: 'bazar', nameBn: 'রুই মাছ', price: -1 }))).toContain('field.invalid')
-    expect(codes(productSchema.safeParse({ service: 'bazar', nameBn: 'রুই মাছ', price: 1.5 }))).toContain('field.invalid')
-    expect(codes(productSchema.safeParse({ service: 'bazar', nameBn: 'রুই মাছ', price: '350' }))).toContain('field.invalid')
+  it('takes varieties with whole, non-negative prices (null for none); an edit without them leaves them alone', () => {
+    const rui = { service: 'bazar', nameBn: 'রুই মাছ', quantity: '1 কেজি' } as const
+    expect(productSchema.parse({ ...rui, variants: [{ variety: ' পুকুরের ', price: 345 }, { variety: 'নদীর', price: null }, { price: 300 }] }).variants).toEqual([
+      { variety: 'পুকুরের', price: 345 },
+      { variety: 'নদীর', price: null },
+      { price: 300 },
+    ])
+    expect(productSchema.parse(rui)).not.toHaveProperty('variants')
+    expect(updateProductSchema.parse({ variants: [] })).toEqual({ variants: [] })
+    // The service turns down a medicine product's varieties; the schema doesn't know the service on an edit.
+    expect(productSchema.safeParse({ service: 'medicine', nameBn: 'নাপা', variants: [{ variety: 'ট্যাবলেট' }] }).success).toBe(true)
+    for (const price of [-1, 1.5, '345']) expect(codes(productSchema.safeParse({ ...rui, variants: [{ variety: 'পুকুরের', price }] }))).toContain('field.invalid')
+  })
+
+  it('needs a variety or a price in every row, each variety once, and at most 12', () => {
+    const rui = { service: 'bazar', nameBn: 'রুই মাছ' } as const
+    expect(codes(productSchema.safeParse({ ...rui, variants: [{ variety: '  ', price: null }] }))).toContain('field.invalid')
+    expect(codes(productSchema.safeParse({ ...rui, variants: [{}] }))).toContain('field.invalid')
+    expect(codes(productSchema.safeParse({ ...rui, variants: [{ variety: 'নদীর', price: 480 }, { variety: ' নদীর', price: 500 }] }))).toContain('product.variety_twice')
+    expect(codes(productSchema.safeParse({ ...rui, variants: [{ price: 300 }, { variety: '', price: 320 }] }))).toContain('product.variety_twice')
+    const many = Array.from({ length: 13 }, (_, i) => ({ variety: `জাত ${i}`, price: i }))
+    expect(codes(productSchema.safeParse({ ...rui, variants: many }))).toContain('field.invalid')
+    expect(productSchema.safeParse({ ...rui, variants: many.slice(0, 12) }).success).toBe(true)
   })
 })
 

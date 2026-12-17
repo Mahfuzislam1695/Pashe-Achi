@@ -232,7 +232,8 @@ class _ProductCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
-    final details = [product.quantity, product.variety].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    // "1 কেজি · দেশি · ৳350", or with several varieties "1 কেজি · ৳300–৳480".
+    final details = [product.quantity, if (product.variants.length == 1) product.variety, product.priceRange].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(

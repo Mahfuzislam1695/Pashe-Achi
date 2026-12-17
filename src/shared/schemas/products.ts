@@ -1,29 +1,42 @@
 import { z } from 'zod'
 
+import { varietyKey } from '../bazar-price'
 import { LIST_SERVICES } from '../enums'
 import { amount, optionalText, pageQuery, requiredText } from './common'
 
 // Products: what the bazar and medicine lists suggest as the customer types, and (bazar) what a Home
-// category's page lists. Staff set them up on /admin/products. A bazar product may carry a price for
-// its usual quantity: the দর box shows it when the product is picked, and the order line starts from
-// it. Staff still confirm every line in the quote. Medicine products carry no price.
+// category's page lists. Staff set them up on /admin/products. A bazar product has varieties, each
+// with an optional price for its usual quantity: the দর box shows the picked variety's price times
+// the amount (bazar-price.ts), and the order line starts from it. Staff still confirm every line in
+// the quote. Medicine products have no varieties.
+
+/** At most this many varieties per product. */
+export const MAX_PRODUCT_VARIANTS = 12
+
+/** A variety and its price (৳) for the product's quantity; one of the two is needed. */
+export const productVariantSchema = z
+  .object({ variety: optionalText(80), price: amount().nullable().optional() })
+  .refine(variant => !!variant.variety || (variant.price !== undefined && variant.price !== null), { error: 'field.invalid' })
+
+const productVariants = z
+  .array(productVariantSchema, { error: 'field.invalid' })
+  .max(MAX_PRODUCT_VARIANTS, { error: 'field.invalid' })
+  .refine(variants => new Set(variants.map(variant => varietyKey(variant.variety))).size === variants.length, { error: 'product.variety_twice' })
 
 // No defaults here: a partial update must leave out what it doesn't send (Zod 4's partial() keeps defaults).
 const productFields = {
   nameBn: requiredText('product.name', 120),
   /** English falls back to the Bangla name. */
   nameEn: optionalText(120),
-  /** The usual quantity, filled into an empty quantity box: "1 কেজি", "1 পাতা". */
+  /** The usual quantity, filled into an empty quantity box: "1 কেজি", "1 পাতা". A bazar product's prices are for this much. */
   quantity: optionalText(40),
-  /** Bazar: the variety box (দেশি). */
-  variety: optionalText(80),
   /** Medicine: the company and category boxes. */
   company: optionalText(80),
   category: optionalText(80),
   /** Other names and spellings the search also matches, e.g. "alu, aloo". Never shown to customers. */
   keywords: optionalText(300),
-  /** Bazar: the price (৳) for `quantity`; null clears it. A medicine product with one is `field.invalid`. */
-  price: amount().nullable().optional(),
+  /** Bazar: the varieties in order (the first is the default), replacing the old ones; [] removes them. A medicine product with any is `field.invalid`. */
+  variants: productVariants.optional(),
   /** Bazar: the Home category tile it is listed under; null takes it out of every category. */
   homeCategoryId: z.string({ error: 'field.invalid' }).min(1, { error: 'field.invalid' }).max(64, { error: 'field.invalid' }).nullable().optional(),
   isActive: z.boolean({ error: 'field.invalid' }),

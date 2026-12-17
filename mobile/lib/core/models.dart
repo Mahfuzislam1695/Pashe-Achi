@@ -631,44 +631,73 @@ class CursorPage<T> {
   final String? nextCursor;
 }
 
-/// A product staff set up: what the bazar or medicine list suggests as the customer types an item
-/// (src/shared/types.ts ProductDto). A bazar product may have a price for its usual quantity.
-class Product {
-  const Product({required this.id, required this.name, this.quantity, this.variety, this.company, this.category, this.price, this.imageUrl});
+/// One of a bazar product's varieties and its price (৳) for the product's quantity; null leaves it
+/// to staff (src/shared/types.ts ProductVariantDto).
+class ProductVariant {
+  const ProductVariant({this.variety, this.price});
 
-  factory Product.fromJson(Json json) => Product(
-    id: _str(json['id']),
-    name: Bilingual.fromJson(json['name']),
-    quantity: _strOrNull(json['quantity']),
-    variety: _strOrNull(json['variety']),
-    company: _strOrNull(json['company']),
-    category: _strOrNull(json['category']),
-    price: _intOrNull(json['price']),
-    imageUrl: _strOrNull(json['imageUrl']),
-  );
+  factory ProductVariant.fromJson(Json json) => ProductVariant(variety: _strOrNull(json['variety']), price: _intOrNull(json['price']));
+
+  final String? variety;
+  final int? price;
+
+  Json toJson() => {'variety': variety, 'price': price};
+}
+
+/// A product staff set up: what the bazar or medicine list suggests as the customer types an item
+/// (src/shared/types.ts ProductDto). A bazar product has varieties, each with an optional price for
+/// its usual quantity; the দর box shows the picked one's price times the amount (bazar_price.dart).
+class Product {
+  const Product({required this.id, required this.name, this.quantity, this.company, this.category, this.variants = const [], this.imageUrl});
+
+  factory Product.fromJson(Json json) {
+    final variety = _strOrNull(json['variety']);
+    final price = _intOrNull(json['price']);
+    return Product(
+      id: _str(json['id']),
+      name: Bilingual.fromJson(json['name']),
+      quantity: _strOrNull(json['quantity']),
+      company: _strOrNull(json['company']),
+      category: _strOrNull(json['category']),
+      variants: json['variants'] is List
+          ? [for (final variant in _list(json['variants'])) ProductVariant.fromJson(variant)]
+          // A server from before varieties sends one variety and one price.
+          : [if (variety != null || price != null) ProductVariant(variety: variety, price: price)],
+      imageUrl: _strOrNull(json['imageUrl']),
+    );
+  }
 
   final String id;
   final Bilingual name;
 
-  /// The usual quantity, e.g. "1 কেজি" or "1 পাতা".
+  /// The usual quantity, e.g. "1 কেজি" or "1 পাতা"; a bazar product's prices are for this much.
   final String? quantity;
-
-  /// Bazar.
-  final String? variety;
 
   /// Medicine.
   final String? company;
   final String? category;
 
-  /// Bazar: the price (৳) for [quantity], shown in the দর box when picked; the order line starts
-  /// from it and staff confirm it in the quote. Null when staff set none.
-  final int? price;
+  /// Bazar: its varieties with their prices, the first being the one a pick starts with. Empty for medicine.
+  final List<ProductVariant> variants;
 
   /// The picture staff uploaded: a path on the site, or null.
   final String? imageUrl;
 
-  /// The line under the name in the suggestions: "1 কেজি · দেশি · ৳350", "1 পাতা · Beximco · জ্বর".
-  String get details => [quantity, variety, company, category, if (price != null) '৳$price'].whereType<String>().join(' · ');
+  /// The first variety, which a pick fills in.
+  String? get variety => variants.isEmpty ? null : variants.first.variety;
+
+  /// "৳345", or "৳300–৳480" for varieties at different prices (the cheapest to the dearest); null for none.
+  String? get priceRange {
+    final prices = [for (final variant in variants) ?variant.price];
+    if (prices.isEmpty) return null;
+    final low = prices.reduce((a, b) => a < b ? a : b);
+    final high = prices.reduce((a, b) => a > b ? a : b);
+    return low == high ? '৳$low' : '৳$low–৳$high';
+  }
+
+  /// The line under the name in the suggestions (the website's productDetails): "1 কেজি · দেশি ·
+  /// ৳350", "1 কেজি · ৳300–৳480" (several varieties), "1 পাতা · Beximco · জ্বর".
+  String get details => [quantity, if (variants.length == 1) variety, company, category, priceRange].whereType<String>().join(' · ');
 
   /// The boxes it fills when picked, by the line table's column key.
   Map<String, String> get fills => {'quantity': ?quantity, 'variety': ?variety, 'company': ?company, 'category': ?category};

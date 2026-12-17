@@ -671,6 +671,8 @@ img.brand-mark { width: 46px; height: 46px; border-radius: 0; background: none; 
 .line-row input:disabled { border-style: dashed; background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
 /* A picked bazar product's price in the দর box: shown in full, not greyed like an empty box. */
 .line-row input:disabled.priced { border-style: solid; color: var(--ink); font-weight: 600; -webkit-text-fill-color: currentColor; opacity: 1; }
+/* A variety's rate while the amount can't be read ("৳345/কেজি"): staff price the line. */
+.line-row input:disabled.priced.rate { color: var(--muted); font-size: 11px; font-weight: 500; }
 .field .input-wrap input, .field .input-wrap input:focus { min-height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .input-wrap svg { color: var(--muted-2); }
 .input-wrap:focus-within svg { color: var(--blue); }
@@ -950,6 +952,16 @@ input::placeholder { color: var(--muted-3); }
 .suggest-list li.active { background: var(--svc-soft, var(--blue-soft)); }
 .suggest-list strong { color: var(--ink); font-size: 13px; font-weight: 600; }
 .suggest-list small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+/* Quick picks (components/choice-input.tsx): a picked product's quantities and varieties with their prices. */
+.suggest-list.suggest-end { right: 0; left: auto; }
+.choice-list { min-width: 170px; }
+.choice-list li { gap: 12px; min-height: 40px; }
+.choice-list strong { white-space: nowrap; }
+.choice-price { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.choice-check { flex-shrink: 0; margin-left: auto; color: var(--svc-ink, var(--blue)); visibility: hidden; }
+.choice-price + .choice-check { margin-left: 0; }
+.choice-list li.current .choice-check { visibility: visible; }
+.choice-list li.current strong { color: var(--svc-ink, var(--blue)); }
 
 /* Photos and banners (components/banner.tsx; photos in public/images): the banner on top of the
    shifting, medicine and parcel forms and the home slider on the bazar form, at phone size; the

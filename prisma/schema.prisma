@@ -418,41 +418,52 @@ model DeliveryOption {
   @@index([service, sortOrder])
 }
 
-/// A product the bazar or medicine list suggests as the customer types (/admin/products). No price:
-/// staff still price every line in the quote. Picking one fills the row's empty boxes. A bazar product
-/// may belong to a Home category tile (মাছ, মাংস …), whose page lists it with its picture.
+/// A product the bazar or medicine list suggests as the customer types (/admin/products). Picking one
+/// fills the row's empty boxes. A bazar product has varieties, each with an optional price for its
+/// quantity; an order line starts from that price times the amount, and staff confirm it in the quote.
+/// A bazar product may belong to a Home category tile (মাছ, মাংস …), whose page lists it with its picture.
 model Product {
-  id             String        @id @default(cuid())
+  id             String           @id @default(cuid())
   service        ServiceId
   nameBn         String
   nameEn         String?
-  /// The usual quantity ("1 কেজি").
+  /// The usual quantity ("1 কেজি"); a bazar product's prices are for this much.
   quantity       String?
-  /// Bazar.
-  variety        String?
   /// Medicine.
   company        String?
   category       String?
   /// Other names and spellings the search also matches ("alu, aloo"); never shown to customers.
   keywords       String?
-  /// Bazar: the price (৳) for its usual quantity. Shown in the দর box when picked and copied onto
-  /// the order line; staff confirm it in the quote.
-  price          Int?
+  /// Bazar: its varieties and their prices, the first being the one a pick starts with.
+  variants       ProductVariant[]
   /// Bazar: the Home category tile it is listed under. Deleting the tile keeps the product, uncategorised.
   homeCategoryId String?
-  homeCategory   HomeCategory? @relation(fields: [homeCategoryId], references: [id], onDelete: SetNull)
-  isActive       Boolean       @default(true)
-  sortOrder      Int           @default(0)
+  homeCategory   HomeCategory?    @relation(fields: [homeCategoryId], references: [id], onDelete: SetNull)
+  isActive       Boolean          @default(true)
+  sortOrder      Int              @default(0)
   imageKey       String?
   imageMime      String?
   imageSize      Int?
   imageUpdatedAt DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@unique([service, nameBn])
   @@index([service, isActive, sortOrder])
   @@index([homeCategoryId, isActive, sortOrder])
+}
+
+/// A bazar product's variety (পুকুরের, নদীর) and its price (৳) for the product's `quantity`; null
+/// leaves it to staff. Rows are rewritten together with the product; the first is the default.
+model ProductVariant {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position  Int
+  variety   String?
+  price     Int?
+
+  @@index([productId, position])
 }
 
 /// Simple key/value settings (support phone and WhatsApp link, delivery hours per service).

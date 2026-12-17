@@ -16,6 +16,7 @@ import {
   type ProductSearchQuery,
   type ProductStatsDto,
   type ProductStatsQuery,
+  type ProductVariantDto,
   SERVICE_LABELS,
   type ServiceId,
   type UpdateProductInput,
@@ -26,22 +27,25 @@ import { AuditService } from '../audit/audit.service'
 import { diffChanges } from '../audit/diff'
 import { AppException } from '../common/app.exception'
 import { offsetArgs, toPaged } from '../common/pagination'
-import { type HomeCategory, Prisma, type Product } from '../generated/prisma/client'
+import { type HomeCategory, Prisma, type Product, type ProductVariant } from '../generated/prisma/client'
 import { toHomeCategoryDto } from '../home/home.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { checkImage } from '../uploads/image-file'
 import { StorageService } from '../uploads/storage.service'
 
-const FIELDS = ['nameBn', 'nameEn', 'quantity', 'variety', 'company', 'category', 'keywords', 'price', 'isActive', 'sortOrder'] as const satisfies readonly (keyof Product)[]
+const FIELDS = ['nameBn', 'nameEn', 'quantity', 'company', 'category', 'keywords', 'isActive', 'sortOrder'] as const satisfies readonly (keyof Product)[]
 
 /** How many suggestions an item box shows. */
 const SUGGESTIONS = 8
 /** More than any category page should hold; a guard, not a page size. */
 const CATEGORY_LIMIT = 500
 
-/** A product with its category's names, as the admin panel shows it. */
-type ProductRow = Product & { homeCategory: Pick<HomeCategory, 'nameBn' | 'nameEn'> | null }
-const WITH_CATEGORY = { homeCategory: { select: { nameBn: true, nameEn: true } } } as const
+/** A product with its varieties in order, as customers get it. */
+type ProductWithVariants = Product & { variants: ProductVariant[] }
+/** …and its category's names, as the admin panel shows it. */
+type ProductRow = ProductWithVariants & { homeCategory: Pick<HomeCategory, 'nameBn' | 'nameEn'> | null }
+const WITH_VARIANTS = { variants: { orderBy: [{ position: 'asc' }, { id: 'asc' }] } } as const satisfies Prisma.ProductInclude
+const WITH_CATEGORY = { ...WITH_VARIANTS, homeCategory: { select: { nameBn: true, nameEn: true } } } as const satisfies Prisma.ProductInclude
 const IN_ORDER = [{ sortOrder: 'asc' }, { nameBn: 'asc' }, { id: 'asc' }] as const
 const TILE_ORDER = [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] as const
 
@@ -50,17 +54,24 @@ const blankToNull = (value: string | null | undefined) => value?.trim() || null
 /** The picture's path on this origin, versioned so a replaced one is never cached. */
 const productImage = (product: Product) => (product.imageKey ? `/${API_PREFIX}/products/${product.id}/image?v=${product.imageUpdatedAt?.getTime() ?? 0}` : null)
 
-export const toProductDto = (product: Product): ProductDto => ({
-  id: product.id,
-  service: product.service as ListService,
-  name: { bn: product.nameBn, en: product.nameEn || product.nameBn },
-  quantity: product.quantity,
-  variety: product.variety,
-  company: product.company,
-  category: product.category,
-  price: product.price,
-  imageUrl: productImage(product),
-})
+const toVariantDto = (variant: Pick<ProductVariant, 'variety' | 'price'>): ProductVariantDto => ({ variety: variant.variety, price: variant.price })
+
+export const toProductDto = (product: ProductWithVariants): ProductDto => {
+  const variants = product.variants.map(toVariantDto)
+  return {
+    id: product.id,
+    service: product.service as ListService,
+    name: { bn: product.nameBn, en: product.nameEn || product.nameBn },
+    quantity: product.quantity,
+    // The first variety's, for app 1.0.x, which knows one variety and one price.
+    variety: variants[0]?.variety ?? null,
+    company: product.company,
+    category: product.category,
+    price: variants[0]?.price ?? null,
+    variants,
+    imageUrl: productImage(product),
+  }
+}
 
 const toAdminProductDto = (product: ProductRow): AdminProductDto => ({
   ...toProductDto(product),
@@ -78,6 +89,17 @@ const toAdminProductDto = (product: ProductRow): AdminProductDto => ({
 
 /** "Fresh market: আলু": the history log's name for a product. */
 const productLabel = (product: Pick<Product, 'service' | 'nameBn'>) => `${SERVICE_LABELS[product.service].en}: ${product.nameBn}`
+
+/** "পুকুরের ৳345, নদীর ৳480": the varieties as the history log shows them; null for none. */
+const variantsText = (variants: readonly Pick<ProductVariant, 'variety' | 'price'>[]) =>
+  variants.map(variant => [variant.variety, variant.price === null ? null : `৳${variant.price}`].filter(Boolean).join(' ')).join(', ') || null
+
+/** The varieties' change, as one history field, when the list (names, prices or order) changed. */
+function variantsChange(before: ProductWithVariants | null, after: ProductWithVariants): AuditChange[] {
+  const from = before ? variantsText(before.variants) : null
+  const to = variantsText(after.variants)
+  return from === to ? [] : [{ field: 'variants', from, to }]
+}
 
 /** The category as the history log shows it: by name, never by id. */
 function categoryChange(before: ProductRow | null, after: ProductRow): AuditChange[] {
@@ -124,15 +146,17 @@ const productData = (input: UpdateProductInput) => ({
   ...(input.nameBn !== undefined ? { nameBn: input.nameBn } : {}),
   ...(input.nameEn !== undefined ? { nameEn: blankToNull(input.nameEn) } : {}),
   ...(input.quantity !== undefined ? { quantity: blankToNull(input.quantity) } : {}),
-  ...(input.variety !== undefined ? { variety: blankToNull(input.variety) } : {}),
   ...(input.company !== undefined ? { company: blankToNull(input.company) } : {}),
   ...(input.category !== undefined ? { category: blankToNull(input.category) } : {}),
   ...(input.keywords !== undefined ? { keywords: blankToNull(input.keywords) } : {}),
-  ...(input.price !== undefined ? { price: input.price } : {}),
   ...(input.homeCategoryId !== undefined ? { homeCategoryId: input.homeCategoryId } : {}),
   ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
   ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
 })
+
+/** The varieties a write sends, in the order sent; a blank variety is stored as null. */
+const variantRows = (variants: NonNullable<UpdateProductInput['variants']>) =>
+  variants.map((variant, position) => ({ position, variety: blankToNull(variant.variety), price: variant.price ?? null }))
 
 /** A second product with the same Bangla name in the service (the unique index). */
 const isNameTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
@@ -146,8 +170,8 @@ type Tx = Prisma.TransactionClient
 /**
  * Products: what the bazar and medicine lists suggest as the customer types, and (bazar) what a Home
  * category's page lists, with an optional picture. Staff set them up on /admin/products (Catalog's
- * permissions); every change writes a history entry. They carry no price: staff still price every line
- * in the quote.
+ * permissions); every change writes a history entry. A bazar product's varieties may have prices,
+ * which start an order line's price (orders.service.ts productRates); staff confirm it in the quote.
  */
 @Injectable()
 export class ProductsService {
@@ -163,6 +187,7 @@ export class ProductsService {
   async search(query: ProductSearchQuery): Promise<ProductDto[]> {
     const rows = await this.prisma.product.findMany({
       where: { service: query.service, isActive: true, ...matching(query.q) },
+      include: WITH_VARIANTS,
       orderBy: [...IN_ORDER],
       take: 50,
     })
@@ -179,6 +204,7 @@ export class ProductsService {
     if (!category) throw AppException.notFound()
     const products = await this.prisma.product.findMany({
       where: { homeCategoryId: id, service: 'bazar', isActive: true },
+      include: WITH_VARIANTS,
       orderBy: [...IN_ORDER],
       take: CATEGORY_LIMIT,
     })
@@ -215,14 +241,14 @@ export class ProductsService {
 
   async create(input: ProductInput, actor: AuditActor): Promise<AdminProductDto> {
     return this.write(async tx => {
-      checkPrice(input.service, input.price)
+      checkVariants(input.service, input.variants)
       await checkCategory(tx, input.service, input.homeCategoryId)
-      const created = await tx.product.create({ data: { service: input.service, nameBn: input.nameBn, ...productData(input) }, include: WITH_CATEGORY })
+      const created = await tx.product.create({ data: { service: input.service, nameBn: input.nameBn, ...productData(input), ...(input.variants ? { variants: { create: variantRows(input.variants) } } : {}) }, include: WITH_CATEGORY })
       await this.audit.record({
         action: 'PRODUCT_CREATED',
         actor,
         entity: { type: 'PRODUCT', id: created.id, label: productLabel(created) },
-        changes: [...diffChanges(null, created, FIELDS), ...categoryChange(null, created)],
+        changes: [...diffChanges(null, created, FIELDS), ...variantsChange(null, created), ...categoryChange(null, created)],
         meta: { service: created.service },
       }, tx)
       return created
@@ -233,10 +259,18 @@ export class ProductsService {
     return this.write(async tx => {
       const before = await tx.product.findUnique({ where: { id }, include: WITH_CATEGORY })
       if (!before) throw AppException.notFound()
-      checkPrice(before.service, input.price)
+      checkVariants(before.service, input.variants)
       await checkCategory(tx, before.service, input.homeCategoryId)
-      const updated = await tx.product.update({ where: { id }, data: productData(input), include: WITH_CATEGORY })
-      const changes = [...diffChanges(before, updated, FIELDS), ...categoryChange(before, updated)]
+      const updated = await tx.product.update({
+        where: { id },
+        data: {
+          ...productData(input),
+          // Sent varieties replace the old ones.
+          ...(input.variants ? { variants: { deleteMany: {}, create: variantRows(input.variants) } } : {}),
+        },
+        include: WITH_CATEGORY,
+      })
+      const changes = [...diffChanges(before, updated, FIELDS), ...variantsChange(before, updated), ...categoryChange(before, updated)]
       if (changes.length) {
         await this.audit.record({ action: 'PRODUCT_UPDATED', actor, entity: { type: 'PRODUCT', id, label: productLabel(updated) }, changes, meta: { service: updated.service } }, tx)
       }
@@ -334,9 +368,9 @@ export class ProductsService {
   }
 }
 
-/** A price is for bazar products only (the দর box); medicine lines are always priced by staff. */
-function checkPrice(service: ServiceId, price: number | null | undefined) {
-  if (price !== undefined && price !== null && service !== 'bazar') throw AppException.badRequest('field.invalid')
+/** Varieties and their prices are for bazar products only (the দর box); medicine lines are always priced by staff. */
+function checkVariants(service: ServiceId, variants: UpdateProductInput['variants']) {
+  if (variants?.length && service !== 'bazar') throw AppException.badRequest('field.invalid')
 }
 
 /** A category is for bazar products only, and must exist. */

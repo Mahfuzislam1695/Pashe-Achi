@@ -1481,8 +1481,8 @@ describe('Pashe Achi API (e2e)', () => {
     it('lets staff set up products that the bazar and medicine lists suggest, best matches first', async () => {
       const admin = await adminAgent()
       const add = async (body: object) => (await admin.post(api('/admin/products')).send(body).expect(201)).body as ProductDto & { isActive: boolean; sortOrder: number }
-      const potato = await add({ service: 'bazar', nameBn: 'আলু', nameEn: 'Potato', quantity: '1 কেজি', variety: 'দেশি', keywords: 'alu, aloo' })
-      expect(potato).toMatchObject({ name: { bn: 'আলু', en: 'Potato' }, quantity: '1 কেজি', variety: 'দেশি', company: null, isActive: true, sortOrder: 0 })
+      const potato = await add({ service: 'bazar', nameBn: 'আলু', nameEn: 'Potato', quantity: '1 কেজি', variants: [{ variety: 'দেশি' }], keywords: 'alu, aloo' })
+      expect(potato).toMatchObject({ name: { bn: 'আলু', en: 'Potato' }, quantity: '1 কেজি', variety: 'দেশি', price: null, variants: [{ variety: 'দেশি', price: null }], company: null, isActive: true, sortOrder: 0 })
       await admin.post(api('/admin/products')).send({ service: 'bazar', nameBn: 'আলু' }).expect(409).expect(res => expect(res.body.code).toBe('product.name_taken'))
       await add({ service: 'bazar', nameBn: 'মিষ্টি আলু', nameEn: 'Sweet potato' })
       await add({ service: 'bazar', nameBn: 'আলুবোখারা', isActive: false })
@@ -1497,7 +1497,7 @@ describe('Pashe Achi API (e2e)', () => {
       expect(await search('bazar', 'ALU')).toEqual(['আলু'])
       expect(await search('medicine', 'আলু')).toEqual([])
       const [napa] = (await agent.get(api('/products')).query({ service: 'medicine', q: 'PARA' }).expect(200)).body as ProductDto[]
-      expect(napa).toEqual({ id: expect.any(String), service: 'medicine', name: { bn: 'নাপা ৫০০', en: 'Napa 500' }, quantity: '1 পাতা', variety: null, company: 'Beximco', category: 'জ্বর', price: null, imageUrl: null })
+      expect(napa).toEqual({ id: expect.any(String), service: 'medicine', name: { bn: 'নাপা ৫০০', en: 'Napa 500' }, quantity: '1 পাতা', variety: null, company: 'Beximco', category: 'জ্বর', price: null, variants: [], imageUrl: null })
       await agent.get(api('/products')).query({ service: 'parcel', q: 'x' }).expect(400)
       await agent.get(api('/admin/products')).expect(401)
 
@@ -1592,31 +1592,47 @@ describe('Pashe Achi API (e2e)', () => {
       await request(app.getHttpServer()).get(api(`/products/${rohu.id}/image`)).expect(404)
     })
 
-    it('starts a bazar line at its product’s price while it keeps the product’s name; staff confirm it in the quote', async () => {
+    it('prices a bazar line from its variety and amount while it keeps the product’s name; staff confirm it in the quote', async () => {
       const admin = await adminAgent()
       const add = async (body: object) => (await admin.post(api('/admin/products')).send(body).expect(201)).body as ProductDto
-      const rui = await add({ service: 'bazar', nameBn: 'রুই (দর)', nameEn: 'Rohu (price)', quantity: '1 কেজি', price: 350 })
+      const rui = await add({
+        service: 'bazar',
+        nameBn: 'রুই (দর)',
+        nameEn: 'Rohu (price)',
+        quantity: '1 কেজি',
+        variants: [{ variety: 'পুকুরের', price: 345 }, { variety: ' নদীর ', price: 480 }, { variety: 'চাষের' }],
+      })
+      // The first variety is the one app 1.0.x knows.
+      expect(rui).toMatchObject({ variety: 'পুকুরের', price: 345, variants: [{ variety: 'পুকুরের', price: 345 }, { variety: 'নদীর', price: 480 }, { variety: 'চাষের', price: null }] })
       const unpriced = await add({ service: 'bazar', nameBn: 'কাতলা (দর)' })
-      expect(rui.price).toBe(350)
-      expect(unpriced.price).toBeNull()
+      expect(unpriced).toMatchObject({ variety: null, price: null, variants: [] })
 
-      // A price is for bazar products only; history records it, and null clears it.
-      await admin.post(api('/admin/products')).send({ service: 'medicine', nameBn: 'নাপা (দর)', price: 12 }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      // Varieties are for bazar products only, each named once.
+      await admin.post(api('/admin/products')).send({ service: 'medicine', nameBn: 'নাপা (দর)', variants: [{ price: 12 }] }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
       const napa = await add({ service: 'medicine', nameBn: 'নাপা (দর)' })
-      await admin.patch(api(`/admin/products/${napa.id}`)).send({ price: 12 }).expect(400)
-      await admin.patch(api(`/admin/products/${napa.id}`)).send({ price: null }).expect(200)
-      expect((await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ price: 400 }).expect(200)).body.price).toBe(400)
-      expect((await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ price: null }).expect(200)).body.price).toBeNull()
+      await admin.patch(api(`/admin/products/${napa.id}`)).send({ variants: [{ price: 12 }] }).expect(400)
+      await admin.patch(api(`/admin/products/${napa.id}`)).send({ variants: [] }).expect(200)
+      await admin
+        .patch(api(`/admin/products/${unpriced.id}`))
+        .send({ variants: [{ variety: 'নদীর' }, { variety: 'নদীর ', price: 1 }] })
+        .expect(400)
+        .expect(res => expect(res.body.code).toBe('product.variety_twice'))
+
+      // A patch with varieties replaces them, in the order sent; one without leaves them. History shows the list as text.
+      const sized = await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ variants: [{ variety: 'বড়', price: 400 }, { price: 300 }] }).expect(200)
+      expect(sized.body.variants).toEqual([{ variety: 'বড়', price: 400 }, { variety: null, price: 300 }])
+      expect((await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ sortOrder: 3 }).expect(200)).body.variants).toHaveLength(2)
+      expect((await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ variants: [] }).expect(200)).body).toMatchObject({ variety: null, price: null, variants: [] })
       const changes = ((await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${unpriced.id}`)).expect(200)).body.items as { changes: { field: string; from: unknown; to: unknown }[] }[])
         .flatMap(entry => entry.changes)
-        .filter(change => change.field === 'price')
+        .filter(change => change.field === 'variants')
       expect(changes).toEqual([
-        { field: 'price', from: 400, to: null },
-        { field: 'price', from: null, to: 400 },
+        { field: 'variants', from: 'বড় ৳400, ৳300', to: null },
+        { field: 'variants', from: null, to: 'বড় ৳400, ৳300' },
       ])
 
       const { agent } = await signup('01712000067')
-      expect(((await agent.get(api('/products')).query({ service: 'bazar', q: 'রুই (দর)' }).expect(200)).body as ProductDto[])[0]?.price).toBe(350)
+      expect(((await agent.get(api('/products')).query({ service: 'bazar', q: 'রুই (দর)' }).expect(200)).body as ProductDto[])[0]?.variants).toHaveLength(3)
       const order = await agent
         .post(api('/orders/bazar'))
         .send({
@@ -1624,18 +1640,24 @@ describe('Pashe Achi API (e2e)', () => {
           contactMobile: '01712000067',
           schedule,
           items: [
-            // Picked, in either language: the line starts at the product's price.
-            { name: 'রুই (দর)', quantity: '500 গ্রাম', productId: rui.id },
-            { name: 'Rohu (price)', quantity: '1 কেজি', productId: rui.id },
+            // Picked, in either language: the variety's price times the amount (no variety: the first).
+            { name: 'রুই (দর)', quantity: '2 কেজি', variety: 'পুকুরের', productId: rui.id },
+            { name: 'Rohu (price)', quantity: '৫০০ গ্রাম', variety: 'নদীর', productId: rui.id },
+            { name: 'রুই (দর)', quantity: 'আধা কেজি', productId: rui.id },
+            { name: 'রুই (দর)', quantity: '2', variety: 'পুকুরের', productId: rui.id },
+            // An amount it can't read, a variety without a price, one the product doesn't have: staff price them.
+            { name: 'রুই (দর)', quantity: 'বড় দেখে', variety: 'পুকুরের', productId: rui.id },
+            { name: 'রুই (দর)', quantity: '1 কেজি', variety: 'চাষের', productId: rui.id },
+            { name: 'রুই (দর)', quantity: '1 কেজি', variety: 'দেশি', productId: rui.id },
             // Renamed after picking, a typed item, a product with no price, an unknown id, a price sent: none is priced.
-            { name: 'ইলিশ', quantity: '1 টা', productId: rui.id },
+            { name: 'ইলিশ', quantity: '1 কেজি', variety: 'পুকুরের', productId: rui.id },
             { name: 'আলু', quantity: '1 কেজি' },
             { name: 'কাতলা (দর)', quantity: '1 কেজি', productId: unpriced.id },
             { name: 'রুই (দর)', quantity: '1 কেজি', productId: 'prod_missing', price: 1 },
           ],
         })
         .expect(201)
-      expect(order.body.items.map((item: { price: number | null }) => item.price)).toEqual([350, 350, null, null, null, null])
+      expect(order.body.items.map((item: { price: number | null }) => item.price)).toEqual([690, 240, 173, 690, null, null, null, null, null, null, null])
       // The bill stays the fees until staff send the price.
       expect(order.body).toMatchObject({ status: 'PENDING', itemsTotal: 0, canConfirm: false })
 

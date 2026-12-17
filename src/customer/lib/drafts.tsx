@@ -3,6 +3,8 @@
 import type { ProductDto } from '@/shared'
 import { createContext, type Dispatch, type SetStateAction, useContext, useEffect, useReducer, useState } from 'react'
 
+import { productRowKeys } from './product-rows'
+
 const DraftsContext = createContext<Map<string, unknown> | null>(null)
 
 /**
@@ -16,18 +18,18 @@ export function DraftsProvider({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * A bazar list row from outside the form: an item and, from a product, its usual quantity and
- * variety, its id and its price (the দর box; the order line starts from it).
+ * A bazar list row from outside the form: an item and, from a product, its usual quantity and first
+ * variety, plus what its price needs (lib/product-rows.ts: the দর box shows it, and the order line
+ * starts from it).
  */
-export type BazarItem = { name: string; quantity?: string; variety?: string; productId?: string; price?: string }
+export type BazarItem = { name: string; quantity?: string; variety?: string; productId?: string; unit?: string; variants?: string }
 
 /** The row a product becomes on the bazar list, named in the page's language. */
 export const productItem = (product: ProductDto, name: string): BazarItem => ({
   name,
-  productId: product.id,
+  ...productRowKeys(product),
   ...(product.quantity ? { quantity: product.quantity } : {}),
   ...(product.variety ? { variety: product.variety } : {}),
-  ...(product.price !== null ? { price: String(product.price) } : {}),
 })
 
 const PENDING_BAZAR_ITEMS = 'bazar:pending'

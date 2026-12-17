@@ -294,8 +294,16 @@ void main() {
       // A server from before categories sends no count: the tile keeps its old tap.
       expect(HomeCategory.fromJson({'id': 'c', 'name': {'bn': 'আরও', 'en': 'More'}, 'tone': 'neutral', 'addsItem': false}).productCount, 0);
 
-      expect(productRow(page.products.first, 'রুই'), {'name': 'রুই', 'quantity': '1 কেজি', 'variety': 'দেশি'});
-      expect(productRow(page.products.last, 'ইলিশ'), {'name': 'ইলিশ'});
+      // With what its price needs (a server from before varieties: its one variety, no price).
+      expect(productRow(page.products.first, 'রুই'), {
+        'name': 'রুই',
+        'quantity': '1 কেজি',
+        'variety': 'দেশি',
+        'productId': 'p1',
+        'unit': '1 কেজি',
+        'variants': '[{"variety":"দেশি","price":null}]',
+      });
+      expect(productRow(page.products.last, 'ইলিশ'), {'name': 'ইলিশ', 'productId': 'p2', 'unit': '', 'variants': '[]'});
       const draft = BazarDraft(rows: [{'name': ' রুই '}, {'name': ''}, {'quantity': '1'}, {'name': 'আলু'}]);
       expect(bazarNames(draft), {'রুই', 'আলু'});
     });

@@ -76,6 +76,7 @@ export const MESSAGES = {
   'delivery.name': { bn: 'ডেলিভারির ধরনের বাংলা ও ইংরেজি নাম দিন।', en: 'Enter the delivery type’s name in Bangla and English.' },
   'product.name': { bn: 'পণ্যের নাম দিন।', en: 'Enter the product’s name.' },
   'product.name_taken': { bn: 'এই নামে এই সেবায় আরেকটি পণ্য আছে।', en: 'This service already has a product with this name.' },
+  'product.variety_twice': { bn: 'একই জাত দুবার দেওয়া হয়েছে।', en: 'Each variety can be listed only once.' },
   'product.category_missing': { bn: 'এই ক্যাটাগরিটি আর নেই। পেজটি রিফ্রেশ করে আরেকটি বেছে নিন।', en: 'That category no longer exists. Refresh the page and choose another.' },
   'hours.invalid': { bn: 'প্রতিটি সময়ের শুরু ও শেষ দিন; শেষ হবে শুরুর পরে, আর দুটি সময় একটার ওপর আরেকটা পড়বে না।', en: 'Give each window a start and a later end, without overlapping another window.' },
   'range.invalid': { bn: 'তারিখ ঠিকভাবে দিন: শেষ তারিখ শুরুর আগে হবে না, আজকের পরে হবে না, আর সময়কাল এক বছরের বেশি হবে না।', en: 'Check the dates: the end cannot be before the start or after today, and the period can be at most a year.' },

@@ -245,6 +245,7 @@ export const AUDIT_FIELD_LABELS: Record<string, Text> = {
   category: { bn: 'ক্যাটাগরি', en: 'Category' },
   keywords: { bn: 'অন্য নাম/বানান', en: 'Other names / spellings' },
   price: { bn: 'দর', en: 'Price' },
+  variants: { bn: 'জাত ও দর', en: 'Varieties and prices' },
   homeCategory: { bn: 'বাজারের ক্যাটাগরি', en: 'Bazar category' },
 }
 

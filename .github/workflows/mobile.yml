@@ -5,13 +5,14 @@
 name: Mobile app
 
 on:
+  # The app's bazar price test also runs the shared cases in src/shared/bazar-price.cases.json.
   push:
     branches: [main]
-    paths: ['mobile/**', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', 'src/shared/bazar-price.cases.json', '.github/workflows/mobile.yml']
     # A tag such as app-v1.0.1 also publishes kingfisher.apk as a GitHub Release.
     tags: ['app-v*']
   pull_request:
-    paths: ['mobile/**', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', 'src/shared/bazar-price.cases.json', '.github/workflows/mobile.yml']
   workflow_dispatch:
     inputs:
       ios:

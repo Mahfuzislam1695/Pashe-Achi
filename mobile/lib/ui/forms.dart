@@ -2,11 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/bazar_price.dart';
 import '../core/delivery_hours.dart';
 import '../core/domain.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/product_rows.dart';
 import '../core/session.dart';
 import '../core/validation.dart';
 import 'lucide.dart';
@@ -28,9 +30,11 @@ class LineColumn {
 }
 
 /// The bazar and medicine lists (the website's components/line-table.tsx): at least three rows, a
-/// greyed price box that staff fill in (a picked bazar product shows its price there), and "add
-/// more" always shown, enabled once the last row's required boxes are filled. With [suggest], the
-/// name box suggests the products staff set up.
+/// greyed price box that staff fill in, and "add more" always shown, enabled once the last row's
+/// required boxes are filled. With [suggest], the name box suggests the products staff set up. On a
+/// bazar row picked from them, a tap on the quantity or variety box offers quick picks with their
+/// prices ([_ChoiceField]), and the price box shows the row's price (the variety's price times the
+/// amount), or the variety's rate while the amount can't be read.
 class LineTable extends StatefulWidget {
   const LineTable({
     super.key,
@@ -60,6 +64,9 @@ class LineTable extends StatefulWidget {
 class _LineTableState extends State<LineTable> {
   /// Always at least this many rows on screen; empty ones are ignored when the order is sent.
   static const _minRows = 3;
+
+  /// The row number's column.
+  static const _numberWidth = 22.0;
 
   final _controllers = <List<TextEditingController>>[];
 
@@ -114,32 +121,73 @@ class _LineTableState extends State<LineTable> {
 
   void _edit(int row, String key, String value) {
     final rows = [for (final r in _rows) {...r}];
-    rows[row][key] = value;
     // The customer's own text in the item box is no longer the picked product, nor its price.
-    if (key == 'name') {
-      rows[row]
-        ..remove('productId')
-        ..remove('price');
-    }
+    rows[row] = key == 'name' ? {...dropProduct(rows[row]), 'name': value} : {...rows[row], key: value};
     widget.onChanged(rows);
   }
 
-  /// A suggested product: its name in the app's language, its id and price (the দর box), and its
-  /// quantity, variety, company and category in this table's boxes that are still empty (the
-  /// customer's own text stays).
+  /// A suggested product: its name in the app's language, what its price needs (core/product_rows.dart),
+  /// and its quantity, first variety, company and category in this table's boxes that are still empty
+  /// (the customer's own text stays).
   void _pick(int row, Product product, String name) {
     final rows = [for (final r in _rows) {...r}];
-    rows[row]['name'] = name;
-    rows[row]['productId'] = product.id;
-    if (product.price == null) {
-      rows[row].remove('price');
-    } else {
-      rows[row]['price'] = '${product.price}';
-    }
+    rows[row] = {...dropProduct(rows[row]), 'name': name, ...productRowKeys(product)};
     for (final MapEntry(:key, :value) in product.fills.entries) {
       if (widget.columns.any((column) => column.key == key) && (rows[row][key] ?? '').trim().isEmpty) rows[row][key] = value;
     }
     widget.onChanged(rows);
+  }
+
+  /// One numbered row. A bazar row picked from the products gets quick picks and its price.
+  Widget _row(L10n l, int i, Map<String, String> row, Widget Function(int flex, Widget child) cell, int priceFlex) {
+    final product = widget.suggest == ServiceId.bazar ? rowProduct(row) : null;
+    final price = product == null ? null : rowPrice(row);
+    final variantPrice = product == null ? null : pickVariant(product.variants, row['variety'])?.price;
+    // A price known for the variety but not the amount ("বড় দেখে"): the rate, for staff to price the line.
+    final shown = price != null ? '৳$price' : (product != null && variantPrice != null ? rateLabel(variantPrice, product.quantity) : null);
+    final varieties = product == null ? const <_Choice>[] : _varietyPicks(product, row, l.t('দর পরে', 'priced later'));
+    final item = (row['name'] ?? '').trim();
+    Widget box(int j) {
+      final column = widget.columns[j];
+      if (widget.suggest != null && column.key == 'name') {
+        return _ProductField(
+          service: widget.suggest!,
+          controller: _controllers[i][j],
+          decoration: _boxDecoration(column.hint),
+          onChanged: (value) => _edit(i, 'name', value),
+          onPicked: (picked, name) => _pick(i, picked, name),
+        );
+      }
+      if (product != null && (column.key == 'quantity' || (column.key == 'variety' && varieties.isNotEmpty))) {
+        return _ChoiceField(
+          controller: _controllers[i][j],
+          decoration: _boxDecoration(column.hint),
+          title: item.isEmpty ? column.label : '${column.label} · $item',
+          choices: column.key == 'quantity' ? _quantityPicks(product, row) : varieties,
+          onChanged: (value) => _edit(i, column.key, value),
+        );
+      }
+      return TextField(
+        controller: _controllers[i][j],
+        onChanged: (value) => _edit(i, column.key, value),
+        style: const TextStyle(fontSize: 13),
+        textInputAction: TextInputAction.next,
+        decoration: _boxDecoration(column.hint),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          SizedBox(width: _numberWidth, child: Text(l.rowNumber(i), style: const TextStyle(fontSize: 12, color: Kf.muted, fontWeight: FontWeight.w600))),
+          for (var j = 0; j < widget.columns.length; j++) cell(widget.columns[j].flex, box(j)),
+          // Staff price every line; the customer never sends prices. A picked bazar product shows its
+          // price here, which the order line starts from.
+          cell(priceFlex, _priceBox(widget.priceLabel, shown, rate: price == null)),
+        ],
+      ),
+    );
   }
 
   bool get _lastComplete {
@@ -154,7 +202,6 @@ class _LineTableState extends State<LineTable> {
         final l = ref.watch(l10nProvider);
         final tone = widget.tone;
         final rows = _rows;
-        const numberWidth = 22.0;
         const priceFlex = 8;
         Widget cell(int flex, Widget child) => Expanded(flex: flex, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: child));
         // Headings wrap between words; a one-word heading too wide for its column ("Quantity")
@@ -171,43 +218,13 @@ class _LineTableState extends State<LineTable> {
               decoration: BoxDecoration(color: tone.soft, borderRadius: BorderRadius.circular(10), border: Border.all(color: tone.line)),
               child: Row(
                 children: [
-                  const SizedBox(width: numberWidth),
+                  const SizedBox(width: _numberWidth),
                   for (final column in widget.columns) cell(column.flex, heading(column.label)),
                   cell(priceFlex, heading(widget.priceLabel)),
                 ],
               ),
             ),
-            for (var i = 0; i < rows.length && i < _controllers.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  children: [
-                    SizedBox(width: numberWidth, child: Text(l.rowNumber(i), style: const TextStyle(fontSize: 12, color: Kf.muted, fontWeight: FontWeight.w600))),
-                    for (var j = 0; j < widget.columns.length; j++)
-                      cell(
-                        widget.columns[j].flex,
-                        widget.suggest != null && widget.columns[j].key == 'name'
-                            ? _ProductField(
-                                service: widget.suggest!,
-                                controller: _controllers[i][j],
-                                decoration: _boxDecoration(widget.columns[j].hint),
-                                onChanged: (value) => _edit(i, 'name', value),
-                                onPicked: (product, name) => _pick(i, product, name),
-                              )
-                            : TextField(
-                                controller: _controllers[i][j],
-                                onChanged: (value) => _edit(i, widget.columns[j].key, value),
-                                style: const TextStyle(fontSize: 13),
-                                textInputAction: TextInputAction.next,
-                                decoration: _boxDecoration(widget.columns[j].hint),
-                              ),
-                      ),
-                    // Staff price every line; the customer never sends prices. A picked bazar
-                    // product shows its price here, which the order line starts from.
-                    cell(priceFlex, _priceBox(widget.priceLabel, rows[i]['price'])),
-                  ],
-                ),
-              ),
+            for (var i = 0; i < rows.length && i < _controllers.length; i++) _row(l, i, rows[i], cell, priceFlex),
             // Always shown; enabled once the last row's required boxes are filled.
             Align(
               alignment: Alignment.centerLeft,
@@ -224,10 +241,42 @@ class _LineTableState extends State<LineTable> {
   }
 }
 
-/// A line table's price box: never typed into. Empty it shows a muted ৳; with a picked product's
-/// price, the amount (shrunk to fit the narrow column).
-Widget _priceBox(String label, String? price) {
-  final priced = (price ?? '').trim().isNotEmpty;
+/// A quick pick: the text it puts in the box, what it costs or is ([hint]), and whether the box already says it.
+typedef _Choice = ({String value, String? hint, bool current});
+
+/// The quantity box's quick picks for a picked product (500 গ্রাম, 1 কেজি, 2 কেজি …), each with its
+/// price for the row's variety.
+List<_Choice> _quantityPicks(PricedProduct product, Map<String, String> row) {
+  final asked = quantityFactor(row['quantity'], product.quantity);
+  return [
+    for (final value in quantityChoices(product.quantity))
+      (
+        value: value,
+        hint: switch (bazarLinePrice(product, quantity: value, variety: row['variety'])) {
+          final int price => '৳$price',
+          null => null,
+        },
+        current: asked != null && quantityFactor(value, product.quantity) == asked,
+      ),
+  ];
+}
+
+/// The variety box's quick picks: the product's named varieties, each with its price for the product's quantity.
+List<_Choice> _varietyPicks(PricedProduct product, Map<String, String> row, String later) => [
+  for (final variant in product.variants)
+    if ((variant.variety ?? '').isNotEmpty)
+      (
+        value: variant.variety!,
+        hint: variant.price == null ? later : rateLabel(variant.price!, product.quantity),
+        current: varietyKey(variant.variety) == varietyKey(row['variety']),
+      ),
+];
+
+/// A line table's price box: never typed into. Empty it shows a muted ৳; with a picked product, its
+/// price (shrunk to fit the narrow column), or muted, the variety's rate ([rate]) while the amount
+/// can't be read.
+Widget _priceBox(String label, String? text, {bool rate = false}) {
+  final priced = (text ?? '').isNotEmpty;
   final box = Container(
     height: 44,
     alignment: Alignment.center,
@@ -240,11 +289,126 @@ Widget _priceBox(String label, String? price) {
     child: priced
         ? FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text('৳$price', style: const TextStyle(color: Kf.ink, fontWeight: FontWeight.w600, fontSize: 13)),
+            child: Text(
+              text!,
+              style: rate ? const TextStyle(color: Kf.muted, fontWeight: FontWeight.w500, fontSize: 12) : const TextStyle(color: Kf.ink, fontWeight: FontWeight.w600, fontSize: 13),
+            ),
           )
         : const Text('৳', style: TextStyle(color: Kf.muted3)),
   );
-  return priced ? Semantics(label: '$label ৳$price', excludeSemantics: true, child: box) : ExcludeSemantics(child: box);
+  return priced ? Semantics(label: '$label $text', excludeSemantics: true, child: box) : ExcludeSemantics(child: box);
+}
+
+/// A picked bazar product's quantity or variety box (the website's ChoiceInput; owner's request:
+/// quick picks). A tap opens a sheet of choices with their prices, big enough to tap in a narrow
+/// column; "নিজে লিখুন" closes it and lets the customer type in the box instead.
+class _ChoiceField extends ConsumerStatefulWidget {
+  const _ChoiceField({required this.controller, required this.decoration, required this.title, required this.choices, required this.onChanged});
+
+  final TextEditingController controller;
+  final InputDecoration decoration;
+
+  /// The sheet's heading: the column and the item ("পরিমাণ · রুই মাছ").
+  final String title;
+  final List<_Choice> choices;
+  final ValueChanged<String> onChanged;
+
+  @override
+  ConsumerState<_ChoiceField> createState() => _ChoiceFieldState();
+}
+
+class _ChoiceFieldState extends ConsumerState<_ChoiceField> {
+  final _focus = FocusNode();
+
+  /// After "নিজে লিখুন": the box takes typing until it loses focus.
+  bool _typing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _typing) setState(() => _typing = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open() async {
+    final l = ref.read(l10nProvider);
+    // null: the sheet was closed; '': type it instead.
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+                child: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Kf.navy)),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final choice in widget.choices)
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                        selected: choice.current,
+                        title: Text(choice.value, style: TextStyle(fontWeight: choice.current ? FontWeight.w700 : FontWeight.w500, color: choice.current ? Kf.navy : Kf.ink)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (choice.hint != null) Text(choice.hint!, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.muted)),
+                            if (choice.current) ...[const SizedBox(width: 10), const Icon(LucideIcons.check, size: 18, color: Kf.navy)],
+                          ],
+                        ),
+                        onTap: () => Navigator.of(context).pop(choice.value),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                child: TextButton(onPressed: () => Navigator.of(context).pop(''), child: Text(l.t('নিজে লিখুন', 'Type it yourself'))),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || picked == null) return;
+    if (picked.isNotEmpty) {
+      widget.onChanged(picked);
+      return;
+    }
+    // Typing: the box becomes editable, then takes focus again so the keyboard opens.
+    _focus.unfocus();
+    setState(() => _typing = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: widget.controller,
+    focusNode: _focus,
+    readOnly: !_typing,
+    showCursor: _typing,
+    onTap: _typing ? null : _open,
+    onChanged: widget.onChanged,
+    style: const TextStyle(fontSize: 13),
+    textInputAction: TextInputAction.next,
+    decoration: widget.decoration,
+  );
 }
 
 /// A line table box.

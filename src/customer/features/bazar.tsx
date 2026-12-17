@@ -11,6 +11,7 @@ import { BillSummary, ConfirmButton, Field, ServiceCard } from '@/customer/compo
 import { api } from '@/customer/lib/api'
 import { useDraft, useTakeBazarItems } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
+import { rowPrice } from '@/customer/lib/product-rows'
 import { errorCode, usePlaceOrder, useSession } from '@/customer/lib/queries'
 import { BazarCategories } from './category'
 
@@ -46,11 +47,14 @@ export function BazarScreen() {
   ]
   const deliveryOptions = catalog.deliveryOptions.bazar
   const delivery = pickDeliveryOption(deliveryOptions, draft.deliveryOptionId)
-  // The customer sends the list; staff send the prices. A row picked from the products shows that
-  // product's price (its usual quantity's), so the bill adds those up as an estimate, and the rest
-  // comes with the staff's price. The delivery charge is the chosen type's.
+  // The customer sends the list; staff send the prices. A row picked from the products shows its
+  // price (the variety's price times the amount), so the bill adds those up as an estimate, and the
+  // rest comes with the staff's price. The delivery charge is the chosen type's.
   const started = draft.rows.filter(isRowStarted)
-  const known = started.flatMap(row => (row.price?.trim() ? [row.price] : []))
+  const known = started.flatMap(row => {
+    const price = rowPrice(row)
+    return price === null ? [] : [price]
+  })
   const priced: 'none' | 'some' | 'all' = known.length === 0 ? 'none' : known.length === started.length ? 'all' : 'some'
   const bill = calcBazar(catalog.pricing, known, delivery?.fee)
   const check = validateForm(

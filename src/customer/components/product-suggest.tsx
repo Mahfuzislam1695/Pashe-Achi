@@ -31,9 +31,54 @@ export function ProductThumb({ product, className }: { product: Pick<ProductDto,
   )
 }
 
-/** What a suggestion shows under its name: "1 কেজি · দেশি · ৳350" or "Beximco · জ্বর". */
-export const productDetails = (product: ProductDto) =>
-  [product.quantity, product.variety, product.company, product.category, product.price === null ? null : `৳${product.price}`].filter(Boolean).join(' · ')
+/**
+ * What a suggestion shows under its name: "1 কেজি · দেশি · ৳350", "1 কেজি · ৳300–৳480" (a product
+ * with several varieties, the cheapest to the dearest) or "1 পাতা · Beximco · জ্বর".
+ */
+export function productDetails(product: ProductDto) {
+  const prices = product.variants.flatMap(variant => (variant.price === null ? [] : [variant.price]))
+  const [low, high] = [Math.min(...prices), Math.max(...prices)]
+  const price = !prices.length ? null : low === high ? `৳${low}` : `৳${low}–৳${high}`
+  const variety = product.variants.length === 1 ? product.variants[0]?.variety : null
+  return [product.quantity, variety, product.company, product.category, price].filter(Boolean).join(' · ')
+}
+
+/**
+ * The list half of a combobox: which option is highlighted, ↑/↓ to move, Enter to pick, Esc to close.
+ * The item boxes (ProductSuggestInput) and the quantity and variety boxes (ChoiceInput) share it.
+ */
+export function useListbox<T>(onPick: (item: T) => void) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const pick = (item: T) => {
+    onPick(item)
+    setOpen(false)
+    setActive(-1)
+  }
+  /** `shown`: whether the list is on screen now. */
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>, items: readonly T[], shown: boolean) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!shown) return setOpen(true)
+      event.preventDefault()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setActive(current => (current + step + items.length) % items.length)
+    } else if (event.key === 'Enter' && shown && active >= 0) {
+      const item = items[active]
+      if (item === undefined) return
+      event.preventDefault()
+      pick(item)
+    } else if (event.key === 'Escape' && shown) {
+      event.preventDefault()
+      setOpen(false)
+    }
+  }
+  /** Typing shows the list again, with nothing highlighted. */
+  const reopen = () => {
+    setOpen(true)
+    setActive(-1)
+  }
+  return { open, setOpen, active, setActive, pick, onKeyDown, reopen }
+}
 
 /**
  * The item box of the bazar and medicine lists: a plain text box that suggests the products staff
@@ -57,34 +102,12 @@ export function ProductSuggestInput({
 }) {
   const { text } = useLang()
   const listId = useId()
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(-1)
+  const { open, setOpen, active, setActive, pick, onKeyDown, reopen } = useListbox(onPick)
   const query = useDebounced(value.trim(), DEBOUNCE_MS)
   const suggestions = useProductSuggestions(service, open ? query : '')
   // A list that is just the box's own text adds nothing.
   const items = (suggestions.data ?? []).filter(product => text(product.name) !== value.trim() || productDetails(product))
   const shown = open && query.length > 0 && value.trim().length > 0 && items.length > 0
-
-  const pick = (product: ProductDto) => {
-    onPick(product)
-    setOpen(false)
-    setActive(-1)
-  }
-
-  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (!shown) return setOpen(true)
-      event.preventDefault()
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      setActive(current => (current + step + items.length) % items.length)
-    } else if (event.key === 'Enter' && shown && active >= 0 && items[active]) {
-      event.preventDefault()
-      pick(items[active])
-    } else if (event.key === 'Escape' && shown) {
-      event.preventDefault()
-      setOpen(false)
-    }
-  }
 
   return (
     <div className="suggest">
@@ -101,12 +124,11 @@ export function ProductSuggestInput({
         value={value}
         onChange={event => {
           onChange(event.target.value)
-          setOpen(true)
-          setActive(-1)
+          reopen()
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        onKeyDown={onKeyDown}
+        onKeyDown={event => onKeyDown(event, items, shown)}
       />
       {shown && (
         <ul className="suggest-list" id={listId} role="listbox" aria-label={label}>

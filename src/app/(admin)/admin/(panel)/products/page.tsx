@@ -5,6 +5,7 @@ import {
   can,
   LIST_SERVICES,
   type ListService,
+  MAX_PRODUCT_VARIANTS,
   type MessageCode,
   productSchema,
   SERVICE_LABELS,
@@ -13,7 +14,7 @@ import {
   validateForm,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Eye, EyeOff, Package, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
+import { ArrowUp, Eye, EyeOff, Package, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
 import { Suspense, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -28,17 +29,20 @@ import { queryKeys, useCurrentAdmin, useProductCategories, useProducts, useProdu
 import { pick, useUrlFilters } from '@/admin/lib/url-state'
 import { cn, errorCode } from '@/admin/lib/utils'
 
+/** One variety row of the form; `price` '' leaves that variety for staff to price in each order. */
+type VariantDraft = { variety: string; price: string }
+const EMPTY_VARIANT: VariantDraft = { variety: '', price: '' }
+
 type Draft = {
   service: ListService
   nameBn: string
   nameEn: string
   quantity: string
-  variety: string
   company: string
   category: string
   keywords: string
-  /** Bazar: the price (৳) for the quantity; '' for none. */
-  price: string
+  /** Bazar: its varieties with their prices for the quantity, the first being the default; at least one row. */
+  variants: VariantDraft[]
   /** Bazar: the Home category tile it is listed under; '' for none. */
   homeCategoryId: string
   sortOrder: string
@@ -50,11 +54,10 @@ const emptyDraft = (service: ListService, homeCategoryId = ''): Draft => ({
   nameBn: '',
   nameEn: '',
   quantity: '',
-  variety: '',
   company: '',
   category: '',
   keywords: '',
-  price: '',
+  variants: [EMPTY_VARIANT],
   homeCategoryId: service === 'bazar' ? homeCategoryId : '',
   sortOrder: '0',
   isActive: true,
@@ -65,22 +68,27 @@ const draftOf = (product: AdminProductDto): Draft => ({
   nameBn: product.nameBn,
   nameEn: product.nameEn ?? '',
   quantity: product.quantity ?? '',
-  variety: product.variety ?? '',
   company: product.company ?? '',
   category: product.category ?? '',
   keywords: product.keywords ?? '',
-  price: product.price === null ? '' : String(product.price),
+  variants: product.variants.length ? product.variants.map(variant => ({ variety: variant.variety ?? '', price: variant.price === null ? '' : String(variant.price) })) : [EMPTY_VARIANT],
   homeCategoryId: product.homeCategoryId ?? '',
   sortOrder: String(product.sortOrder),
   isActive: product.isActive,
 })
 
-/** The boxes a service's list has: bazar has a variety and a price, medicine a company and a category. */
+/** The variety rows with something in them; an empty price is null (staff price that variety in each order). */
+const variantsOf = (draft: Draft) =>
+  draft.variants
+    .filter(variant => variant.variety.trim() || variant.price.trim())
+    .map(variant => ({ variety: variant.variety, price: variant.price.trim() === '' ? null : toAmount(variant.price) }))
+
+/** The boxes a service's list has: bazar has varieties with prices, medicine a company and a category. */
 const bodyOf = (draft: Draft) => ({
   nameBn: draft.nameBn,
   nameEn: draft.nameEn,
   quantity: draft.quantity,
-  ...(draft.service === 'bazar' ? { variety: draft.variety, price: draft.price.trim() === '' ? null : toAmount(draft.price), homeCategoryId: draft.homeCategoryId || null } : { company: draft.company, category: draft.category }),
+  ...(draft.service === 'bazar' ? { variants: variantsOf(draft), homeCategoryId: draft.homeCategoryId || null } : { company: draft.company, category: draft.category }),
   keywords: draft.keywords,
   sortOrder: draft.sortOrder.trim() === '' ? 0 : toAmount(draft.sortOrder),
   isActive: draft.isActive,
@@ -88,9 +96,10 @@ const bodyOf = (draft: Draft) => ({
 
 /**
  * Products (পণ্য): what the bazar and medicine lists suggest as the customer types an item, and (bazar,
- * with a category) what a Home category's page lists, with an optional picture. A bazar product may
- * have a price for its quantity: customers see it in the দর box, and the order line starts from it;
- * staff still confirm every line in the quote. Catalog's permissions cover them.
+ * with a category) what a Home category's page lists, with an optional picture. A bazar product has
+ * varieties, each with an optional price for its quantity: customers pick one, the দর box shows its
+ * price times the amount, and the order line starts from it; staff still confirm every line in the
+ * quote. Catalog's permissions cover them.
  */
 export default function ProductsPage() {
   const { t } = useLang()
@@ -117,8 +126,8 @@ function Products() {
       <PageHeader
         title={t('পণ্য', 'Products')}
         subtitle={t(
-          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের পণ্যের দর দিলে গ্রাহক পণ্যটি বাছলে দর ঘরে তা দেখেন, আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়।',
-          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. A bazar product’s price shows in the customer’s price box when they pick it and starts that order’s price; each order is still priced from its page.',
+          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের পণ্যের প্রতিটি জাতের দর দেওয়া যায়: গ্রাহক জাত ও পরিমাণ বাছলে দর ঘরে মোট দাম দেখেন (২ কেজি নিলে দ্বিগুণ), আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়।',
+          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. Each variety of a bazar product can have a price: when a customer picks the variety and quantity, their price box shows the total (twice for 2 kg), which starts that order’s price; each order is still priced from its page.',
         )}
         actions={
           editable && editing === null ? (
@@ -177,8 +186,14 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
     },
   })
 
+  /** "1 কেজি · পুকুরের ৳345 · নদীর ৳480", "1 পাতা · Beximco · জ্বর". */
   const details = (product: AdminProductDto) =>
-    [product.quantity, product.service === 'bazar' ? product.variety : product.company, product.service === 'medicine' ? product.category : null, product.price === null ? null : `৳${product.price}`]
+    [
+      product.quantity,
+      ...(product.service === 'bazar'
+        ? product.variants.map(variant => [variant.variety, variant.price === null ? null : `৳${variant.price}`].filter(Boolean).join(' '))
+        : [product.company, product.category]),
+    ]
       .filter(Boolean)
       .join(' · ')
 
@@ -302,6 +317,77 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
 }
 
 /**
+ * জাত ও দর: a bazar product's varieties, each with its price for the product's quantity (রুই মাছ, 1
+ * কেজি: পুকুরের 345, নদীর 480). The first is the one a customer's pick starts with; ↑ moves a variety
+ * up. An empty price leaves that variety for staff to price in each order.
+ */
+function VariantRows({ variants, quantity, onChange }: { variants: VariantDraft[]; quantity: string; onChange: (variants: VariantDraft[]) => void }) {
+  const { t } = useLang()
+  // "প্রতি 1 কেজি" / "per 1 kg": what every price here is for.
+  const per = quantity.trim() ? t(`প্রতি ${quantity.trim()}`, `per ${quantity.trim()}`) : t('ওপরের পরিমাণ হিসেবে', 'for the quantity above')
+  const set = (index: number, patch: Partial<VariantDraft>) => onChange(variants.map((variant, i) => (i === index ? { ...variant, ...patch } : variant)))
+  const moveUp = (index: number) => onChange(variants.map((variant, i) => (i === index - 1 ? variants[index]! : i === index ? variants[index - 1]! : variant)))
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="mb-1.5 text-xs font-semibold text-muted">{t('জাত ও দর', 'Varieties and prices')}</legend>
+      {variants.map((variant, index) => (
+        // Rows are edited in place, added at the end and moved by swapping, so the index is a fine key.
+        <div key={index} className="grid grid-cols-[minmax(0,1fr)_7.5rem_auto_auto] items-center gap-2">
+          <Input
+            aria-label={t(`জাত ${index + 1}`, `Variety ${index + 1}`)}
+            value={variant.variety}
+            maxLength={80}
+            onChange={e => set(index, { variety: e.target.value })}
+            placeholder={index === 0 ? t('যেমন: পুকুরের', 'e.g. Pond') : t('যেমন: নদীর', 'e.g. River')}
+          />
+          <div className="relative">
+            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted" aria-hidden="true">
+              ৳
+            </span>
+            <Input
+              aria-label={t(`জাত ${index + 1}-এর দর (${per})`, `Variety ${index + 1} price (${per})`)}
+              className="pl-7 tabular-nums"
+              type="number"
+              min={0}
+              step={1}
+              inputMode="numeric"
+              value={variant.price}
+              onChange={e => set(index, { price: e.target.value })}
+              placeholder={index === 0 ? '345' : t('দর', 'Price')}
+            />
+          </div>
+          <Button size="icon" variant="ghost" aria-label={t(`জাত ${index + 1} ওপরে নিন`, `Move variety ${index + 1} up`)} title={t('ওপরে নিন', 'Move up')} disabled={index === 0} onClick={() => moveUp(index)}>
+            <ArrowUp className="size-4" />
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={t(`জাত ${index + 1} মুছুন`, `Remove variety ${index + 1}`)}
+            title={t('মুছুন', 'Remove')}
+            disabled={variants.length === 1}
+            onClick={() => onChange(variants.filter((_, i) => i !== index))}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      ))}
+      <div>
+        <Button size="sm" variant="secondary" disabled={variants.length >= MAX_PRODUCT_VARIANTS} onClick={() => onChange([...variants, EMPTY_VARIANT])}>
+          <Plus className="size-3.5" />
+          {t('আরেকটি জাত যোগ করুন', 'Add a variety')}
+        </Button>
+      </div>
+      <p className="text-xs text-muted">
+        {t(
+          `দর ${per}। প্রথম জাতটি আগে বাছাই থাকে, গ্রাহক অন্যটি বেছে নিতে পারেন। দর খালি রাখলে সেই জাতের দাম অর্ডারে ঠিক করে পাঠাবেন।`,
+          `Prices are ${per}. The first variety is chosen at first; customers can pick another. Leave a price empty to price that variety in each order.`,
+        )}
+      </p>
+    </fieldset>
+  )
+}
+
+/**
  * Add or edit a product, with its picture (sent after the product is saved). A new one keeps the form
  * open for the next, in the same service and category.
  */
@@ -393,36 +479,28 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
             <Input value={draft.nameEn} maxLength={120} onChange={e => edit('nameEn', e.target.value)} placeholder={bazar ? 'e.g. Potato' : 'e.g. Napa 500'} />
           </Field>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label={t('পরিমান', 'Quantity')}>
-            <Input value={draft.quantity} maxLength={40} onChange={e => edit('quantity', e.target.value)} placeholder={bazar ? '১ কেজি' : '১ পাতা'} />
+        {bazar ? (
+          <Field
+            label={t('পরিমাণ (দর এই পরিমাণের)', 'Quantity (the prices are for this much)')}
+            hint={t('যেমন ১ কেজি। গ্রাহক ২ কেজি নিলে দর দ্বিগুণ, ৫০০ গ্রাম নিলে অর্ধেক হয়।', 'E.g. 1 kg. A customer taking 2 kg pays twice the price, 500 g half.')}
+            className="sm:max-w-xs"
+          >
+            <Input value={draft.quantity} maxLength={40} onChange={e => edit('quantity', e.target.value)} placeholder="১ কেজি" />
           </Field>
-          {bazar ? (
-            <Field label={t('ধরন', 'Variety')}>
-              <Input value={draft.variety} maxLength={80} onChange={e => edit('variety', e.target.value)} placeholder="দেশি" />
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label={t('পরিমান', 'Quantity')}>
+              <Input value={draft.quantity} maxLength={40} onChange={e => edit('quantity', e.target.value)} placeholder="১ পাতা" />
             </Field>
-          ) : null}
-          {bazar ? (
-            <Field
-              label={t('দর (টাকা)', 'Price (৳)')}
-              hint={t(
-                'পরিমাণের দাম, যেমন ১ কেজির। গ্রাহক পণ্য বাছলে দর ঘরে দেখবে; অর্ডারে আপনারা দাম ঠিক করে পাঠান।',
-                'The price for the quantity; customers see it in the দর box, staff confirm it in each order’s price.',
-              )}
-            >
-              <Input type="number" min={0} step={1} inputMode="numeric" value={draft.price} onChange={e => edit('price', e.target.value)} placeholder="350" />
+            <Field label={t('কোম্পানি', 'Company')}>
+              <Input value={draft.company} maxLength={80} onChange={e => edit('company', e.target.value)} placeholder="Beximco" />
             </Field>
-          ) : (
-            <>
-              <Field label={t('কোম্পানি', 'Company')}>
-                <Input value={draft.company} maxLength={80} onChange={e => edit('company', e.target.value)} placeholder="Beximco" />
-              </Field>
-              <Field label={t('ক্যাটাগরি', 'Category')}>
-                <Input value={draft.category} maxLength={80} onChange={e => edit('category', e.target.value)} placeholder={t('জ্বর', 'Fever')} />
-              </Field>
-            </>
-          )}
-        </div>
+            <Field label={t('ক্যাটাগরি', 'Category')}>
+              <Input value={draft.category} maxLength={80} onChange={e => edit('category', e.target.value)} placeholder={t('জ্বর', 'Fever')} />
+            </Field>
+          </div>
+        )}
+        {bazar && <VariantRows variants={draft.variants} quantity={draft.quantity} onChange={variants => edit('variants', variants)} />}
         <p className="-mt-1 text-xs text-muted">
           {t('গ্রাহক পণ্যটি বাছলে এগুলো লিস্টের খালি ঘরে বসে; গ্রাহক বদলাতে পারেন।', 'When a customer picks the product, these fill the empty boxes of the row; the customer can change them.')}
         </p>

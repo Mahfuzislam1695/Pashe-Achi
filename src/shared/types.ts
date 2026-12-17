@@ -424,25 +424,34 @@ export interface StaffStatsDto {
   byRole: { id: string; name: Text; isSystem: boolean; count: number }[]
 }
 
+/** One of a bazar product's varieties and its price (৳) for the product's `quantity`; null leaves it to staff. */
+export interface ProductVariantDto {
+  variety: string | null
+  price: number | null
+}
+
 /**
  * A product staff set up for the bazar or medicine list: what the item box suggests as the customer
- * types (GET /products). Picking one fills the row's empty boxes. Products have no price: staff
- * still price every line in the quote.
+ * types (GET /products). Picking one fills the row's empty boxes. A bazar product's varieties may
+ * have prices: the দর box shows the picked variety's price times the amount (`bazarLinePrice`), the
+ * order line starts from it, and staff confirm every line in the quote.
  */
 export interface ProductDto {
   id: string
   service: ListService
   /** English falls back to Bangla. */
   name: Text
-  /** The usual quantity, e.g. "1 কেজি" or "1 পাতা". */
+  /** The usual quantity, e.g. "1 কেজি" or "1 পাতা"; a bazar product's prices are for this much. */
   quantity: string | null
-  /** Bazar. */
+  /** Bazar: the first variety's (app 1.0.x reads this and `price`). */
   variety: string | null
   /** Medicine. */
   company: string | null
   category: string | null
-  /** Bazar: the price (৳) for `quantity`, shown in the দর box when picked; null when staff set none. */
+  /** Bazar: the first variety's price (৳) for `quantity`, or null. */
   price: number | null
+  /** Bazar: every variety with its price, the first being the one a pick starts with. Empty for medicine. */
+  variants: ProductVariantDto[]
   /** The uploaded picture (versioned, public), or null. */
   imageUrl: string | null
 }

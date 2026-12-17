@@ -1,3 +1,4 @@
+export * from './bazar-price'
 export * from './brand'
 export * from './delivery-hours'
 export * from './delivery-options'

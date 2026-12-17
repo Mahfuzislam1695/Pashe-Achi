@@ -9,6 +9,7 @@ import '../../core/i18n.dart';
 import '../../core/messages.dart';
 import '../../core/models.dart';
 import '../../core/pricing.dart';
+import '../../core/product_rows.dart';
 import '../../core/session.dart';
 import '../../core/validation.dart';
 import '../../ui/address_field.dart';
@@ -24,7 +25,8 @@ import 'service_frame.dart';
 /// কাঁচা বাজার (the website's features/bazar.tsx): the customer writes the list (Home's search and the
 /// category pages, also opened from the chips above the list, add rows to it, and the item box suggests
 /// the products staff set up), picks a delivery type; staff price it and the customer confirms the bill.
-/// A product picked with a price shows it in the দর box, and the bill adds those up as an estimate.
+/// A row picked from the products shows its price in the দর box (the variety's price times the amount,
+/// with quick picks for both), and the bill adds those up as an estimate.
 class BazarScreen extends ConsumerStatefulWidget {
   const BazarScreen({super.key});
 
@@ -73,7 +75,7 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
                   'name': row['name']!.trim(),
                   'quantity': row['quantity']!.trim(),
                   if ((row['variety'] ?? '').trim().isNotEmpty) 'variety': row['variety']!.trim(),
-                  // The API copies this product's price onto the line while the name is still its own.
+                  // The API prices the line from this product (variety × amount) while the name is still its own.
                   if ((row['productId'] ?? '').isNotEmpty) 'productId': row['productId']!,
                 },
             ],
@@ -104,10 +106,10 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
     final draft = ref.watch(bazarDraftProvider);
     final options = catalog.deliveryOptionsOf(ServiceId.bazar);
     final delivery = _delivery(draft, catalog);
-    // A row picked from the products carries its price: the bill adds those up as an estimate, and
-    // the rest comes with the staff's price.
+    // A row picked from the products has its price (the variety's price times the amount): the bill
+    // adds those up as an estimate, and the rest comes with the staff's price.
     final started = draft.rows.where(isRowStarted).toList();
-    final known = [for (final row in started) if ((row['price'] ?? '').trim().isNotEmpty) row['price']!];
+    final known = [for (final row in started) ?rowPrice(row)];
     final allPriced = known.isNotEmpty && known.length == started.length;
     final bill = calcBazar(catalog.pricing, known, deliveryFee: delivery?.fee);
     final code = _serverError ?? (_showError ? _check(draft, catalog) : null);
