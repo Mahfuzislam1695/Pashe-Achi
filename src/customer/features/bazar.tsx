@@ -7,7 +7,7 @@ import { AddressField, addressPin, addressText, type AddressValue, fromMyLocatio
 import { PromoSlider } from '@/customer/components/banner'
 import { DeliveryHoursNotice, EMPTY_SCHEDULE, ListDelivery } from '@/customer/components/delivery-schedule'
 import { type Column, isRowStarted, LineTable, type Row } from '@/customer/components/line-table'
-import { BillSummary, ConfirmButton, Field, QuoteNotice, ServiceCard } from '@/customer/components/ui'
+import { BillSummary, ConfirmButton, Field, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft, useTakeBazarItems } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
@@ -46,8 +46,13 @@ export function BazarScreen() {
   ]
   const deliveryOptions = catalog.deliveryOptions.bazar
   const delivery = pickDeliveryOption(deliveryOptions, draft.deliveryOptionId)
-  // The customer sends the list only; staff send the prices (see QuoteNotice). The delivery charge is the chosen type's.
-  const bill = calcBazar(catalog.pricing, [], delivery?.fee)
+  // The customer sends the list; staff send the prices. A row picked from the products shows that
+  // product's price (its usual quantity's), so the bill adds those up as an estimate, and the rest
+  // comes with the staff's price. The delivery charge is the chosen type's.
+  const started = draft.rows.filter(isRowStarted)
+  const known = started.flatMap(row => (row.price?.trim() ? [row.price] : []))
+  const priced: 'none' | 'some' | 'all' = known.length === 0 ? 'none' : known.length === started.length ? 'all' : 'some'
+  const bill = calcBazar(catalog.pricing, known, delivery?.fee)
   const check = validateForm(
     createBazarOrderSchema,
     {
@@ -57,10 +62,11 @@ export function BazarScreen() {
       deliveryOptionId: delivery?.id,
       // An এখনই type needs no date or time: the order is for today, now.
       schedule: delivery?.asap ? undefined : draft.schedule,
-      items: draft.rows.filter(isRowStarted).map(row => ({
+      items: started.map(row => ({
         name: row.name ?? '',
         quantity: row.quantity ?? '',
         variety: row.variety || undefined,
+        productId: row.productId || undefined,
       })),
     },
     PRIORITY,
@@ -85,14 +91,24 @@ export function BazarScreen() {
         <>
           <BillSummary
             lines={[
-              [t('সর্বমোট বাজারের দাম', 'Total bazar cost'), t('পরে জানানো হবে', 'We will send it')],
+              priced === 'none'
+                ? [t('সর্বমোট বাজারের দাম', 'Total bazar cost'), t('পরে জানানো হবে', 'We will send it')]
+                : [
+                    t('সর্বমোট বাজারের দাম (আনুমানিক)', 'Total bazar cost (approx.)'),
+                    priced === 'all' ? bill.itemsTotal : t(`${taka(bill.itemsTotal)} + বাকিগুলো পরে`, `${taka(bill.itemsTotal)} + the rest later`),
+                  ],
               [t('বাজার ক্রয় বাবদ মজুরী', 'Shopping fee'), bill.serviceFee],
               [deliveryOptions.length > 1 && delivery ? t(`ডেলিভারী খরচ (${delivery.name.bn})`, `Delivery charge (${delivery.name.en})`) : t('ডেলিভারী খরচ', 'Delivery charge'), bill.deliveryFee],
             ]}
             totalLabel={t('Total Bill', 'Total bill')}
-            total={t(`${taka(bill.total)} + বাজারের দাম`, `${taka(bill.total)} + goods`)}
+            total={
+              priced === 'all'
+                ? bill.total
+                : priced === 'some'
+                  ? t(`${taka(bill.total)} + বাকি বাজারের দাম`, `${taka(bill.total)} + the rest of the goods`)
+                  : t(`${taka(bill.total)} + বাজারের দাম`, `${taka(bill.total)} + goods`)
+            }
           />
-          <QuoteNotice service="bazar" />
           <ConfirmButton error={error} pending={placeOrder.isPending} onConfirm={confirm} label={t('অর্ডার পাঠান', 'Send order')} />
         </>
       }

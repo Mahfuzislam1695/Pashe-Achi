@@ -37,6 +37,8 @@ type Draft = {
   company: string
   category: string
   keywords: string
+  /** Bazar: the price (৳) for the quantity; '' for none. */
+  price: string
   /** Bazar: the Home category tile it is listed under; '' for none. */
   homeCategoryId: string
   sortOrder: string
@@ -52,6 +54,7 @@ const emptyDraft = (service: ListService, homeCategoryId = ''): Draft => ({
   company: '',
   category: '',
   keywords: '',
+  price: '',
   homeCategoryId: service === 'bazar' ? homeCategoryId : '',
   sortOrder: '0',
   isActive: true,
@@ -66,17 +69,18 @@ const draftOf = (product: AdminProductDto): Draft => ({
   company: product.company ?? '',
   category: product.category ?? '',
   keywords: product.keywords ?? '',
+  price: product.price === null ? '' : String(product.price),
   homeCategoryId: product.homeCategoryId ?? '',
   sortOrder: String(product.sortOrder),
   isActive: product.isActive,
 })
 
-/** The boxes a service's list has: bazar has a variety, medicine a company and a category. */
+/** The boxes a service's list has: bazar has a variety and a price, medicine a company and a category. */
 const bodyOf = (draft: Draft) => ({
   nameBn: draft.nameBn,
   nameEn: draft.nameEn,
   quantity: draft.quantity,
-  ...(draft.service === 'bazar' ? { variety: draft.variety, homeCategoryId: draft.homeCategoryId || null } : { company: draft.company, category: draft.category }),
+  ...(draft.service === 'bazar' ? { variety: draft.variety, price: draft.price.trim() === '' ? null : toAmount(draft.price), homeCategoryId: draft.homeCategoryId || null } : { company: draft.company, category: draft.category }),
   keywords: draft.keywords,
   sortOrder: draft.sortOrder.trim() === '' ? 0 : toAmount(draft.sortOrder),
   isActive: draft.isActive,
@@ -84,8 +88,9 @@ const bodyOf = (draft: Draft) => ({
 
 /**
  * Products (পণ্য): what the bazar and medicine lists suggest as the customer types an item, and (bazar,
- * with a category) what a Home category's page lists, with an optional picture. They carry no price;
- * staff still price every line in the quote. Catalog's permissions cover them.
+ * with a category) what a Home category's page lists, with an optional picture. A bazar product may
+ * have a price for its quantity: customers see it in the দর box, and the order line starts from it;
+ * staff still confirm every line in the quote. Catalog's permissions cover them.
  */
 export default function ProductsPage() {
   const { t } = useLang()
@@ -112,8 +117,8 @@ function Products() {
       <PageHeader
         title={t('পণ্য', 'Products')}
         subtitle={t(
-          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। দাম নেই: প্রতিটি অর্ডারের দাম আগের মতো অর্ডারের পাতা থেকে পাঠানো হয়।',
-          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. No prices: each order is still priced from its page.',
+          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের পণ্যের দর দিলে গ্রাহক পণ্যটি বাছলে দর ঘরে তা দেখেন, আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়।',
+          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. A bazar product’s price shows in the customer’s price box when they pick it and starts that order’s price; each order is still priced from its page.',
         )}
         actions={
           editable && editing === null ? (
@@ -173,7 +178,9 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
   })
 
   const details = (product: AdminProductDto) =>
-    [product.quantity, product.service === 'bazar' ? product.variety : product.company, product.service === 'medicine' ? product.category : null].filter(Boolean).join(' · ')
+    [product.quantity, product.service === 'bazar' ? product.variety : product.company, product.service === 'medicine' ? product.category : null, product.price === null ? null : `৳${product.price}`]
+      .filter(Boolean)
+      .join(' · ')
 
   return (
     <Card title={t('সব পণ্য', 'All products')} className={className}>
@@ -386,13 +393,24 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
             <Input value={draft.nameEn} maxLength={120} onChange={e => edit('nameEn', e.target.value)} placeholder={bazar ? 'e.g. Potato' : 'e.g. Napa 500'} />
           </Field>
         </div>
-        <div className={cn('grid grid-cols-1 gap-3', bazar ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label={t('পরিমান', 'Quantity')}>
             <Input value={draft.quantity} maxLength={40} onChange={e => edit('quantity', e.target.value)} placeholder={bazar ? '১ কেজি' : '১ পাতা'} />
           </Field>
           {bazar ? (
             <Field label={t('ধরন', 'Variety')}>
               <Input value={draft.variety} maxLength={80} onChange={e => edit('variety', e.target.value)} placeholder="দেশি" />
+            </Field>
+          ) : null}
+          {bazar ? (
+            <Field
+              label={t('দর (টাকা)', 'Price (৳)')}
+              hint={t(
+                'পরিমাণের দাম, যেমন ১ কেজির। গ্রাহক পণ্য বাছলে দর ঘরে দেখবে; অর্ডারে আপনারা দাম ঠিক করে পাঠান।',
+                'The price for the quantity; customers see it in the দর box, staff confirm it in each order’s price.',
+              )}
+            >
+              <Input type="number" min={0} step={1} inputMode="numeric" value={draft.price} onChange={e => edit('price', e.target.value)} placeholder="350" />
             </Field>
           ) : (
             <>

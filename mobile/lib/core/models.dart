@@ -631,10 +631,10 @@ class CursorPage<T> {
   final String? nextCursor;
 }
 
-/// A product staff set up (no price): what the bazar or medicine list suggests as the customer
-/// types an item (src/shared/types.ts ProductDto).
+/// A product staff set up: what the bazar or medicine list suggests as the customer types an item
+/// (src/shared/types.ts ProductDto). A bazar product may have a price for its usual quantity.
 class Product {
-  const Product({required this.id, required this.name, this.quantity, this.variety, this.company, this.category, this.imageUrl});
+  const Product({required this.id, required this.name, this.quantity, this.variety, this.company, this.category, this.price, this.imageUrl});
 
   factory Product.fromJson(Json json) => Product(
     id: _str(json['id']),
@@ -643,6 +643,7 @@ class Product {
     variety: _strOrNull(json['variety']),
     company: _strOrNull(json['company']),
     category: _strOrNull(json['category']),
+    price: _intOrNull(json['price']),
     imageUrl: _strOrNull(json['imageUrl']),
   );
 
@@ -659,11 +660,15 @@ class Product {
   final String? company;
   final String? category;
 
+  /// Bazar: the price (৳) for [quantity], shown in the দর box when picked; the order line starts
+  /// from it and staff confirm it in the quote. Null when staff set none.
+  final int? price;
+
   /// The picture staff uploaded: a path on the site, or null.
   final String? imageUrl;
 
-  /// The line under the name in the suggestions: "1 কেজি · দেশি", "1 পাতা · Beximco · জ্বর".
-  String get details => [quantity, variety, company, category].whereType<String>().join(' · ');
+  /// The line under the name in the suggestions: "1 কেজি · দেশি · ৳350", "1 পাতা · Beximco · জ্বর".
+  String get details => [quantity, variety, company, category, if (price != null) '৳$price'].whereType<String>().join(' · ');
 
   /// The boxes it fills when picked, by the line table's column key.
   Map<String, String> get fills => {'quantity': ?quantity, 'variety': ?variety, 'company': ?company, 'category': ?category};

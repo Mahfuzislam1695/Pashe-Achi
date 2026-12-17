@@ -1,11 +1,12 @@
 import { z } from 'zod'
 
 import { LIST_SERVICES } from '../enums'
-import { optionalText, pageQuery, requiredText } from './common'
+import { amount, optionalText, pageQuery, requiredText } from './common'
 
 // Products: what the bazar and medicine lists suggest as the customer types, and (bazar) what a Home
-// category's page lists. Staff set them up on /admin/products. They carry no price; staff still price
-// every line in the quote.
+// category's page lists. Staff set them up on /admin/products. A bazar product may carry a price for
+// its usual quantity: the দর box shows it when the product is picked, and the order line starts from
+// it. Staff still confirm every line in the quote. Medicine products carry no price.
 
 // No defaults here: a partial update must leave out what it doesn't send (Zod 4's partial() keeps defaults).
 const productFields = {
@@ -21,6 +22,8 @@ const productFields = {
   category: optionalText(80),
   /** Other names and spellings the search also matches, e.g. "alu, aloo". Never shown to customers. */
   keywords: optionalText(300),
+  /** Bazar: the price (৳) for `quantity`; null clears it. A medicine product with one is `field.invalid`. */
+  price: amount().nullable().optional(),
   /** Bazar: the Home category tile it is listed under; null takes it out of every category. */
   homeCategoryId: z.string({ error: 'field.invalid' }).min(1, { error: 'field.invalid' }).max(64, { error: 'field.invalid' }).nullable().optional(),
   isActive: z.boolean({ error: 'field.invalid' }),

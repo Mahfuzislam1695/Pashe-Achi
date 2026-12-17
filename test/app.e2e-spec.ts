@@ -1497,7 +1497,7 @@ describe('Pashe Achi API (e2e)', () => {
       expect(await search('bazar', 'ALU')).toEqual(['আলু'])
       expect(await search('medicine', 'আলু')).toEqual([])
       const [napa] = (await agent.get(api('/products')).query({ service: 'medicine', q: 'PARA' }).expect(200)).body as ProductDto[]
-      expect(napa).toEqual({ id: expect.any(String), service: 'medicine', name: { bn: 'নাপা ৫০০', en: 'Napa 500' }, quantity: '1 পাতা', variety: null, company: 'Beximco', category: 'জ্বর', imageUrl: null })
+      expect(napa).toEqual({ id: expect.any(String), service: 'medicine', name: { bn: 'নাপা ৫০০', en: 'Napa 500' }, quantity: '1 পাতা', variety: null, company: 'Beximco', category: 'জ্বর', price: null, imageUrl: null })
       await agent.get(api('/products')).query({ service: 'parcel', q: 'x' }).expect(400)
       await agent.get(api('/admin/products')).expect(401)
 
@@ -1590,6 +1590,62 @@ describe('Pashe Achi API (e2e)', () => {
       await admin.put(api(`/admin/products/${rohu.id}/image`)).attach('file', png, { filename: 'c.png', contentType: 'image/png' }).expect(200)
       await admin.delete(api(`/admin/products/${rohu.id}`)).expect(204)
       await request(app.getHttpServer()).get(api(`/products/${rohu.id}/image`)).expect(404)
+    })
+
+    it('starts a bazar line at its product’s price while it keeps the product’s name; staff confirm it in the quote', async () => {
+      const admin = await adminAgent()
+      const add = async (body: object) => (await admin.post(api('/admin/products')).send(body).expect(201)).body as ProductDto
+      const rui = await add({ service: 'bazar', nameBn: 'রুই (দর)', nameEn: 'Rohu (price)', quantity: '1 কেজি', price: 350 })
+      const unpriced = await add({ service: 'bazar', nameBn: 'কাতলা (দর)' })
+      expect(rui.price).toBe(350)
+      expect(unpriced.price).toBeNull()
+
+      // A price is for bazar products only; history records it, and null clears it.
+      await admin.post(api('/admin/products')).send({ service: 'medicine', nameBn: 'নাপা (দর)', price: 12 }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      const napa = await add({ service: 'medicine', nameBn: 'নাপা (দর)' })
+      await admin.patch(api(`/admin/products/${napa.id}`)).send({ price: 12 }).expect(400)
+      await admin.patch(api(`/admin/products/${napa.id}`)).send({ price: null }).expect(200)
+      expect((await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ price: 400 }).expect(200)).body.price).toBe(400)
+      expect((await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ price: null }).expect(200)).body.price).toBeNull()
+      const changes = ((await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${unpriced.id}`)).expect(200)).body.items as { changes: { field: string; from: unknown; to: unknown }[] }[])
+        .flatMap(entry => entry.changes)
+        .filter(change => change.field === 'price')
+      expect(changes).toEqual([
+        { field: 'price', from: 400, to: null },
+        { field: 'price', from: null, to: 400 },
+      ])
+
+      const { agent } = await signup('01712000067')
+      expect(((await agent.get(api('/products')).query({ service: 'bazar', q: 'রুই (দর)' }).expect(200)).body as ProductDto[])[0]?.price).toBe(350)
+      const order = await agent
+        .post(api('/orders/bazar'))
+        .send({
+          address: 'বাসা ১',
+          contactMobile: '01712000067',
+          schedule,
+          items: [
+            // Picked, in either language: the line starts at the product's price.
+            { name: 'রুই (দর)', quantity: '500 গ্রাম', productId: rui.id },
+            { name: 'Rohu (price)', quantity: '1 কেজি', productId: rui.id },
+            // Renamed after picking, a typed item, a product with no price, an unknown id, a price sent: none is priced.
+            { name: 'ইলিশ', quantity: '1 টা', productId: rui.id },
+            { name: 'আলু', quantity: '1 কেজি' },
+            { name: 'কাতলা (দর)', quantity: '1 কেজি', productId: unpriced.id },
+            { name: 'রুই (দর)', quantity: '1 কেজি', productId: 'prod_missing', price: 1 },
+          ],
+        })
+        .expect(201)
+      expect(order.body.items.map((item: { price: number | null }) => item.price)).toEqual([350, 350, null, null, null, null])
+      // The bill stays the fees until staff send the price.
+      expect(order.body).toMatchObject({ status: 'PENDING', itemsTotal: 0, canConfirm: false })
+
+      // A switched-off product prices nothing.
+      await admin.patch(api(`/admin/products/${rui.id}`)).send({ isActive: false }).expect(200)
+      const later = await agent
+        .post(api('/orders/bazar'))
+        .send({ address: 'বাসা ১', contactMobile: '01712000067', schedule, items: [{ name: 'রুই (দর)', quantity: '1 কেজি', productId: rui.id }] })
+        .expect(201)
+      expect(later.body.items[0].price).toBeNull()
     })
   })
 })

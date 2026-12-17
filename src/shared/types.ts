@@ -441,6 +441,8 @@ export interface ProductDto {
   /** Medicine. */
   company: string | null
   category: string | null
+  /** Bazar: the price (৳) for `quantity`, shown in the দর box when picked; null when staff set none. */
+  price: number | null
   /** The uploaded picture (versioned, public), or null. */
   imageUrl: string | null
 }

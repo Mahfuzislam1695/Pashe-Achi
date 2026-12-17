@@ -435,6 +435,9 @@ model Product {
   category       String?
   /// Other names and spellings the search also matches ("alu, aloo"); never shown to customers.
   keywords       String?
+  /// Bazar: the price (৳) for its usual quantity. Shown in the দর box when picked and copied onto
+  /// the order line; staff confirm it in the quote.
+  price          Int?
   /// Bazar: the Home category tile it is listed under. Deleting the tile keeps the product, uncategorised.
   homeCategoryId String?
   homeCategory   HomeCategory? @relation(fields: [homeCategoryId], references: [id], onDelete: SetNull)

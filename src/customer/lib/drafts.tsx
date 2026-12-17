@@ -15,14 +15,19 @@ export function DraftsProvider({ children }: { children: React.ReactNode }) {
   return <DraftsContext.Provider value={store}>{children}</DraftsContext.Provider>
 }
 
-/** A bazar list row from outside the form: an item and, from a product, its usual quantity and variety. */
-export type BazarItem = { name: string; quantity?: string; variety?: string }
+/**
+ * A bazar list row from outside the form: an item and, from a product, its usual quantity and
+ * variety, its id and its price (the দর box; the order line starts from it).
+ */
+export type BazarItem = { name: string; quantity?: string; variety?: string; productId?: string; price?: string }
 
 /** The row a product becomes on the bazar list, named in the page's language. */
 export const productItem = (product: ProductDto, name: string): BazarItem => ({
   name,
+  productId: product.id,
   ...(product.quantity ? { quantity: product.quantity } : {}),
   ...(product.variety ? { variety: product.variety } : {}),
+  ...(product.price !== null ? { price: String(product.price) } : {}),
 })
 
 const PENDING_BAZAR_ITEMS = 'bazar:pending'

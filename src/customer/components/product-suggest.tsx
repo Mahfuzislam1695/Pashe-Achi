@@ -31,8 +31,9 @@ export function ProductThumb({ product, className }: { product: Pick<ProductDto,
   )
 }
 
-/** What a suggestion shows under its name: "1 কেজি · দেশি" or "Beximco · জ্বর". */
-export const productDetails = (product: ProductDto) => [product.quantity, product.variety, product.company, product.category].filter(Boolean).join(' · ')
+/** What a suggestion shows under its name: "1 কেজি · দেশি · ৳350" or "Beximco · জ্বর". */
+export const productDetails = (product: ProductDto) =>
+  [product.quantity, product.variety, product.company, product.category, product.price === null ? null : `৳${product.price}`].filter(Boolean).join(' · ')
 
 /**
  * The item box of the bazar and medicine lists: a plain text box that suggests the products staff

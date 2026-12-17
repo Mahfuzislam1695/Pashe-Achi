@@ -669,6 +669,8 @@ img.brand-mark { width: 46px; height: 46px; border-radius: 0; background: none; 
 .line-row input { min-height: 44px; border-color: var(--line-strong); border-radius: 10px; color: var(--ink); font-size: 13px; transition: border-color var(--ease), box-shadow var(--ease); }
 .field input:focus, .field select:focus, .input-wrap:focus-within, .line-row input:focus, .field-row input:focus { border-color: var(--blue); box-shadow: var(--ring); }
 .line-row input:disabled { border-style: dashed; background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
+/* A picked bazar product's price in the দর box: shown in full, not greyed like an empty box. */
+.line-row input:disabled.priced { border-style: solid; color: var(--ink); font-weight: 600; -webkit-text-fill-color: currentColor; opacity: 1; }
 .field .input-wrap input, .field .input-wrap input:focus { min-height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .input-wrap svg { color: var(--muted-2); }
 .input-wrap:focus-within svg { color: var(--blue); }

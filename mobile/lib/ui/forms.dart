@@ -28,8 +28,9 @@ class LineColumn {
 }
 
 /// The bazar and medicine lists (the website's components/line-table.tsx): at least three rows, a
-/// greyed price box that staff fill in, and "add more" always shown, enabled once the last row's
-/// required boxes are filled. With [suggest], the name box suggests the products staff set up.
+/// greyed price box that staff fill in (a picked bazar product shows its price there), and "add
+/// more" always shown, enabled once the last row's required boxes are filled. With [suggest], the
+/// name box suggests the products staff set up.
 class LineTable extends StatefulWidget {
   const LineTable({
     super.key,
@@ -114,14 +115,27 @@ class _LineTableState extends State<LineTable> {
   void _edit(int row, String key, String value) {
     final rows = [for (final r in _rows) {...r}];
     rows[row][key] = value;
+    // The customer's own text in the item box is no longer the picked product, nor its price.
+    if (key == 'name') {
+      rows[row]
+        ..remove('productId')
+        ..remove('price');
+    }
     widget.onChanged(rows);
   }
 
-  /// A suggested product: its name in the app's language, and its quantity, variety, company and
-  /// category in this table's boxes that are still empty (the customer's own text stays).
+  /// A suggested product: its name in the app's language, its id and price (the দর box), and its
+  /// quantity, variety, company and category in this table's boxes that are still empty (the
+  /// customer's own text stays).
   void _pick(int row, Product product, String name) {
     final rows = [for (final r in _rows) {...r}];
     rows[row]['name'] = name;
+    rows[row]['productId'] = product.id;
+    if (product.price == null) {
+      rows[row].remove('price');
+    } else {
+      rows[row]['price'] = '${product.price}';
+    }
     for (final MapEntry(:key, :value) in product.fills.entries) {
       if (widget.columns.any((column) => column.key == key) && (rows[row][key] ?? '').trim().isEmpty) rows[row][key] = value;
     }
@@ -188,18 +202,9 @@ class _LineTableState extends State<LineTable> {
                                 decoration: _boxDecoration(widget.columns[j].hint),
                               ),
                       ),
-                    // Staff price every line; the customer never sends prices.
-                    cell(
-                      priceFlex,
-                      ExcludeSemantics(
-                        child: Container(
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: Kf.surface3, borderRadius: BorderRadius.circular(10), border: Border.all(color: Kf.line)),
-                          child: const Text('৳', style: TextStyle(color: Kf.muted3)),
-                        ),
-                      ),
-                    ),
+                    // Staff price every line; the customer never sends prices. A picked bazar
+                    // product shows its price here, which the order line starts from.
+                    cell(priceFlex, _priceBox(widget.priceLabel, rows[i]['price'])),
                   ],
                 ),
               ),
@@ -217,6 +222,29 @@ class _LineTableState extends State<LineTable> {
       },
     );
   }
+}
+
+/// A line table's price box: never typed into. Empty it shows a muted ৳; with a picked product's
+/// price, the amount (shrunk to fit the narrow column).
+Widget _priceBox(String label, String? price) {
+  final priced = (price ?? '').trim().isNotEmpty;
+  final box = Container(
+    height: 44,
+    alignment: Alignment.center,
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    decoration: BoxDecoration(
+      color: priced ? Kf.surface : Kf.surface3,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: priced ? Kf.lineStrong : Kf.line),
+    ),
+    child: priced
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('৳$price', style: const TextStyle(color: Kf.ink, fontWeight: FontWeight.w600, fontSize: 13)),
+          )
+        : const Text('৳', style: TextStyle(color: Kf.muted3)),
+  );
+  return priced ? Semantics(label: '$label ৳$price', excludeSemantics: true, child: box) : ExcludeSemantics(child: box);
 }
 
 /// A line table box.
@@ -632,7 +660,8 @@ class BillSummary extends StatelessWidget {
   }
 }
 
-/// "We will check the prices and send you the full bill" (bazar, medicine, shifting).
+/// "We will check the prices and send you the full bill" (medicine, shifting). The bazar form has none
+/// (owner's request): its bill adds up the prices of the products picked.
 class QuoteNotice extends ConsumerWidget {
   const QuoteNotice(this.service, {super.key});
 
@@ -646,16 +675,12 @@ class QuoteNotice extends ConsumerWidget {
       'Send the order and we will check the prices and send you the full bill. It is booked only after you confirm it.',
     );
     final own = switch (service) {
-      ServiceId.bazar => l.t(
-        'দূরত্ব বা বাজারের পরিমাণ অনুযায়ী মজুরী ও ডেলিভারী খরচ বদলাতে পারে; বিলে তা দেখতে পাবেন।',
-        'The shopping fee and delivery charge may change with the distance or the size of the bazar; the bill shows it.',
-      ),
       ServiceId.shifting => l.t(
         'গাড়ী ভাড়া Loading ও Unloading Area-র দূরত্ব দেখে ঠিক হবে; লেবার ও ফ্লোরের খরচ উপরের রেটেই।',
         'The vehicle rent depends on the distance between the loading and unloading areas; labour and floors are charged at the rates shown.',
       ),
       ServiceId.medicine => l.t('দূরত্ব অনুযায়ী ডেলিভারী চার্জ বদলাতে পারে; বিলে তা দেখতে পাবেন।', 'The delivery charge may change with the distance; the bill shows it.'),
-      ServiceId.parcel => '',
+      ServiceId.bazar || ServiceId.parcel => '',
     };
     return NoteBox(text: own.isEmpty ? shared : '$shared $own', icon: LucideIcons.info);
   }

@@ -32,7 +32,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { checkImage } from '../uploads/image-file'
 import { StorageService } from '../uploads/storage.service'
 
-const FIELDS = ['nameBn', 'nameEn', 'quantity', 'variety', 'company', 'category', 'keywords', 'isActive', 'sortOrder'] as const satisfies readonly (keyof Product)[]
+const FIELDS = ['nameBn', 'nameEn', 'quantity', 'variety', 'company', 'category', 'keywords', 'price', 'isActive', 'sortOrder'] as const satisfies readonly (keyof Product)[]
 
 /** How many suggestions an item box shows. */
 const SUGGESTIONS = 8
@@ -58,6 +58,7 @@ export const toProductDto = (product: Product): ProductDto => ({
   variety: product.variety,
   company: product.company,
   category: product.category,
+  price: product.price,
   imageUrl: productImage(product),
 })
 
@@ -127,6 +128,7 @@ const productData = (input: UpdateProductInput) => ({
   ...(input.company !== undefined ? { company: blankToNull(input.company) } : {}),
   ...(input.category !== undefined ? { category: blankToNull(input.category) } : {}),
   ...(input.keywords !== undefined ? { keywords: blankToNull(input.keywords) } : {}),
+  ...(input.price !== undefined ? { price: input.price } : {}),
   ...(input.homeCategoryId !== undefined ? { homeCategoryId: input.homeCategoryId } : {}),
   ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
   ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
@@ -213,6 +215,7 @@ export class ProductsService {
 
   async create(input: ProductInput, actor: AuditActor): Promise<AdminProductDto> {
     return this.write(async tx => {
+      checkPrice(input.service, input.price)
       await checkCategory(tx, input.service, input.homeCategoryId)
       const created = await tx.product.create({ data: { service: input.service, nameBn: input.nameBn, ...productData(input) }, include: WITH_CATEGORY })
       await this.audit.record({
@@ -230,6 +233,7 @@ export class ProductsService {
     return this.write(async tx => {
       const before = await tx.product.findUnique({ where: { id }, include: WITH_CATEGORY })
       if (!before) throw AppException.notFound()
+      checkPrice(before.service, input.price)
       await checkCategory(tx, before.service, input.homeCategoryId)
       const updated = await tx.product.update({ where: { id }, data: productData(input), include: WITH_CATEGORY })
       const changes = [...diffChanges(before, updated, FIELDS), ...categoryChange(before, updated)]
@@ -328,6 +332,11 @@ export class ProductsService {
       this.logger.warn(`Could not delete product picture ${key}: ${String(error)}`)
     }
   }
+}
+
+/** A price is for bazar products only (the দর box); medicine lines are always priced by staff. */
+function checkPrice(service: ServiceId, price: number | null | undefined) {
+  if (price !== undefined && price !== null && service !== 'bazar') throw AppException.badRequest('field.invalid')
 }
 
 /** A category is for bazar products only, and must exist. */

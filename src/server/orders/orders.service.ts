@@ -77,8 +77,9 @@ export class OrdersService {
   // Customer: place orders
 
   async createBazar(userId: string, input: CreateBazarOrderInput, actor: AuditActor): Promise<OrderDetail> {
-    const [pricing, delivery] = await Promise.all([this.catalog.getPricing(), this.listDelivery('bazar', input)])
-    // No prices yet: the bill is the fees (the delivery type's charge) until staff send the quote.
+    const [pricing, delivery, rate] = await Promise.all([this.catalog.getPricing(), this.listDelivery('bazar', input), this.productRates(input.items)])
+    // The bill is the fees (the delivery type's charge) until staff send the quote; a line picked
+    // from the products starts at that product's price, which staff confirm in the quote.
     const bill = calcBazar(pricing, [], delivery.fee ?? pricing.bazarDeliveryFee)
     return this.place({
       user: { connect: { id: userId } },
@@ -96,10 +97,30 @@ export class OrdersService {
           name: item.name,
           quantity: item.quantity,
           variety: blankToNull(item.variety),
-          price: null,
+          price: rate(item),
         })),
       },
     }, actor)
+  }
+
+  /**
+   * The price a bazar line starts at: its product's (the customer picked it from the suggestions),
+   * while the line still carries that product's name. Customers never send a price; an unknown,
+   * inactive or unpriced product, or a renamed line, starts unpriced.
+   */
+  private async productRates(items: CreateBazarOrderInput['items']): Promise<(item: CreateBazarOrderInput['items'][number]) => number | null> {
+    const ids = [...new Set(items.flatMap(item => (item.productId ? [item.productId] : [])))]
+    if (!ids.length) return () => null
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: ids }, service: 'bazar', isActive: true, price: { not: null } },
+      select: { id: true, nameBn: true, nameEn: true, price: true },
+    })
+    const byId = new Map(products.map(product => [product.id, product]))
+    return item => {
+      const product = item.productId ? byId.get(item.productId) : undefined
+      const name = item.name.trim()
+      return product && (name === product.nameBn || name === product.nameEn) ? product.price : null
+    }
   }
 
   async createShifting(userId: string, input: CreateShiftingOrderInput, actor: AuditActor): Promise<OrderDetail> {

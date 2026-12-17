@@ -119,6 +119,12 @@ describe('bazar order', () => {
     expect(createBazarOrderSchema.safeParse({ ...valid, deliveryOptionId: '' }).success).toBe(false)
     expect(createMedicineOrderSchema.safeParse({ address: 'House 1', contactMobile: '01712345678', items: [], prescriptionUploadId: 'upl_1', deliveryOptionId: 'x' }).success).toBe(true)
   })
+
+  it('names the product a row was picked from, never a price', () => {
+    const picked = createBazarOrderSchema.parse({ ...valid, items: [{ name: 'রুই মাছ', quantity: '1 কেজি', productId: 'prod_rui', price: 350 }] })
+    expect(picked.items[0]).toEqual({ name: 'রুই মাছ', quantity: '1 কেজি', productId: 'prod_rui' })
+    expect(createBazarOrderSchema.safeParse({ ...valid, items: [{ name: 'রুই মাছ', quantity: '1 কেজি', productId: '' }] }).success).toBe(false)
+  })
 })
 
 describe('delivery types', () => {
@@ -158,6 +164,15 @@ describe('products', () => {
     expect(updateProductSchema.parse({ quantity: '1 কেজি' })).toEqual({ quantity: '1 কেজি' })
     expect(codes(updateProductSchema.safeParse({ homeCategoryId: '' }))).toContain('field.invalid')
     expect(listProductsQuerySchema.parse({ category: 'none' })).toMatchObject({ category: 'none', page: 1 })
+  })
+
+  it('takes a whole, non-negative price (null clears it); an edit without it leaves it alone', () => {
+    expect(productSchema.parse({ service: 'bazar', nameBn: 'রুই মাছ', price: 350 }).price).toBe(350)
+    expect(productSchema.parse({ service: 'bazar', nameBn: 'রুই মাছ' })).not.toHaveProperty('price')
+    expect(updateProductSchema.parse({ price: null })).toEqual({ price: null })
+    expect(codes(productSchema.safeParse({ service: 'bazar', nameBn: 'রুই মাছ', price: -1 }))).toContain('field.invalid')
+    expect(codes(productSchema.safeParse({ service: 'bazar', nameBn: 'রুই মাছ', price: 1.5 }))).toContain('field.invalid')
+    expect(codes(productSchema.safeParse({ service: 'bazar', nameBn: 'রুই মাছ', price: '350' }))).toContain('field.invalid')
   })
 })
 

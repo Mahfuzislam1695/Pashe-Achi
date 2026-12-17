@@ -7,13 +7,16 @@ import { optionalPin } from './locations'
 
 // The customer sends what they typed; the API computes every fee and total itself. Customers never
 // send a price: staff price bazar and medicine lines and shifting's vehicle rent in a quote, and the
-// rest comes from the Catalog.
+// rest comes from the Catalog. A bazar line picked from the products names it (`productId`), and the
+// API copies that product's price onto the line for staff to confirm.
 
 /** কাঁচা বাজার: item and quantity are required, variety is optional. */
 export const bazarItemSchema = z.object({
   name: requiredText('bazar.rows', 120),
   quantity: requiredText('bazar.rows', 40),
   variety: optionalText(80),
+  /** The suggested product the customer picked; the API copies its price onto the line while the name is still that product's. */
+  productId: z.string().min(1).max(64).optional(),
 })
 
 /** The delivery type the customer chose (Catalog's list for the service); left out, the default type. */

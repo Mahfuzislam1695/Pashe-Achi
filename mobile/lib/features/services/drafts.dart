@@ -131,8 +131,15 @@ void addBazarRow(WidgetRef ref, Map<String, String> row) {
   ref.read(bazarDraftProvider.notifier).set(draft.copyWith(rows: [...draft.rows.where(isRowStarted), row]));
 }
 
-/// The row a product becomes on the bazar list, named in the app's language.
-Map<String, String> productRow(Product product, String name) => {'name': name, 'quantity': ?product.quantity, 'variety': ?product.variety};
+/// The row a product becomes on the bazar list, named in the app's language, with its id and price
+/// (the দর box; the order line starts from it).
+Map<String, String> productRow(Product product, String name) => {
+  'name': name,
+  'quantity': ?product.quantity,
+  'variety': ?product.variety,
+  'productId': product.id,
+  'price': ?product.price?.toString(),
+};
 
 /// Takes every row with this name off the bazar list (a category page's second tap).
 void removeBazarItem(WidgetRef ref, String name) {
