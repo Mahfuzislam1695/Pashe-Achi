@@ -12,6 +12,10 @@ final homeProvider = FutureProvider<HomeContent>((ref) => ref.watch(apiProvider)
 /// A Home category's page (মাছ → রুই, ইলিশ …), fresh each time it opens.
 final categoryProductsProvider = FutureProvider.autoDispose.family<CategoryProducts, String>((ref, id) => ref.watch(apiProvider).categoryProducts(id));
 
+/// The LPG price list. Its prices are the bill, so it is read again when the LPG tab opens (MainShell)
+/// and after a refused order.
+final lpgProductsProvider = FutureProvider<LpgProducts>((ref) => ref.watch(apiProvider).lpgProducts());
+
 /// Today's running offers (public).
 final offersProvider = FutureProvider<List<Offer>>((ref) => ref.watch(apiProvider).offers());
 

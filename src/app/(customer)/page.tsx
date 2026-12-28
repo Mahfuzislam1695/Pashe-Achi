@@ -9,7 +9,7 @@ import { displayFont } from '../fonts'
 export const metadata: Metadata = {
   title: `${APP_NAME.en} — ${APP_TAGLINE.en}`,
   description:
-    'কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ ও পণ্য আদান প্রদান — এক অ্যাপে। Fresh market, house shifting, emergency medicine and parcel delivery in one app.',
+    'কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG — এক অ্যাপে। Fresh market, house shifting, emergency medicine, parcel delivery and LPG in one app.',
 }
 
 // Signed-in visitors still see the landing page; they just get "Open app" instead of Sign up / Login.

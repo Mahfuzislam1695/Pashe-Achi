@@ -1,6 +1,6 @@
 # Pashe Achi (পাশে আছি)
 
-A bilingual (Bangla/English) service app with four services: কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ and পণ্য আদান প্রদান.
+A bilingual (Bangla/English) service app with five services: কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান and LPG.
 
 It is one project that runs as one server on one port. `npm run dev` starts everything at **http://localhost:3000**:
 

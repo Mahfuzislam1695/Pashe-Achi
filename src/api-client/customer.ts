@@ -5,6 +5,7 @@ import type {
   ChangePasswordInput,
   ConfirmOrderInput,
   CreateBazarOrderInput,
+  CreateLpgOrderInput,
   CreateMedicineOrderInput,
   CreateParcelOrderInput,
   CreateShiftingOrderInput,
@@ -17,6 +18,7 @@ import type {
   ListService,
   ListNotificationsQuery,
   LoginInput,
+  LpgProductsDto,
   NotificationDto,
   OfferDto,
   OrderDetail,
@@ -65,12 +67,16 @@ export function createCustomerApi(options: Omit<HttpClientOptions, 'audience'>) 
       search: (service: ListService, q: string, signal?: AbortSignal) => http.get<ProductDto[]>('/products', { service, q }, signal),
       /** A Home category's page: the tile and its active bazar products (404 once the tile is gone or off). */
       category: (categoryId: string) => http.get<CategoryProductsDto>(`/products/categories/${encodeURIComponent(categoryId)}`),
+      /** What the LPG form sells, with exact prices: gas refills, then accessories. */
+      lpg: () => http.get<LpgProductsDto>('/products/lpg'),
     },
     orders: {
       createBazar: (body: CreateBazarOrderInput) => http.post<OrderDetail>('/orders/bazar', body),
       createShifting: (body: CreateShiftingOrderInput) => http.post<OrderDetail>('/orders/shifting', body),
       createMedicine: (body: CreateMedicineOrderInput) => http.post<OrderDetail>('/orders/medicine', body),
       createParcel: (body: CreateParcelOrderInput) => http.post<OrderDetail>('/orders/parcel', body),
+      /** `total` is the bill the customer saw; lpg.price_changed (409) when it is no longer right. */
+      createLpg: (body: CreateLpgOrderInput) => http.post<OrderDetail>('/orders/lpg', body),
       list: (query: Partial<ListMyOrdersQuery> = {}) => http.get<Paginated<OrderSummary>>('/orders', query),
       get: (id: string) => http.get<OrderDetail>(`/orders/${encodeURIComponent(id)}`),
       cancel: (id: string) => http.post<OrderDetail>(`/orders/${encodeURIComponent(id)}/cancel`),

@@ -1,6 +1,7 @@
 // The checks the forms make before sending (ports of the shared Zod schemas in src/shared/schemas).
 // Each returns the one message code a form shows, in the website's order, or null when all is well.
 // The API checks everything again.
+import 'bazar_price.dart';
 import 'format.dart';
 import 'messages.dart';
 import 'models.dart';
@@ -111,8 +112,16 @@ String? validateChangePassword({required String current, required String next}) 
   return issues.pick(const ['password.wrong', 'password.short']);
 }
 
-/// [asap]: an এখনই delivery type, which takes no date or time.
-String? validateBazar({required Place? place, required String contactMobile, required Schedule schedule, bool asap = false, required List<Map<String, String>> rows}) {
+/// [asap]: an এখনই delivery type, which takes no date or time. [wholesale]: a পাইকারি list, which must
+/// weigh [minWholesaleKg] in all.
+String? validateBazar({
+  required Place? place,
+  required String contactMobile,
+  required Schedule schedule,
+  bool asap = false,
+  bool wholesale = false,
+  required List<Map<String, String>> rows,
+}) {
   final issues = _Issues()
     ..place(place, 'bazar.details', 300)
     ..mobile(contactMobile, 'bazar.details');
@@ -126,6 +135,8 @@ String? validateBazar({required Place? place, required String contactMobile, req
       ..text(row['quantity'] ?? '', 'bazar.rows', 40)
       ..optionalText(row['variety'], 80);
   }
+  // The rows' own problems come first in formErrorPriority, so an unfinished list never reads as too light.
+  if (wholesale && listKg([for (final row in started) row['quantity']]) < minWholesaleKg) issues.add('bazar.wholesale_min');
   return issues.pick(formErrorPriority['bazar']!);
 }
 
@@ -152,6 +163,21 @@ String? validateMedicine({
   }
   if (!hasPrescription && started.isEmpty) issues.add('medicine.details');
   return issues.pick(formErrorPriority['medicine']!);
+}
+
+/// The most of one gas or accessory in an order (src/shared/schemas/orders.ts MAX_LPG_COUNT).
+const maxLpgCount = 20;
+
+/// [counts]: how many of each thing chosen, one per line of the order.
+String? validateLpg({required Place? place, required String contactMobile, required Schedule schedule, bool asap = false, required List<int> counts}) {
+  final issues = _Issues()
+    ..place(place, 'lpg.details', 300)
+    ..mobile(contactMobile, 'lpg.details');
+  if (!asap) issues.schedule(schedule);
+  if (counts.isEmpty) issues.add('lpg.details');
+  if (counts.length > 30) issues.add('field.invalid');
+  if (counts.any((count) => count < 1 || count > maxLpgCount)) issues.add('lpg.items');
+  return issues.pick(formErrorPriority['lpg']!);
 }
 
 /// The website words a missing shifting schedule its own way ("শিফটিং এর তারিখ ও সময় দিন।").

@@ -17,6 +17,10 @@ abstract final class Kf {
   static const teal = Color(0xFF0FB98C);
   static const tealInk = Color(0xFF08745A);
   static const tealSoft = Color(0xFFE3F8F1);
+
+  /// --teal-line, and LPG's --svc: 80% teal with 20% teal ink.
+  static const tealLine = Color(0xFFAEE8D6);
+  static const tealIcon = Color(0xFF0EAB82);
   static const sky = Color(0xFF1A9EE8);
   static const sun = Color(0xFFFFC21A);
   static const coral = Color(0xFFEF4A2B);
@@ -69,6 +73,21 @@ abstract final class Kf {
     stops: [0, 0.45, 1],
   );
 
+  /// The menus' solid tiles (--svc-fill), each from its light end to its deep one.
+  static const fillGreen = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1FAE5B), green]);
+  static const fillBlue = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [sky, blue], stops: [0, 0.75]);
+  static const fillOrange = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [orange, Color(0xFFE06024)], stops: [0, 0.65]);
+  static const fillViolet = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF9B6CF2), violet]);
+  static const fillTeal = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF14ADB5), Color(0xFF0D8185)]);
+  static const fillCoral = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [orange, coral], stops: [0, 0.6]);
+  static const fillIndigo = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [blue, Color(0xFF29286B)]);
+  static const fillSun = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [sun, Color(0xFFFFA728)]);
+  static const fillDanger = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [coral, danger], stops: [0, 0.6]);
+
+  /// The customer's own mark: the circle with their initial, and the drawer's card behind it.
+  static const fillAvatar = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [sun, orange]);
+  static const fillCard = LinearGradient(begin: Alignment(-0.95, 0.4), end: Alignment(0.95, -0.7), colors: [navy, blue, Color(0xFF1890E4)], stops: [0, 0.72, 1]);
+
   static const radiusCard = 16.0;
   static const radiusControl = 12.0;
 
@@ -85,7 +104,7 @@ abstract final class Kf {
   static double gutter(BuildContext context) => MediaQuery.sizeOf(context).width <= 390 ? 14 : 20;
 }
 
-/// A service's colours (.svc-bazar … .svc-parcel) and icon.
+/// A service's colours (.svc-bazar … .svc-lpg) and icon.
 class ServiceTone {
   const ServiceTone(this.color, this.soft, this.ink, this.line, this.icon);
 
@@ -100,6 +119,7 @@ class ServiceTone {
     ServiceId.shifting => const ServiceTone(Kf.blue, Kf.blueSoft, Kf.blueInk, Kf.blueLine, LucideIcons.truck),
     ServiceId.medicine => const ServiceTone(Kf.orangeIcon, Kf.orangeSoft, Kf.orangeInk, Kf.orangeLine, LucideIcons.pill),
     ServiceId.parcel => const ServiceTone(Kf.violet, Kf.violetTint, Kf.violetInk, Kf.violetLine, LucideIcons.packageCheck),
+    ServiceId.lpg => const ServiceTone(Kf.tealIcon, Kf.tealSoft, Kf.tealInk, Kf.tealLine, LucideIcons.flame),
   };
 
   /// Offers without a service use the orange tone.
@@ -122,6 +142,39 @@ class ServiceTone {
     'neutral' => const ServiceTone(Kf.muted, Kf.surface2, Kf.ink2, Kf.line, LucideIcons.shoppingBag),
     _ => const ServiceTone(Kf.blue, Kf.blueSoft, Kf.blueInk, Kf.blueLine, LucideIcons.shoppingBag),
   };
+}
+
+/// A menu destination's look: a solid tile ([fill]) behind its icon, and the open one's row in [soft] with
+/// [ink] text (the website's .menu-tile and .tone-* classes). A service keeps the colour of its form.
+class MenuTone {
+  const MenuTone(this.icon, this.fill, this.soft, this.ink, {this.onFill = Colors.white});
+
+  final IconData icon;
+  final LinearGradient fill;
+  final Color soft;
+  final Color ink;
+
+  /// The icon's colour on [fill].
+  final Color onFill;
+
+  static MenuTone of(ServiceId service) {
+    final tone = ServiceTone.of(service);
+    final fill = switch (service) {
+      ServiceId.bazar => Kf.fillGreen,
+      ServiceId.shifting => Kf.fillBlue,
+      ServiceId.medicine => Kf.fillOrange,
+      ServiceId.parcel => Kf.fillViolet,
+      ServiceId.lpg => Kf.fillTeal,
+    };
+    return MenuTone(tone.icon, fill, tone.soft, tone.ink);
+  }
+
+  static const home = MenuTone(LucideIcons.house, Kf.fillIndigo, Color(0xFFEAEFFF), Color(0xFF0F3273));
+  static const offers = MenuTone(LucideIcons.badgePercent, Kf.fillCoral, Kf.orangeSoft, Kf.orangeInk);
+  static const orders = MenuTone(LucideIcons.clipboardList, Kf.fillBlue, Kf.blueSoft, Kf.blueInk);
+  static const notifications = MenuTone(LucideIcons.bell, Kf.fillSun, Kf.warnSoft, Color(0xFF9B4B12), onFill: Kf.navy);
+  static const profile = MenuTone(LucideIcons.userRound, Kf.fillIndigo, Color(0xFFEAEFFF), Color(0xFF0F3273));
+  static const signOut = MenuTone(LucideIcons.logOut, Kf.fillDanger, Kf.dangerSoft, Kf.dangerInk);
 }
 
 /// Inter for Latin text with Hind Siliguri for Bangla, letter-spacing 0 so Bangla keeps its headstroke (মাত্রা).

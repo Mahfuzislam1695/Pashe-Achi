@@ -1,6 +1,6 @@
 'use client'
 
-import { APP_LOGO, APP_NAME, ASAP_LABEL, DEVELOPED_BY, DEVELOPER, isAwaitingPrice, ORDER_STATUS_LABELS, type OrderDetail, SERVICE_LABELS } from '@/shared'
+import { APP_LOGO, APP_NAME, ASAP_LABEL, DEVELOPED_BY, DEVELOPER, isAwaitingPrice, ORDER_STATUS_LABELS, type OrderDetail, orderServiceLabel } from '@/shared'
 import { CodeXml } from 'lucide-react'
 
 import { FixedLang, useLang } from '@/admin/lib/i18n'
@@ -66,7 +66,7 @@ function Sheet({ order, supportPhone, ref }: SlipProps) {
       </header>
 
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-        {detail(t('সেবা', 'Service'), text(SERVICE_LABELS[order.service]))}
+        {detail(t('সেবা', 'Service'), text(orderServiceLabel(order)))}
         {order.customer && detail(t('গ্রাহক', 'Customer'), order.customer.name)}
         {detail(t('মোবাইল', 'Mobile'), <span className="tabular-nums">{order.contactMobile}</span>)}
         {order.address && detail(t('ঠিকানা', 'Address'), order.address)}
@@ -104,7 +104,7 @@ function Sheet({ order, supportPhone, ref }: SlipProps) {
               <th className="border-y border-line px-2 py-1.5 font-semibold">{t('নাম', 'Name')}</th>
               <th className="border-y border-line px-2 py-1.5 font-semibold">{t('পরিমাণ', 'Quantity')}</th>
               <th className="border-y border-line px-2 py-1.5 font-semibold">
-                {order.service === 'medicine' ? t('কোম্পানী · ক্যাটাগরি', 'Company · category') : t('জাত বা ধরণ', 'Variety')}
+                {order.service === 'medicine' ? t('কোম্পানী · ক্যাটাগরি', 'Company · category') : order.service === 'lpg' ? t('সাইজ', 'Size') : t('জাত বা ধরণ', 'Variety')}
               </th>
               <th className="border-y border-line px-2 py-1.5 text-right font-semibold">{t('দাম', 'Price')}</th>
             </tr>
@@ -114,7 +114,10 @@ function Sheet({ order, supportPhone, ref }: SlipProps) {
               <tr key={item.id} data-slip-row className="break-inside-avoid align-top">
                 <td className="border-b border-line px-2 py-1.5 text-muted">{digits(index + 1)}</td>
                 <td className="border-b border-line px-2 py-1.5 font-medium">{item.name}</td>
-                <td className="border-b border-line px-2 py-1.5">{item.quantity}</td>
+                <td className="border-b border-line px-2 py-1.5">
+                  {item.quantity}
+                  {item.unitPrice !== null && ` × ${taka(item.unitPrice)}`}
+                </td>
                 <td className="border-b border-line px-2 py-1.5 text-muted">{[item.variety, item.company, item.category].filter(Boolean).join(' · ') || '—'}</td>
                 <td className="border-b border-line px-2 py-1.5 text-right whitespace-nowrap tabular-nums">{item.price === null ? '—' : taka(item.price)}</td>
               </tr>
@@ -193,5 +196,10 @@ function billLines(order: OrderDetail, { t, text, taka }: Words, awaitingPrice: 
       ]
     case 'parcel':
       return [[t('ডেলিভারী খরচ', 'Delivery charge'), taka(order.deliveryFee)]]
+    case 'lpg':
+      return [
+        [t('LPG মূল্য', 'LPG cost'), goods],
+        [t('ডেলিভারী খরচ', 'Delivery charge') + deliveryType, taka(order.deliveryFee)],
+      ]
   }
 }

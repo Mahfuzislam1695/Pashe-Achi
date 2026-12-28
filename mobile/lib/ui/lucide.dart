@@ -28,6 +28,7 @@ abstract final class LucideIcons {
   static const IconData eye = IconData(57530, fontFamily: 'Lucide');
   static const IconData eyeOff = IconData(57531, fontFamily: 'Lucide');
   static const IconData fileText = IconData(57548, fontFamily: 'Lucide');
+  static const IconData flame = IconData(57554, fontFamily: 'Lucide');
   static const IconData headset = IconData(58813, fontFamily: 'Lucide');
   static const IconData house = IconData(57589, fontFamily: 'Lucide');
   static const IconData image = IconData(57590, fontFamily: 'Lucide');
@@ -52,11 +53,13 @@ abstract final class LucideIcons {
   static const IconData settings = IconData(57684, fontFamily: 'Lucide');
   static const IconData shieldCheck = IconData(57855, fontFamily: 'Lucide');
   static const IconData shoppingBag = IconData(57691, fontFamily: 'Lucide');
+  static const IconData shoppingBasket = IconData(58602, fontFamily: 'Lucide');
   static const IconData trash2 = IconData(57742, fontFamily: 'Lucide');
   static const IconData truck = IconData(57748, fontFamily: 'Lucide');
   static const IconData upload = IconData(57758, fontFamily: 'Lucide');
   static const IconData userPlus = IconData(57762, fontFamily: 'Lucide');
   static const IconData userRound = IconData(58472, fontFamily: 'Lucide');
+  static const IconData warehouse = IconData(58342, fontFamily: 'Lucide');
   static const IconData x = IconData(57778, fontFamily: 'Lucide');
   static const IconData zap = IconData(57780, fontFamily: 'Lucide');
 }

@@ -39,6 +39,9 @@ const UNITS: [Kind, number, string[]][] = [
   ['mass', 1000, ['কেজি', 'কেজী', 'কিলো', 'কিলোগ্রাম', 'kg', 'kgs', 'kilo', 'kilogram', 'kilograms']],
   ['mass', 1, ['গ্রাম', 'গ্রা', 'g', 'gm', 'gms', 'gr', 'gram', 'grams']],
   ['mass', 250, ['পোয়া']],
+  // The market's maund is 40 kg; wholesale lists are often written in it.
+  ['mass', 40_000, ['মণ', 'মন', 'maund', 'mon']],
+  ['mass', 1_000_000, ['টন', 'ton', 'tons', 'tonne']],
   ['volume', 1000, ['লিটার', 'লি', 'l', 'lt', 'ltr', 'litre', 'liter', 'litres', 'liters']],
   ['volume', 1, ['মিলি', 'মিলিলিটার', 'ml']],
   ['count', 1, ['পিস', 'পিছ', 'পিচ', 'টি', 'টা', 'খানা', 'pc', 'pcs', 'piece', 'pieces']],
@@ -173,21 +176,44 @@ export function bazarLinePrice(product: PricedProduct, line: { quantity: string 
 /** 1.5, 2, 0.25: at most two decimals, no trailing zeros. */
 const formatAmount = (value: number) => String(Math.round(value * 100) / 100)
 
+/** The least a পাইকারি (wholesale) bazar list may weigh in all, in kg (owner's rule). */
+export const MIN_WHOLESALE_KG = 10
+
+/**
+ * What a list weighs in kg, to the gram: the sum of the lines written in a weight (কেজি, গ্রাম,
+ * পোয়া, মণ, টন). Lines in anything else (হালি, লিটার, আঁটি) and bare numbers don't count, since
+ * nobody can tell their weight.
+ */
+export function listKg(lines: readonly { quantity?: string | null | undefined }[]): number {
+  const grams = lines.reduce((sum, line) => {
+    const asked = parseQuantity(line.quantity)
+    return asked?.unit?.kind === 'mass' ? sum + asked.amount * asked.unit.base : sum
+  }, 0)
+  return Math.round(grams) / 1000
+}
+
+/** A product as a পাইকারি list shows it: its prices are retail ones, so they are left out (staff send the price). */
+export const unpriced = <P extends { variants: readonly ProductVariantDto[] }>(product: P): P => ({ ...product, variants: product.variants.map(variant => ({ ...variant, price: null })) })
+
 const MEASURED_STEPS = [0.5, 1, 1.5, 2, 3, 5]
 const COUNTED_STEPS = [1, 2, 3, 4, 5, 10]
+/** A পাইকারি list's quick picks, in kg whatever the product's usual weight. */
+const WHOLESALE_KG = [5, 10, 20, 30, 40, 50]
 
 /**
  * The quick picks a picked product's quantity box offers: for "1 কেজি", 500 গ্রাম, 1 কেজি, 1.5 কেজি,
  * 2 কেজি, 3 কেজি and 5 কেজি (in kg once 1000 g or more, in the product's script); for "1 হালি", 1 to
- * 5 and 10 হালি. None when the product's quantity has no unit to step by.
+ * 5 and 10 হালি. None when the product's quantity has no unit to step by. On a পাইকারি list a product
+ * sold by weight offers 5 to 50 কেজি instead.
  */
-export function quantityChoices(productQuantity: string | null | undefined): string[] {
+export function quantityChoices(productQuantity: string | null | undefined, wholesale = false): string[] {
   const usual = parseQuantity(productQuantity)
   if (!usual?.unit) return []
   const { unit } = usual
   if (unit.kind === 'mass' || unit.kind === 'volume') {
     const bangla = /[ঀ-৿]/.test(productQuantity ?? '')
     const [large, small] = unit.kind === 'mass' ? (bangla ? ['কেজি', 'গ্রাম'] : ['kg', 'g']) : bangla ? ['লিটার', 'মিলি'] : ['L', 'ml']
+    if (wholesale && unit.kind === 'mass') return WHOLESALE_KG.map(kg => `${kg} ${large}`)
     const base = usual.amount * unit.base
     return [...new Set(MEASURED_STEPS.map(step => base * step).map(value => (value >= 1000 ? `${formatAmount(value / 1000)} ${large}` : `${formatAmount(value)} ${small}`)))]
   }

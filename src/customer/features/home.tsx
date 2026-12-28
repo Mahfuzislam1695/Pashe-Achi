@@ -1,12 +1,13 @@
 'use client'
 
-import { type HomeBannerDto, type HomeBannerTarget, type HomeCategoryDto, SERVICE_IDS, SERVICE_LABELS, shortArea, type Text } from '@/shared'
+import { type HomeBannerDto, type HomeBannerTarget, type HomeCategoryDto, SERVICE_IDS, SERVICE_KEYWORDS, SERVICE_LABELS, shortArea, type Text, unpriced } from '@/shared'
 import { ChevronDown, ChevronRight, MapPin, Plus, Search } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
 
 import { Carousel, type Slide, useServiceCharges } from '@/customer/components/banner'
+import { useBazarType } from '@/customer/components/bazar-type'
 import { LocationSheet, locationInput } from '@/customer/components/location-sheet'
 import { DEBOUNCE_MS, productDetails, ProductThumb, useDebounced, varietiesOf, varietyLabel, varietyPrice } from '@/customer/components/product-suggest'
 import { type BazarItem, productItem, useAddToBazar } from '@/customer/lib/drafts'
@@ -127,7 +128,8 @@ function LocationRow() {
 /**
  * "কী খুঁজছেন?": suggests the services, categories and bazar products that match (a product goes on
  * the list with its usual quantity; one with varieties shows each with its price, to add that one),
- * and always offers to put the words on the bazar list (Enter does that too).
+ * and always offers to put the words on the bazar list (Enter does that too). Once the customer has
+ * chosen পাইকারি, the products' (retail) prices are left out, as on the list itself.
  */
 function HomeSearch({
   categories,
@@ -140,12 +142,13 @@ function HomeSearch({
 }) {
   const { t, text } = useLang()
   const paths = usePaths()
+  const { wholesale } = useBazarType()
   const listId = useId()
   const [query, setQuery] = useState('')
   const words = query.trim()
   const needle = words.toLocaleLowerCase()
   const matches = (label: Text) => !!needle && (label.bn.includes(words) || label.en.toLocaleLowerCase().includes(needle))
-  const services = SERVICE_IDS.filter(service => matches(SERVICE_LABELS[service]))
+  const services = SERVICE_IDS.filter(service => matches(SERVICE_LABELS[service]) || (SERVICE_KEYWORDS[service] ?? []).some(matches))
   const found = categories.filter(category => matches(category.name))
   const settled = useDebounced(words, DEBOUNCE_MS)
   const products = useProductSuggestions('bazar', settled).data ?? []
@@ -204,22 +207,23 @@ function HomeSearch({
                     <ProductThumb product={product} className="home-suggestion-photo" />
                     <span>
                       {name}
-                      {product.quantity && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
+                      {product.quantity && !wholesale && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
                     </span>
                   </div>
                   {varieties.map((variant, index) => {
                     const label = varietyLabel(variant.variety, t)
-                    const price = varietyPrice(variant, t)
+                    const price = wholesale ? '' : varietyPrice(variant, t)
+                    const what = [name, label, price].filter(Boolean).join(', ')
                     return (
                       <button
                         key={index}
                         type="button"
                         className="home-suggestion-variant"
-                        aria-label={t(`বাজারের লিস্টে যোগ করুন: ${name}, ${label}, ${price}`, `Add to the bazar list: ${name}, ${label}, ${price}`)}
+                        aria-label={t(`বাজারের লিস্টে যোগ করুন: ${what}`, `Add to the bazar list: ${what}`)}
                         onClick={() => onAdd(productItem(product, name, variant.variety ?? ''))}
                       >
                         <span>{label}</span>
-                        <b>{price}</b>
+                        {price && <b>{price}</b>}
                         <Plus size={16} aria-hidden="true" />
                       </button>
                     )
@@ -227,7 +231,7 @@ function HomeSearch({
                 </li>
               )
             }
-            const details = productDetails(product)
+            const details = productDetails(wholesale ? unpriced(product) : product)
             return (
               <li key={product.id}>
                 <button type="button" className="svc-bazar home-suggestion-product" onClick={() => onAdd(productItem(product, name))}>
@@ -253,7 +257,7 @@ function HomeSearch({
   )
 }
 
-/** The four services with their pictures and live charges (the bottom nav names them too), so it shows before the content has loaded too. */
+/** The services with their pictures and live charges (the bottom nav names them too), so it shows before the content has loaded too. */
 function HomeServices({ heading, images }: { heading?: Text | undefined; images?: Record<(typeof SERVICE_IDS)[number], string> | undefined }) {
   const { t, text } = useLang()
   const paths = usePaths()

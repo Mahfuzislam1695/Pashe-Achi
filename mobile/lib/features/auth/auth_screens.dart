@@ -52,7 +52,7 @@ class StartingScreen extends ConsumerWidget {
 }
 
 /// The entry screen (the website's /app welcome): the Old Dhaka photo with the logo, the language,
-/// sign up and login, and the four services.
+/// sign up and login, and the five services.
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
 
@@ -131,7 +131,7 @@ class WelcomeScreen extends ConsumerWidget {
                         Text(l.text(_tagline), textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: Kf.navy, height: 1.3)),
                         const SizedBox(height: 8),
                         Text(
-                          l.t('কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ ও পণ্য আদান প্রদান।', 'Fresh market, house shifting, emergency medicine and parcel delivery.'),
+                          l.t('কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG।', 'Fresh market, house shifting, emergency medicine, parcel delivery and LPG.'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Kf.muted, fontSize: 14, height: 1.6),
                         ),
@@ -149,19 +149,23 @@ class WelcomeScreen extends ConsumerWidget {
                         Row(
                           children: [
                             for (final service in ServiceId.values) ...[
-                              if (service.index > 0) const SizedBox(width: 8),
+                              if (service.index > 0) const SizedBox(width: 6),
                               Expanded(
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 3),
                                   decoration: BoxDecoration(color: ServiceTone.of(service).soft, borderRadius: BorderRadius.circular(14)),
                                   child: Column(
                                     children: [
                                       Icon(ServiceTone.of(service).icon, size: 20, color: ServiceTone.of(service).color),
                                       const SizedBox(height: 7),
-                                      Text(
-                                        l.text(service.label),
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(fontSize: width < 360 ? 10 : 11, fontWeight: FontWeight.w600, color: ServiceTone.of(service).ink, height: 1.3),
+                                      // Five in a row: the short names, shrunk rather than broken.
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          l.text(service.navLabel),
+                                          maxLines: 1,
+                                          style: TextStyle(fontSize: width < 360 ? 10 : 11, fontWeight: FontWeight.w600, color: ServiceTone.of(service).ink, height: 1.3),
+                                        ),
                                       ),
                                     ],
                                   ),

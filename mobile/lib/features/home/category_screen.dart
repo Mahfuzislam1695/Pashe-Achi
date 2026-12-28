@@ -27,7 +27,7 @@ const _filterFrom = 7;
 /// off) the bazar list with its usual quantity, and the way to the list. A product with varieties
 /// lists them with their prices (owner's request: show the varieties); the chosen one goes on the list,
 /// and choosing another while it is on the list changes that row. Staff still price the list; the
-/// customer can write anything else on it.
+/// customer can write anything else on it. For a পাইকারি list the cards show no prices.
 class CategoryScreen extends ConsumerStatefulWidget {
   const CategoryScreen({super.key, required this.id});
 
@@ -147,7 +147,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             padding: EdgeInsets.fromLTRB(side, 14, side, 0),
             sliver: SliverList.list(
               children: [
-                _Header(category: category, count: products.length, tone: tone),
+                _Header(category: category, count: products.length, tone: tone, wholesale: draft.isWholesale),
                 if (products.length >= _filterFrom) ...[
                   const SizedBox(height: 12),
                   TextField(
@@ -183,6 +183,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                   name: name,
                   added: added,
                   tone: tone,
+                  hidePrices: draft.isWholesale,
                   variety: variety,
                   onChoose: (chosen) => _choose(product, name, added, chosen),
                   onToggle: () => _toggle(product, name, added, product.choices.isEmpty ? null : variety),
@@ -208,11 +209,12 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
 /// The category's picture, name and how many products it has.
 class _Header extends ConsumerWidget {
-  const _Header({required this.category, required this.count, required this.tone});
+  const _Header({required this.category, required this.count, required this.tone, required this.wholesale});
 
   final HomeCategory category;
   final int count;
   final ServiceTone tone;
+  final bool wholesale;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -239,7 +241,9 @@ class _Header extends ConsumerWidget {
               Semantics(header: true, child: Text(l.text(category.name), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Kf.navy))),
               const SizedBox(height: 2),
               Text(
-                l.t('${l.digits(count)} টি পণ্য · যোগ করলে বাজারের লিস্টে যাবে', '$count items · added ones go on your bazar list'),
+                wholesale
+                    ? l.t('${l.digits(count)} টি পণ্য · যোগ করলে পাইকারি লিস্টে যাবে, দাম আমরা জানাব', '$count items · added ones go on your wholesale list, we send you the price')
+                    : l.t('${l.digits(count)} টি পণ্য · যোগ করলে বাজারের লিস্টে যাবে', '$count items · added ones go on your bazar list'),
                 style: const TextStyle(fontSize: 12, color: Kf.muted),
               ),
             ],
@@ -258,6 +262,7 @@ class _ProductCard extends ConsumerWidget {
     required this.name,
     required this.added,
     required this.tone,
+    required this.hidePrices,
     required this.variety,
     required this.onChoose,
     required this.onToggle,
@@ -267,6 +272,9 @@ class _ProductCard extends ConsumerWidget {
   final String name;
   final bool added;
   final ServiceTone tone;
+
+  /// For a পাইকারি list.
+  final bool hidePrices;
 
   /// The variety chosen: the list row's while it is on the list.
   final String variety;
@@ -281,8 +289,8 @@ class _ProductCard extends ConsumerWidget {
     final checked = choices.isEmpty ? null : pickVariant(choices, variety);
     // "1 কেজি · দেশি · ৳350"; with varieties, what their prices are for ("দর প্রতি 1 কেজি").
     final details = choices.isNotEmpty
-        ? (pricesPer(l, product) ?? '')
-        : [product.quantity, product.variety, product.priceRange].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+        ? (hidePrices ? '' : pricesPer(l, product) ?? '')
+        : [product.quantity, product.variety, if (!hidePrices) product.priceRange].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
     final checkedLabel = checked == null ? null : varietyLabel(l, checked.variety);
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -314,7 +322,7 @@ class _ProductCard extends ConsumerWidget {
                     if (i > 0) const SizedBox(height: 4),
                     _VarietyRow(
                       label: varietyLabel(l, variant.variety),
-                      price: varietyPrice(l, variant),
+                      price: hidePrices ? null : varietyPrice(l, variant),
                       checked: identical(variant, checked),
                       tone: tone,
                       onTap: () => onChoose(variant.variety ?? ''),
@@ -371,7 +379,9 @@ class _VarietyRow extends StatelessWidget {
   const _VarietyRow({required this.label, required this.price, required this.checked, required this.tone, required this.onTap});
 
   final String label;
-  final String price;
+
+  /// Null on a পাইকারি list.
+  final String? price;
   final bool checked;
   final ServiceTone tone;
   final VoidCallback onTap;
@@ -382,7 +392,7 @@ class _VarietyRow extends StatelessWidget {
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: checked,
-      label: '$label, $price',
+      label: [label, ?price].join(', '),
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
@@ -408,8 +418,10 @@ class _VarietyRow extends StatelessWidget {
                   Expanded(
                     child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: checked ? FontWeight.w600 : FontWeight.w500, color: ink)),
                   ),
-                  const SizedBox(width: 6),
-                  Text(price, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink)),
+                  if (price case final price?) ...[
+                    const SizedBox(width: 6),
+                    Text(price, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink)),
+                  ],
                 ],
               ),
             ),

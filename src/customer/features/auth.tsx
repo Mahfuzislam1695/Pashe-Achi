@@ -61,7 +61,7 @@ function BrandPanel() {
           <BrandText text={APP_WELCOME[lang]} />
         </p>
         <SplitHeadline text={APP_TAGLINE[lang]} />
-        <p>{t('কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ ও পণ্য আদান প্রদান — এক জায়গায়।', 'Fresh market, house shifting, emergency medicine and parcel delivery, in one place.')}</p>
+        <p>{t('কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG — এক জায়গায়।', 'Fresh market, house shifting, emergency medicine, parcel delivery and LPG, in one place.')}</p>
         <ul className="auth-visual-services">
           {SERVICE_IDS.map(service => {
             const Icon = SERVICE_ICONS[service]

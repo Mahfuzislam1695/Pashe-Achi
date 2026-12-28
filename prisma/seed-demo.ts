@@ -4,13 +4,14 @@
  * - A demo manager (01822222222) and operator (01833333333), and 8 customers, including the demo
  *   customer Rahim Uddin (01811111111) with the prototype's three orders (760, 1420 and 160 taka).
  *   Every demo password is demo1234.
- * - About 60 orders over the last 30 days across all four services and every status. Totals come
+ * - About 60 orders over the last 30 days across all five services and every status. Totals come
  *   from the shared calculators and the current pricing row; every step has a sensible later time,
  *   the right admin, a timeline event, a history entry and the notifications the app would send.
  * - Bazar, medicine and shifting orders follow the quote flow: placed without prices, priced by
  *   staff (QUOTED, sometimes with a higher delivery charge for a far address; shifting gets its
  *   vehicle rent by distance), then confirmed by the customer (BOOKED); some still wait for a price
- *   or a confirm.
+ *   or a confirm. LPG orders are placed at exact prices: the LPG products that still have none get
+ *   demo prices and are switched on, so the LPG form works too.
  * - Admin sign-ins (and two failed ones), points, a blocked customer, a profile change, the demo
  *   customer's two saved map locations (with pins on his orders), an announcement and two running
  *   offers (আজকের অফার), all in the history log.
@@ -21,6 +22,7 @@
 import {
   type AuditChange,
   calcBazar,
+  calcLpg,
   calcMedicine,
   calcParcel,
   calcShifting,
@@ -29,6 +31,9 @@ import {
   type GeoPoint,
   isoDateInBd,
   isQuotedService,
+  LIST_SERVICES,
+  type ListService,
+  lpgLinePrice,
   type OrderStatus,
   type Pricing,
   type ServiceId,
@@ -167,6 +172,12 @@ const MEDICINES = [
   { name: 'Calbo-D', company: 'Square', category: 'ক্যালসিয়াম', price: 110 },
 ]
 
+/** Demo prices for the LPG products the lpg_orders migration makes (they start switched off, without one). */
+const LPG_DEMO_PRICES: Record<string, number> = { lpg_igas: 1450, lpg_jamuna: 1780, lpg_regulator: 350, lpg_new_cylinder: 2600, lpg_pipe: 180 }
+/** What the demo's LPG orders choose from: the priced sizes of the products that are on (set in seedDemo). */
+type LpgStock = { productId: string; name: string; variety: string | null; unitPrice: number; gas: boolean }
+let lpgStock: LpgStock[] = []
+
 const PARCEL_PRODUCTS = ['ডকুমেন্ট', 'জামাকাপড়', 'মোবাইল চার্জার', 'বই', 'মিষ্টির প্যাকেট', 'ল্যাপটপ ব্যাগ', 'ওষুধের প্যাকেট']
 const PARCEL_WEIGHTS = ['500 গ্রাম', '1 কেজি', '2 কেজি', null]
 const TIME_SLOTS = ['09:00', '10:00', '11:00', '12:00', '15:00', '17:00', '18:00', '20:00']
@@ -181,7 +192,7 @@ const QUOTE_NOTES = ['আজকের বাজারদর অনুযায�
 
 type DemoCustomer = (typeof CUSTOMERS)[number] & { id: string; actor: AuditActor; location: string }
 
-/** A bazar or medicine line as the customer wrote it, and the price staff later quote for it. */
+/** A bazar or medicine line as the customer wrote it, and the price staff later quote for it; or an LPG line at its product's price. */
 interface PlannedItem {
   name: string
   quantity: string
@@ -189,6 +200,8 @@ interface PlannedItem {
   company?: string
   category?: string
   price: number
+  /** LPG: the product, how many and the price of one. */
+  lpg?: { productId: string; count: number; unitPrice: number }
 }
 
 interface Step {
@@ -228,7 +241,9 @@ const actorFor = (row: { id: string; name: string; role?: { nameBn: string; name
 
 const homeAddress = (area: string) => `বাসা ${int(2, 98)}, রোড ${int(1, 18)}, ${area}`
 
-/** A bazar or medicine order's delivery type columns (its names then); nothing for the other services. */
+const isListService = (service: ServiceId): service is ListService => (LIST_SERVICES as readonly ServiceId[]).includes(service)
+
+/** A bazar, medicine or LPG order's delivery type columns (its names then); nothing for the other services. */
 const deliveryColumns = (option: { id: string; nameBn: string; nameEn: string; asap: boolean } | undefined) =>
   option ? { deliveryOptionId: option.id, deliveryOptionBn: option.nameBn, deliveryOptionEn: option.nameEn, deliveryAsap: option.asap } : {}
 
@@ -246,7 +261,9 @@ function billFor(plan: PlannedOrder, pricing: Pricing, priced: boolean) {
         ? calcMedicine(pricing, prices)
         : plan.service === 'shifting'
           ? calcShifting(pricing, { ...plan.shifting!, vehicleRate: priced ? plan.shifting!.vehicle.rate + (plan.vehicleExtra ?? 0) : null })
-          : calcParcel(pricing)
+          : plan.service === 'lpg'
+            ? calcLpg(pricing, plan.items.map(item => item.lpg!))
+            : calcParcel(pricing)
   if (!priced || !plan.deliveryExtra) return bill
   return { ...bill, deliveryFee: bill.deliveryFee + plan.deliveryExtra, total: bill.total + plan.deliveryExtra }
 }
@@ -257,7 +274,9 @@ const summaryOf = (plan: PlannedOrder) => {
       ? `${plan.shifting!.loadingArea} → ${plan.shifting!.unloadingArea}`
       : plan.service === 'parcel'
         ? `${plan.parcel!.product} · ${plan.parcel!.pickupAddress} → ${plan.parcel!.dropoffAddress}`
-        : plan.items.map(item => item.name).join(', ')
+        : plan.service === 'lpg'
+          ? plan.items.map(item => `${[item.name, item.variety].filter(Boolean).join(' ')} × ${item.lpg!.count}`).join(', ')
+          : plan.items.map(item => item.name).join(', ')
   return text.length > 300 ? `${text.slice(0, 299)}…` : text
 }
 
@@ -291,6 +310,16 @@ function planContent(customer: DemoCustomer, service: ServiceId, placedAt: Date,
     plan.items = sample(MEDICINES, int(1, 3)).map(medicine => {
       const strips = int(1, 3)
       return { ...medicine, quantity: `${strips} পাতা`, price: medicine.price * strips }
+    })
+  } else if (service === 'lpg') {
+    plan.address = homeAddress(customer.area)
+    plan.addressPin = areaPin(customer.area)
+    const gases = lpgStock.filter(item => item.gas)
+    const extras = lpgStock.filter(item => !item.gas)
+    const chosen = gases.length ? [pick(gases), ...(extras.length && chance(0.35) ? [pick(extras)] : [])] : [pick(extras)]
+    plan.items = chosen.map(({ productId, name, variety, unitPrice, gas }) => {
+      const count = gas && chance(0.3) ? 2 : 1
+      return { name, variety: variety ?? undefined, quantity: `${count} pcs`, price: lpgLinePrice({ unitPrice, count }), lpg: { productId, count, unitPrice } }
     })
   } else if (service === 'shifting') {
     const unloadingArea = pick(AREAS.filter(area => area !== customer.area))
@@ -336,6 +365,7 @@ const randomService = () =>
     { service: 'medicine', weight: 25 },
     { service: 'parcel', weight: 20 },
     { service: 'shifting', weight: 15 },
+    ...(lpgStock.length ? [{ service: 'lpg' as const, weight: 15 }] : []),
   ]).service
 
 const CANCELLATIONS = ['customer_cancel', 'cancel_pending', 'cancel_booked'] as const
@@ -379,7 +409,7 @@ function planRandomOrder(
           : 'BOOKED'
 
   // Bazar, medicine and shifting: staff send the price first (QUOTED) and the customer's confirm, a
-  // few minutes later, is the booking. Parcel is booked by staff.
+  // few minutes later, is the booking. Parcel and LPG are booked by staff.
   const quoted = isQuotedService(service)
   const quotedAt = later(placedAt, 4, 25)
   // Now and then the address is far, so staff charge more delivery in the quote (and say why).
@@ -526,11 +556,12 @@ export async function seedDemo(prisma: PrismaClient) {
   const vehicles = await prisma.vehicle.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] })
   if (!vehicles.length) throw new Error('No active vehicles: run `npm run db:seed` first')
   const pricingRow = await prisma.pricing.findUnique({ where: { id: 1 } })
-  // Every demo bazar and medicine order is placed with the default delivery type (নরমাল), at its charge.
+  // Every demo bazar, medicine and LPG order is placed with the default delivery type (নরমাল), at its charge.
   const deliveryTypes = await prisma.deliveryOption.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] })
   const normal = {
     bazar: defaultDeliveryOption(deliveryTypes.filter(option => option.service === 'bazar')),
     medicine: defaultDeliveryOption(deliveryTypes.filter(option => option.service === 'medicine')),
+    lpg: defaultDeliveryOption(deliveryTypes.filter(option => option.service === 'lpg')),
   }
   const pricing: Pricing = {
     ...DEFAULT_PRICING,
@@ -539,6 +570,7 @@ export async function seedDemo(prisma: PrismaClient) {
       : {}),
     bazarDeliveryFee: normal.bazar?.fee ?? DEFAULT_PRICING.bazarDeliveryFee,
     medicineDeliveryFee: normal.medicine?.fee ?? DEFAULT_PRICING.medicineDeliveryFee,
+    lpgDeliveryFee: normal.lpg?.fee ?? DEFAULT_PRICING.lpgDeliveryFee,
   }
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10)
 
@@ -614,6 +646,28 @@ export async function seedDemo(prisma: PrismaClient) {
         at: bdAt(dayAgo(rahim.joined - 1), 21, 5),
       })
 
+      // LPG: the products that still have no price get a demo one and go on sale, then the stock is read.
+      for (const product of await tx.product.findMany({ where: { id: { in: Object.keys(LPG_DEMO_PRICES) }, service: 'lpg', isActive: false }, include: { variants: { orderBy: { position: 'asc' } } } })) {
+        if (product.variants.some(variant => variant.price)) continue
+        const variety = product.variants[0]?.variety ?? null
+        const price = LPG_DEMO_PRICES[product.id]!
+        await tx.product.update({ where: { id: product.id }, data: { isActive: true, variants: { deleteMany: {}, create: [{ position: 0, variety, price }] } } })
+        audit.push({
+          action: 'PRODUCT_UPDATED',
+          actor: staff.manager,
+          entity: { type: 'PRODUCT', id: product.id, label: product.nameBn },
+          changes: [
+            { field: 'isActive', from: false, to: true },
+            { field: 'variants', from: variety, to: [variety, `৳${price}`].filter(Boolean).join(' ') },
+          ],
+          at: later(opened, 120, 180),
+        })
+      }
+      const lpgProducts = await tx.product.findMany({ where: { service: 'lpg', isActive: true }, include: { variants: { orderBy: { position: 'asc' } } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] })
+      lpgStock = lpgProducts.flatMap(product =>
+        product.variants.flatMap(({ variety, price }) => (price ? [{ productId: product.id, name: product.nameBn, variety, unitPrice: price, gas: product.lpgKind === 'GAS' }] : [])),
+      )
+
       // A month of orders, placed in time order so the order numbers rise with the dates.
       const regulars = (daysAgo: number) => customers.filter(customer => customer.weight > 0 && (customer.mobile !== '01411000007' || daysAgo > BLOCKED_DAYS_AGO))
       const plans = [
@@ -659,7 +713,7 @@ export async function seedDemo(prisma: PrismaClient) {
             note: plan.note,
             scheduledDate: new Date(`${plan.scheduledDate}T00:00:00.000Z`),
             scheduledTime: plan.scheduledTime,
-            ...deliveryColumns(plan.service === 'bazar' || plan.service === 'medicine' ? normal[plan.service] : undefined),
+            ...deliveryColumns(isListService(plan.service) ? normal[plan.service] : undefined),
             ...final,
             quoteVersion: plan.steps.filter(step => step.to === 'QUOTED').length,
             createdAt: plan.placedAt,
@@ -672,7 +726,11 @@ export async function seedDemo(prisma: PrismaClient) {
                 variety: item.variety ?? null,
                 company: item.company ?? null,
                 category: item.category ?? null,
-                price: quoted ? item.price : null,
+                // LPG lines have their prices from the start; the others get them in the quote.
+                price: quoted || item.lpg ? item.price : null,
+                productId: item.lpg?.productId ?? null,
+                count: item.lpg?.count ?? null,
+                unitPrice: item.lpg?.unitPrice ?? null,
               })),
             },
             ...(plan.shifting

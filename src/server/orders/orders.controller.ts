@@ -9,6 +9,7 @@ import { AdminGuard, Can, CurrentCustomer, CustomerGuard } from '../auth/guards'
 import {
   ConfirmOrderDto,
   CreateBazarOrderDto,
+  CreateLpgOrderDto,
   CreateMedicineOrderDto,
   CreateParcelOrderDto,
   CreateShiftingOrderDto,
@@ -52,6 +53,12 @@ export class OrdersController {
   @ApiOperation({ summary: 'পণ্য আদান প্রদান: send a parcel' })
   parcel(@CurrentCustomer() customer: CustomerPrincipal, @Body() body: CreateParcelOrderDto, @Actor() actor: AuditActor): Promise<OrderDetail> {
     return this.orders.createParcel(customer.id, body, actor)
+  }
+
+  @Post('lpg')
+  @ApiOperation({ summary: 'LPG: order gas refills and accessories at their exact prices (send the total you saw; 409 lpg.price_changed when it is no longer the bill)' })
+  lpg(@CurrentCustomer() customer: CustomerPrincipal, @Body() body: CreateLpgOrderDto, @Actor() actor: AuditActor): Promise<OrderDetail> {
+    return this.orders.createLpg(customer.id, body, actor)
   }
 
   @Get()

@@ -49,10 +49,11 @@ describe('pricing', () => {
     expect(calcBazar(DEFAULT_PRICING, []).deliveryFee).toBe(DEFAULT_PRICING.bazarDeliveryFee)
   })
 
-  it('stores only the fees Catalog keeps: the bazar and medicine delivery charges are the delivery types\'', () => {
+  it('stores only the fees Catalog keeps: the bazar, medicine and LPG delivery charges are the delivery types\'', () => {
     const stored = storedPricing(DEFAULT_PRICING)
     expect(stored).not.toHaveProperty('bazarDeliveryFee')
     expect(stored).not.toHaveProperty('medicineDeliveryFee')
+    expect(stored).not.toHaveProperty('lpgDeliveryFee')
     expect(stored.parcelDeliveryFee).toBe(DEFAULT_PRICING.parcelDeliveryFee)
   })
 })

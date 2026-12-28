@@ -13,14 +13,15 @@ import '../../core/realtime.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../services/bazar_type.dart';
 
 /// The shell's branch for a service: Home is branch 0, the services follow in ServiceId order.
 int branchOf(ServiceId service) => service.index + 1;
 
 /// The signed-in frame (the website's components/app-shell.tsx in its phone layout): a top bar with
 /// the menu, the logo, the language, the bell and the avatar; a floating bottom nav (Home and the
-/// four services, as the owner asked; orders, offers and the profile are in the menu, the bell and
-/// avatar in the top bar); Chat and Call above it. Home and the four services are the
+/// five services, as the owner asked; orders, offers and the profile are in the menu, the bell and
+/// avatar in the top bar); Chat and Call above it. Home and the five services are the
 /// shell's branches; orders, notifications, offers and the profile open on top of it.
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key, required this.shell});
@@ -43,6 +44,7 @@ class _MainShellState extends ConsumerState<MainShell> {
         ref.read(realtimeProvider).resume();
         ref.invalidate(unreadCountProvider);
         ref.invalidate(pushStatusProvider);
+        ref.invalidate(lpgProductsProvider);
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -50,6 +52,18 @@ class _MainShellState extends ConsumerState<MainShell> {
       final route = push.pendingRoute;
       push.pendingRoute = null;
       if (route != null && mounted) context.push(route);
+    });
+  }
+
+  /// LPG's prices are the bill, so they are read again each time its tab opens (the first time, the
+  /// screen itself reads them).
+  @override
+  void didUpdateWidget(MainShell old) {
+    super.didUpdateWidget(old);
+    final lpg = branchOf(ServiceId.lpg);
+    if (widget.shell.currentIndex != lpg || old.shell.currentIndex == lpg || !ref.exists(lpgProductsProvider)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.invalidate(lpgProductsProvider);
     });
   }
 
@@ -61,7 +75,12 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   void _goBranch(int branch) => widget.shell.goBranch(branch, initialLocation: branch == widget.shell.currentIndex);
 
-  void _goService(ServiceId service) => _goBranch(branchOf(service));
+  /// The menu's কাঁচা বাজার asks পাইকারি or খুচরা each time (owner's request); closed without a choice,
+  /// the customer stays where they were.
+  Future<void> _goService(ServiceId service) async {
+    if (service == ServiceId.bazar && !await askBazarType(context, ref)) return;
+    if (mounted) _goBranch(branchOf(service));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -140,12 +159,12 @@ class _MainShellState extends ConsumerState<MainShell> {
                 left: 10,
                 right: 10,
                 bottom: 10 + bottomInset,
-                // হোম · কাঁচা বাজার · বাসা-বদল · মেডিসিন · পার্সেল (owner's markup), the shell's five branches.
+                // হোম · কাঁচা বাজার · বাসা-বদল · মেডিসিন · পার্সেল · LPG (owner's choice), the shell's six branches.
                 child: _BottomNav(
                   tabs: [
-                    _Tab(LucideIcons.house, l.t('হোম', 'Home'), selected: index == 0, onTap: () => _goBranch(0)),
+                    _Tab(MenuTone.home, l.t('হোম', 'Home'), selected: index == 0, onTap: () => _goBranch(0)),
                     for (final service in ServiceId.values)
-                      _Tab(ServiceTone.of(service).icon, l.text(service.navLabel), selected: index == branchOf(service), onTap: () => _goService(service)),
+                      _Tab(MenuTone.of(service), l.text(service.navLabel), selected: index == branchOf(service), onTap: () => _goService(service)),
                   ],
                 ),
               ),
@@ -177,11 +196,34 @@ class _BellButton extends ConsumerWidget {
   }
 }
 
+/// A menu destination's icon in white on its own colour (the website's .menu-tile).
+class _MenuTile extends StatelessWidget {
+  const _MenuTile(this.tone, {this.size = 32});
+
+  final MenuTone tone;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: tone.fill,
+        borderRadius: BorderRadius.circular(size / 3.1),
+        boxShadow: [BoxShadow(color: tone.fill.colors.last.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: Icon(tone.icon, size: size * 0.58, color: tone.onFill),
+    );
+  }
+}
+
 /// One bottom nav item: a branch of the shell, selected while open.
 class _Tab {
-  const _Tab(this.icon, this.label, {required this.onTap, this.selected = false});
+  const _Tab(this.tone, this.label, {required this.onTap, this.selected = false});
 
-  final IconData icon;
+  final MenuTone tone;
   final String label;
   final VoidCallback onTap;
   final bool selected;
@@ -196,9 +238,10 @@ class _BottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 68,
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Kf.surface.withValues(alpha: 0.97),
-        borderRadius: BorderRadius.circular(18),
+        color: Kf.surface,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Kf.line),
         boxShadow: Kf.shadowRaised,
       ),
@@ -214,29 +257,28 @@ class _BottomNav extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: tab.onTap,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-                        decoration: BoxDecoration(color: tab.selected ? Kf.blueSoft : Colors.transparent, borderRadius: BorderRadius.circular(999)),
-                        child: Icon(tab.icon, size: 20, color: tab.selected ? Kf.blue : Kf.muted2),
-                      ),
-                      const SizedBox(height: 4),
-                      // A long label shrinks to fit rather than being cut.
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            tab.label,
-                            maxLines: 1,
-                            style: TextStyle(fontSize: 11, fontWeight: tab.selected ? FontWeight.w700 : FontWeight.w500, color: tab.selected ? Kf.blue : Kf.muted),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                    decoration: BoxDecoration(color: tab.selected ? tab.tone.soft : tab.tone.soft.withValues(alpha: 0), borderRadius: BorderRadius.circular(16)),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _MenuTile(tab.tone, size: 34),
+                        const SizedBox(height: 3),
+                        // A long label, or the phone's larger text, shrinks to fit rather than being cut.
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              tab.label,
+                              maxLines: 1,
+                              style: TextStyle(fontSize: 11, fontWeight: tab.selected ? FontWeight.w700 : FontWeight.w600, color: tab.selected ? tab.tone.ink : Kf.ink2),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -269,27 +311,33 @@ class _AppDrawer extends ConsumerWidget {
 
     Widget label(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(14, 18, 14, 6),
-      child: Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Kf.muted2)),
+      child: Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Kf.ink2)),
     );
 
-    Widget item({required IconData icon, required String text, required VoidCallback onTap, bool active = false, Widget? trailing}) {
+    Widget item({required MenuTone tone, required String text, required VoidCallback onTap, bool active = false, Color color = Kf.ink, Widget? trailing}) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 1),
         child: Material(
-          color: active ? Kf.blueSoft : Colors.transparent,
+          color: active ? tone.soft : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: onTap,
             child: Container(
               height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: active ? const BoxDecoration(border: Border(left: BorderSide(color: Kf.blue, width: 3))) : null,
+              padding: const EdgeInsets.only(right: 12),
               child: Row(
                 children: [
-                  Icon(icon, size: 19, color: active ? Kf.blue : Kf.ink2),
+                  // The open row's coloured edge.
+                  Container(
+                    width: 4,
+                    height: 28,
+                    decoration: active ? BoxDecoration(gradient: tone.fill, borderRadius: const BorderRadius.horizontal(right: Radius.circular(4))) : null,
+                  ),
+                  const SizedBox(width: 8),
+                  _MenuTile(tone),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(text, style: TextStyle(fontSize: 14, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? Kf.blue : Kf.ink))),
+                  Expanded(child: Text(text, style: TextStyle(fontSize: 14, fontWeight: active ? FontWeight.w700 : FontWeight.w600, color: active ? tone.ink : color))),
                   ?trailing,
                 ],
               ),
@@ -316,36 +364,39 @@ class _AppDrawer extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 children: [
+                  // The customer's card: the logo's indigo and blue, with its yellow on the initial.
                   Material(
-                    color: Kf.surface2,
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => go('/profile'),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          children: [
-                            Avatar(customer.name, size: 40),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(customer.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.navy)),
-                                  Text('${customer.mobile} · ${l.t('point', 'Points')} ${customer.points}', style: const TextStyle(fontSize: 12, color: Kf.muted)),
-                                ],
+                    type: MaterialType.transparency,
+                    child: Ink(
+                      decoration: BoxDecoration(gradient: Kf.fillCard, borderRadius: BorderRadius.circular(16)),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => go('/profile'),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            children: [
+                              Avatar(customer.name, size: 40),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(customer.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+                                    Text('${customer.mobile} · ${l.t('point', 'Points')} ${customer.points}', style: const TextStyle(fontSize: 12, color: Kf.blueSoft)),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const Icon(LucideIcons.chevronRight, size: 16, color: Kf.muted2),
-                          ],
+                              const Icon(LucideIcons.chevronRight, size: 16, color: Colors.white),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 10),
                   item(
-                    icon: LucideIcons.house,
+                    tone: MenuTone.home,
                     text: l.t('হোম', 'Home'),
                     active: current == null,
                     onTap: () {
@@ -356,7 +407,7 @@ class _AppDrawer extends ConsumerWidget {
                   label(l.t('সেবাসমূহ', 'Services')),
                   for (final service in ServiceId.values)
                     item(
-                      icon: ServiceTone.of(service).icon,
+                      tone: MenuTone.of(service),
                       text: l.text(service.label),
                       active: service == current,
                       onTap: () {
@@ -365,28 +416,28 @@ class _AppDrawer extends ConsumerWidget {
                       },
                     ),
                   item(
-                    icon: LucideIcons.badgePercent,
+                    tone: MenuTone.offers,
                     text: l.t('আজকের অফার', "Today's offers"),
                     onTap: () => go('/offers'),
                     trailing: offerCount > 0
                         ? Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                            decoration: BoxDecoration(color: Kf.orange, borderRadius: BorderRadius.circular(999)),
+                            decoration: BoxDecoration(gradient: Kf.fillCoral, borderRadius: BorderRadius.circular(999)),
                             child: Text(l.digits(offerCount), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                           )
                         : null,
                   ),
                   label(l.t('অ্যাকাউন্ট', 'Account')),
-                  item(icon: LucideIcons.clipboardList, text: l.t('অর্ডার হিস্ট্রি', 'Order history'), onTap: () => go('/orders')),
-                  item(icon: LucideIcons.bell, text: l.t('নোটিফিকেশন', 'Notifications'), onTap: () => go('/notifications')),
-                  item(icon: LucideIcons.userRound, text: l.t('প্রোফাইল', 'Profile'), onTap: () => go('/profile')),
+                  item(tone: MenuTone.orders,text: l.t('অর্ডার হিস্ট্রি', 'Order history'), onTap: () => go('/orders')),
+                  item(tone: MenuTone.notifications,text: l.t('নোটিফিকেশন', 'Notifications'), onTap: () => go('/notifications')),
+                  item(tone: MenuTone.profile,text: l.t('প্রোফাইল', 'Profile'), onTap: () => go('/profile')),
                 ],
               ),
             ),
             const Divider(),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-              child: item(icon: LucideIcons.logOut, text: l.t('সাইন আউট', 'Sign out'), onTap: () => confirmSignOut(context, ref)),
+              child: item(tone: MenuTone.signOut, text: l.t('সাইন আউট', 'Sign out'), color: Kf.dangerInk, onTap: () => confirmSignOut(context, ref)),
             ),
             const Padding(padding: EdgeInsets.only(bottom: 12, top: 4), child: DeveloperCredit()),
           ],

@@ -1,4 +1,4 @@
-import type { ActorType, AuditAction, AuditEntity, HomeSectionId, HomeTone, NotificationType, OrderStatus, ServiceId, Text } from './enums'
+import type { ActorType, AuditAction, AuditEntity, HomeSectionId, HomeTone, LpgKind, NotificationType, OrderStatus, ServiceId, Text } from './enums'
 import type { Permission, PermissionModule } from './permissions'
 
 export const SERVICE_LABELS: Record<ServiceId, Text> = {
@@ -6,14 +6,45 @@ export const SERVICE_LABELS: Record<ServiceId, Text> = {
   shifting: { bn: 'বাসা বদল', en: 'House shifting' },
   medicine: { bn: 'জরুরী ঔষুধ', en: 'Emergency medicine' },
   parcel: { bn: 'পণ্য আদান প্রদান', en: 'Parcel delivery' },
+  lpg: { bn: 'LPG', en: 'LPG' },
 }
 
-/** The services' short names in the phone's bottom menu (owner's mockup: কাঁচা বাজার · বাসা-বদল · মেডিসিন · পার্সেল). */
+/** কাঁচা বাজার's two ways to buy (owner's request): a পাইকারি list needs MIN_WHOLESALE_KG in all and shows no prices. */
+export const BAZAR_TYPE_LABELS: Record<'wholesale' | 'retail', Text> = {
+  wholesale: { bn: 'পাইকারি', en: 'Wholesale' },
+  retail: { bn: 'খুচরা', en: 'Retail' },
+}
+
+/** An order's service as people read it: a bazar order says which kind, "কাঁচা বাজার - পাইকারি". */
+export function orderServiceLabel(order: { service: ServiceId; wholesale?: boolean | undefined }): Text {
+  const service = SERVICE_LABELS[order.service]
+  if (order.service !== 'bazar') return service
+  const type = BAZAR_TYPE_LABELS[order.wholesale ? 'wholesale' : 'retail']
+  return { bn: `${service.bn} - ${type.bn}`, en: `${service.en} - ${type.en}` }
+}
+
+/** The services' short names in the phone's bottom menu (owner's mockup: কাঁচা বাজার · বাসা-বদল · মেডিসিন · পার্সেল; LPG joined later). */
 export const SERVICE_NAV_LABELS: Record<ServiceId, Text> = {
   bazar: { bn: 'কাঁচা বাজার', en: 'Bazar' },
   shifting: { bn: 'বাসা-বদল', en: 'Shifting' },
   medicine: { bn: 'মেডিসিন', en: 'Medicine' },
   parcel: { bn: 'পার্সেল', en: 'Parcel' },
+  lpg: { bn: 'LPG', en: 'LPG' },
+}
+
+/** Other words a customer may search a service by on Home, besides its name. */
+export const SERVICE_KEYWORDS: Partial<Record<ServiceId, Text[]>> = {
+  lpg: [
+    { bn: 'এলপিজি', en: 'gas' },
+    { bn: 'গ্যাস', en: 'cylinder' },
+    { bn: 'সিলিন্ডার', en: 'regulator' },
+    { bn: 'রেগুলেটর', en: 'refill' },
+  ],
+}
+
+export const LPG_KIND_LABELS: Record<LpgKind, Text> = {
+  GAS: { bn: 'গ্যাস (রিফিল)', en: 'Gas (refill)' },
+  ACCESSORY: { bn: 'সরঞ্জাম', en: 'Accessory' },
 }
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, Text> = {
@@ -192,6 +223,8 @@ export const AUDIT_FIELD_LABELS: Record<string, Text> = {
   shiftingHours: { bn: 'বাসা বদলের সময়', en: 'House shifting hours' },
   medicineHours: { bn: 'জরুরী ঔষুধের সময়', en: 'Emergency medicine hours' },
   parcelHours: { bn: 'পণ্য আদান প্রদানের সময়', en: 'Parcel delivery hours' },
+  lpgHours: { bn: 'LPG-এর সময়', en: 'LPG hours' },
+  lpgKind: { bn: 'LPG পণ্যের ধরন', en: 'LPG product type' },
   name: { bn: 'নাম', en: 'Name' },
   mobile: { bn: 'মোবাইল', en: 'Mobile' },
   location: { bn: 'লোকেশন', en: 'Location' },

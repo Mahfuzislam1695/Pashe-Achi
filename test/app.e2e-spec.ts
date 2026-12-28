@@ -12,6 +12,7 @@ import {
   DEFAULT_VEHICLES,
   isoDateInBd,
   type OrderDetail,
+  type OrderSummary,
   type ProductDto,
   SOCKET_EVENTS,
   SOCKET_NAMESPACE,
@@ -1400,6 +1401,161 @@ describe('Pashe Achi API (e2e)', () => {
     })
   })
 
+  describe('LPG', () => {
+    type Lpg = ProductDto & { isActive: boolean }
+    let admin: Awaited<ReturnType<typeof adminAgent>>
+    let igas: Lpg
+    let regulator: Lpg
+    const addProduct = async (body: object) => (await admin.post(api('/admin/products')).send({ service: 'lpg', ...body }).expect(201)).body as Lpg
+    const setPrice = (product: Lpg, variants: object[]) => admin.patch(api(`/admin/products/${product.id}`)).send({ variants })
+
+    // The truncate removed the migration's products and delivery types, so the default charge (80) applies.
+    beforeAll(async () => {
+      admin = await adminAgent()
+      igas = await addProduct({ nameBn: 'আই গ্যাস', nameEn: 'iGas', lpgKind: 'GAS', sortOrder: 1, variants: [{ variety: '12 kg', price: 1450 }, { variety: '35 kg', price: 4100 }] })
+      regulator = await addProduct({ nameBn: 'রেগুলেটর', nameEn: 'Regulator', lpgKind: 'ACCESSORY', sortOrder: 3, variants: [{ price: 350 }] })
+    })
+    afterAll(async () => {
+      await prisma.product.deleteMany()
+    })
+
+    const orderOf = (mobile: string, total: number, items?: object[]) => ({
+      address: 'বাসা ১, মিরপুর',
+      contactMobile: mobile,
+      schedule,
+      total,
+      items: items ?? [{ productId: igas.id, variety: '12 kg', count: 2 }, { productId: regulator.id, count: 1 }],
+    })
+    /** 2 × 1450 + 350 + 80 delivery. */
+    const TOTAL = 3330
+
+    it('sells its products on the form in staff’s order, only while every size has a price', async () => {
+      // Without a price a product can be prepared, but not switched on.
+      await admin.post(api('/admin/products')).send({ service: 'lpg', nameBn: 'যমুনা গ্যাস', lpgKind: 'GAS', variants: [{ variety: '15 kg' }] }).expect(400).expect(res => expect(res.body.code).toBe('product.price_required'))
+      const jamuna = await addProduct({ nameBn: 'যমুনা গ্যাস', nameEn: 'Jamuna Gas', lpgKind: 'GAS', sortOrder: 2, isActive: false, variants: [{ variety: '15 kg' }] })
+      await admin.patch(api(`/admin/products/${jamuna.id}`)).send({ isActive: true }).expect(400).expect(res => expect(res.body.code).toBe('product.price_required'))
+      await setPrice(regulator, []).expect(400).expect(res => expect(res.body.code).toBe('product.price_required'))
+      // Every LPG product has a kind, and nothing else does.
+      await admin.post(api('/admin/products')).send({ service: 'lpg', nameBn: 'ধরন ছাড়া', isActive: false }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      await admin.post(api('/admin/products')).send({ service: 'bazar', nameBn: 'ধরনসহ', lpgKind: 'GAS' }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+
+      const { agent } = await signup('01712000201')
+      const form = async () => (await agent.get(api('/products/lpg')).expect(200)).body as { gas: ProductDto[]; accessories: ProductDto[] }
+      expect((await form()).gas.map(product => product.name.bn)).toEqual(['আই গ্যাস'])
+      await admin.patch(api(`/admin/products/${jamuna.id}`)).send({ isActive: true, variants: [{ variety: '15 kg', price: 1780 }] }).expect(200)
+      const { gas, accessories } = await form()
+      expect(gas.map(product => product.name.en)).toEqual(['iGas', 'Jamuna Gas'])
+      expect(gas[0]).toMatchObject({ lpgKind: 'GAS', variants: [{ variety: '12 kg', price: 1450 }, { variety: '35 kg', price: 4100 }] })
+      expect(accessories).toMatchObject([{ name: { bn: 'রেগুলেটর' }, lpgKind: 'ACCESSORY', variants: [{ variety: null, price: 350 }] }])
+      await request(app.getHttpServer()).get(api('/products/lpg')).expect(401)
+    })
+
+    it('bills an order exactly at once, keeps the prices on it, and staff book it without a quote', async () => {
+      const { agent } = await signup('01712000202')
+      expect((await agent.get(api('/catalog')).expect(200)).body.pricing.lpgDeliveryFee).toBe(DEFAULT_PRICING.lpgDeliveryFee)
+      const order = (await agent.post(api('/orders/lpg')).send(orderOf('01712000202', TOTAL)).expect(201)).body as OrderDetail
+      expect(order).toMatchObject({
+        service: 'lpg',
+        status: 'PENDING',
+        summary: 'আই গ্যাস 12 kg × 2, রেগুলেটর × 1',
+        itemsTotal: 3250,
+        serviceFee: 0,
+        deliveryFee: 80,
+        total: TOTAL,
+        canConfirm: false,
+        items: [
+          { position: 1, name: 'আই গ্যাস', variety: '12 kg', quantity: '2 pcs', count: 2, unitPrice: 1450, price: 2900 },
+          { position: 2, name: 'রেগুলেটর', variety: null, quantity: '1 pcs', count: 1, unitPrice: 350, price: 350 },
+        ],
+      })
+      expect((await prisma.orderItem.findMany({ where: { orderId: order.id }, orderBy: { position: 'asc' } })).map(item => item.productId)).toEqual([igas.id, regulator.id])
+
+      // No quote: the bill was final when it was placed.
+      const line = order.items[0]!
+      await admin.put(api(`/admin/orders/${order.id}/quote`)).send({ items: [{ id: line.id, name: line.name, quantity: line.quantity, price: 1 }] }).expect(400)
+      await admin.patch(api(`/admin/orders/${order.id}/status`)).send({ status: 'BOOKED' }).expect(200)
+
+      // A new price, and even deleting the product, leaves the order as it was billed.
+      await setPrice(igas, [{ variety: '12 kg', price: 1500 }, { variety: '35 kg', price: 4100 }]).expect(200)
+      const spare = await addProduct({ nameBn: 'পাইপ', lpgKind: 'ACCESSORY', variants: [{ price: 180 }] })
+      const pipe = (await agent.post(api('/orders/lpg')).send(orderOf('01712000202', 440, [{ productId: spare.id, count: 2 }])).expect(201)).body as OrderDetail
+      await admin.delete(api(`/admin/products/${spare.id}`)).expect(204)
+      expect((await agent.get(api(`/orders/${pipe.id}`)).expect(200)).body).toMatchObject({ total: 440, items: [{ name: 'পাইপ', count: 2, unitPrice: 180, price: 360 }] })
+      expect((await prisma.orderItem.findFirstOrThrow({ where: { orderId: pipe.id } })).productId).toBeNull()
+      expect((await agent.get(api(`/orders/${order.id}`)).expect(200)).body).toMatchObject({ status: 'BOOKED', total: TOTAL, items: [{ unitPrice: 1450 }, {}] })
+      await setPrice(igas, [{ variety: '12 kg', price: 1450 }, { variety: '35 kg', price: 4100 }]).expect(200)
+    })
+
+    it('refuses a bill the customer did not see, and anything no longer sold, leaving no order behind', async () => {
+      const { agent, body } = await signup('01712000203')
+      const refused = (order: object, status: number, code: string) => agent.post(api('/orders/lpg')).send(order).expect(status).expect(res => expect(res.body.code).toBe(code))
+      const mobile = '01712000203'
+      await refused(orderOf(mobile, TOTAL - 1), 409, 'lpg.price_changed')
+      await refused(orderOf(mobile, 1530, [{ productId: igas.id, variety: '45 kg', count: 1 }]), 409, 'lpg.unavailable')
+      // A product with sizes needs one; it is never guessed.
+      await refused(orderOf(mobile, 1530, [{ productId: igas.id, count: 1 }]), 409, 'lpg.unavailable')
+      await refused(orderOf(mobile, 80, [{ productId: 'no-such-product', count: 1 }]), 409, 'lpg.unavailable')
+      await refused(orderOf(mobile, TOTAL, [{ productId: igas.id, variety: '12 kg', count: 21 }]), 400, 'lpg.items')
+      await admin.patch(api(`/admin/products/${regulator.id}`)).send({ isActive: false }).expect(200)
+      await refused(orderOf(mobile, TOTAL), 409, 'lpg.unavailable')
+      await admin.patch(api(`/admin/products/${regulator.id}`)).send({ isActive: true }).expect(200)
+      // Another service's product is not LPG.
+      const rice = await prisma.product.create({ data: { service: 'bazar', nameBn: 'চাল (LPG পরীক্ষা)', variants: { create: [{ position: 0, price: 70 }] } } })
+      await refused(orderOf(mobile, 150, [{ productId: rice.id, count: 1 }]), 409, 'lpg.unavailable')
+      await prisma.product.delete({ where: { id: rice.id } })
+      expect(await prisma.order.count({ where: { userId: body.user.id } })).toBe(0)
+      expect(await prisma.auditLog.count({ where: { userId: body.user.id, action: 'ORDER_CREATED' } })).toBe(0)
+    })
+
+    it('holds the prices still while an order is written, and takes many orders at once', async () => {
+      // A price change waits for an order that has read the price.
+      const done: string[] = []
+      const change = prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ${igas.id} FOR SHARE`
+        const patch = setPrice(igas, [{ variety: '12 kg', price: 1450 }, { variety: '35 kg', price: 4200 }]).expect(200).then(() => done.push('price'))
+        await new Promise(resolve => setTimeout(resolve, 400))
+        done.push('order')
+        return { patch }
+      })
+      await (await change).patch
+      expect(done).toEqual(['order', 'price'])
+
+      // Orders and price changes at the same moment: each order has the bill its customer saw, or none.
+      const { agent, body } = await signup('01712000204')
+      let placed = 0
+      for (let round = 0; round < 6; round++) {
+        const [before, after] = round % 2 ? [1600, 1450] : [1450, 1600]
+        const total = 2 * before! + 350 + 80
+        const [change, ...orders] = await Promise.all([
+          setPrice(igas, [{ variety: '12 kg', price: after }]),
+          ...Array.from({ length: 5 }, () => agent.post(api('/orders/lpg')).send(orderOf('01712000204', total))),
+        ])
+        expect(change.status).toBe(200)
+        for (const response of orders) {
+          if (response.status === 201) {
+            placed++
+            expect(response.body).toMatchObject({ total, items: [{ unitPrice: before, price: 2 * before! }, { unitPrice: 350 }] })
+          } else expect([response.status, response.body.code]).toEqual([409, 'lpg.price_changed'])
+        }
+      }
+      expect(await prisma.order.count({ where: { userId: body.user.id } })).toBe(placed)
+
+      // More orders at once than the database has connections for: they queue, none is stuck.
+      const many = await Promise.all(Array.from({ length: 25 }, () => agent.post(api('/orders/lpg')).send(orderOf('01712000204', TOTAL))))
+      expect(many.map(response => response.status)).toEqual(many.map(() => 201))
+      expect(new Set(many.map(response => response.body.code)).size).toBe(25)
+    })
+
+    it('has the database itself refuse a line or a product that makes no sense', async () => {
+      const line = await prisma.orderItem.findFirstOrThrow({ where: { count: { not: null } } })
+      await expect(prisma.orderItem.update({ where: { id: line.id }, data: { price: line.price! + 1 } })).rejects.toThrow()
+      await expect(prisma.orderItem.update({ where: { id: line.id }, data: { count: 0, price: 0 } })).rejects.toThrow()
+      await expect(prisma.orderItem.update({ where: { id: line.id }, data: { unitPrice: null } })).rejects.toThrow()
+      await expect(prisma.product.create({ data: { service: 'lpg', nameBn: 'ধরন নেই' } })).rejects.toThrow()
+      await expect(prisma.product.create({ data: { service: 'bazar', nameBn: 'ধরন আছে', lpgKind: 'GAS' } })).rejects.toThrow()
+    })
+  })
+
   describe('delivery types and products', () => {
     const items = [{ name: 'আলু', quantity: '1 কেজি' }]
     const medicines = [{ name: 'Napa', quantity: '1 পাতা', company: 'Beximco', category: 'জ্বর' }]
@@ -1497,13 +1653,13 @@ describe('Pashe Achi API (e2e)', () => {
       expect(await search('bazar', 'ALU')).toEqual(['আলু'])
       expect(await search('medicine', 'আলু')).toEqual([])
       const [napa] = (await agent.get(api('/products')).query({ service: 'medicine', q: 'PARA' }).expect(200)).body as ProductDto[]
-      expect(napa).toEqual({ id: expect.any(String), service: 'medicine', name: { bn: 'নাপা ৫০০', en: 'Napa 500' }, quantity: '1 পাতা', variety: null, company: 'Beximco', category: 'জ্বর', price: null, variants: [], imageUrl: null })
+      expect(napa).toEqual({ id: expect.any(String), service: 'medicine', name: { bn: 'নাপা ৫০০', en: 'Napa 500' }, quantity: '1 পাতা', variety: null, company: 'Beximco', category: 'জ্বর', price: null, variants: [], lpgKind: null, imageUrl: null })
       await agent.get(api('/products')).query({ service: 'parcel', q: 'x' }).expect(400)
       await agent.get(api('/admin/products')).expect(401)
 
       // Staff page through them by service, with a count per service for the tabs.
       expect((await admin.get(api('/admin/products')).query({ service: 'bazar', limit: 2 }).expect(200)).body).toMatchObject({ total: 4, page: 1, limit: 2, pageCount: 2 })
-      expect((await admin.get(api('/admin/products/stats')).query({ q: 'আলু' }).expect(200)).body).toEqual({ total: 3, byService: { bazar: 3, medicine: 0 } })
+      expect((await admin.get(api('/admin/products/stats')).query({ q: 'আলু' }).expect(200)).body).toEqual({ total: 3, byService: { bazar: 3, medicine: 0, lpg: 0 } })
       expect((await admin.get(api('/admin/products/stats')).query({ active: 'false' }).expect(200)).body.total).toBe(1)
 
       // An edit changes only what it sends: hiding keeps the order and the details.
@@ -1660,6 +1816,49 @@ describe('Pashe Achi API (e2e)', () => {
       expect(order.body.items.map((item: { price: number | null }) => item.price)).toEqual([690, 240, 173, 690, null, null, null, null, null, null, null])
       // The bill stays the fees until staff send the price.
       expect(order.body).toMatchObject({ status: 'PENDING', itemsTotal: 0, canConfirm: false })
+
+      // A wholesale list needs 10 kg in all: only amounts written in a weight count.
+      const place = (body: object) => agent.post(api('/orders/bazar')).send({ address: 'বাসা ১', contactMobile: '01712000067', schedule, ...body })
+      const short = [[['আলু', '9 কেজি']], [['আলু', '10']], [['ডিম', '10 হালি']], [['আলু', '6 কেজি'], ['পেঁয়াজ', '3 কেজি'], ['ডিম', '5 হালি']]]
+      for (const lines of short) {
+        const items = lines.map(([name, quantity]) => ({ name, quantity }))
+        await place({ wholesale: true, items }).expect(400).expect(res => expect(res.body.code).toBe('bazar.wholesale_min'))
+        expect((await place({ wholesale: false, items }).expect(201)).body.wholesale).toBe(false)
+      }
+      const before = await prisma.order.count({ where: { wholesale: true } })
+      expect(before).toBe(0)
+
+      // 6 + 4 kg is enough. The products' prices are retail ones, so no line starts with one.
+      const bulk = (
+        await place({
+          wholesale: true,
+          items: [
+            { name: 'রুই (দর)', quantity: '6 কেজি', variety: 'পুকুরের', productId: rui.id },
+            { name: 'পেঁয়াজ', quantity: '৪ কেজি' },
+            { name: 'ডিম', quantity: '2 হালি' },
+          ],
+        }).expect(201)
+      ).body as OrderDetail
+      expect(bulk).toMatchObject({ wholesale: true, status: 'PENDING', itemsTotal: 0 })
+      expect(bulk.items.map(item => item.price)).toEqual([null, null, null])
+      expect((await place({ wholesale: true, items: [{ name: 'আলু', quantity: '১ মণ' }] }).expect(201)).body.wholesale).toBe(true)
+      // An app that doesn't know the choice orders retail.
+      expect(order.body.wholesale).toBe(false)
+
+      // Staff see which kind it is, in the list, the history and the notification; the quote and the confirm are as before.
+      const listed = (await admin.get(api('/admin/orders')).query({ q: bulk.code }).expect(200)).body.items as OrderSummary[]
+      expect(listed.map(item => [item.code, item.wholesale])).toEqual([[bulk.code, true]])
+      expect((await admin.get(api(`/admin/orders/${bulk.id}/history`)).expect(200)).body[0]).toMatchObject({ action: 'ORDER_CREATED', meta: { service: 'bazar', wholesale: true } })
+      const quoted = await admin
+        .put(api(`/admin/orders/${bulk.id}/quote`))
+        .send({ items: bulk.items.map(item => ({ id: item.id, name: item.name, quantity: item.quantity, price: 100 })) })
+        .expect(200)
+      expect(quoted.body).toMatchObject({ status: 'QUOTED', wholesale: true, itemsTotal: 300 })
+      const booked = await agent.post(api(`/orders/${bulk.id}/confirm`)).send({ total: quoted.body.total, quoteVersion: 1 }).expect(200)
+      expect(booked.body).toMatchObject({ status: 'BOOKED', wholesale: true })
+
+      // Only a bazar order can be wholesale.
+      await expect(prisma.order.update({ where: { id: bulk.id }, data: { service: 'medicine' } })).rejects.toThrow()
 
       // A switched-off product prices nothing.
       await admin.patch(api(`/admin/products/${rui.id}`)).send({ isActive: false }).expect(200)

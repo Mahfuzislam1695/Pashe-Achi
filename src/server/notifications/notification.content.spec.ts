@@ -54,12 +54,17 @@ describe('delivery types', () => {
   it('names the type in the new-order message, and flags এখনই in its title', () => {
     expect(orderCreatedContent(emergency)).toMatchObject({
       title: { bn: 'নতুন অর্ডার PA-1042 (এখনই)', en: 'New order PA-1042 (ASAP)' },
-      body: { bn: 'কাঁচা বাজার · ইমার্জেন্সি (এখনই) · Rahim · দাম দিতে হবে', en: 'Fresh market · Emergency (ASAP) · Rahim · needs pricing' },
+      body: { bn: 'কাঁচা বাজার - খুচরা · ইমার্জেন্সি (এখনই) · Rahim · দাম দিতে হবে', en: 'Fresh market - Retail · Emergency (ASAP) · Rahim · needs pricing' },
     })
     const normal = orderCreatedContent({ ...order, deliveryOptionBn: 'নরমাল', deliveryOptionEn: null, deliveryAsap: false })
     expect(normal.title.en).toBe('New order PA-1042')
-    expect(normal.body.en).toBe('Fresh market · নরমাল · Rahim · needs pricing')
-    expect(orderCreatedContent(order).body.en).toBe('Fresh market · Rahim · needs pricing')
+    expect(normal.body.en).toBe('Fresh market - Retail · নরমাল · Rahim · needs pricing')
+    expect(orderCreatedContent(order).body.en).toBe('Fresh market - Retail · Rahim · needs pricing')
+  })
+
+  it('tells staff a wholesale order from a retail one, and names the other services plainly', () => {
+    expect(orderCreatedContent({ ...order, wholesale: true }).body).toEqual({ bn: 'কাঁচা বাজার - পাইকারি · Rahim · দাম দিতে হবে', en: 'Fresh market - Wholesale · Rahim · needs pricing' })
+    expect(orderCreatedContent({ ...order, service: 'medicine', wholesale: false }).body.bn).toBe('জরুরী ঔষুধ · Rahim · দাম দিতে হবে')
   })
 
   it('says as soon as possible, not the time it was placed, once the customer confirms', () => {

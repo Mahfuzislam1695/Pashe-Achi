@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config.dart';
-import '../../core/api.dart';
 import '../../core/data.dart';
 import '../../core/domain.dart';
 import '../../core/format.dart';
@@ -117,14 +116,9 @@ class HomeScreen extends ConsumerWidget {
                     const SizedBox(height: 22),
                     _Heading(serviceSection == null ? l.t('আমাদের সেবা', 'Our services') : l.text(serviceSection.heading)),
                     const SizedBox(height: 10),
-                    GridView.count(
-                      crossAxisCount: wide ? 4 : 2,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 1.9,
-                      children: [
+                    _ServiceGrid(
+                      perRow: wide ? 3 : 2,
+                      tiles: [
                         for (final service in ServiceId.values)
                           _ServiceTile(service: service, imageUrl: home?.serviceImages[service.name], charge: serviceCharge(l, catalog.pricing, service), onTap: () => openService(service)),
                       ],
@@ -301,8 +295,11 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
     final words = _controller.text.trim();
     final needle = words.toLowerCase();
     bool matches(Bilingual label) => needle.isNotEmpty && (label.bn.contains(words) || label.en.toLowerCase().contains(needle));
-    final services = ServiceId.values.where((service) => matches(service.label));
+    final services = ServiceId.values.where((service) => matches(service.label) || service.keywords.any(matches));
     final categories = widget.categories.where((category) => matches(category.name));
+    // A পাইকারি list shows no prices.
+    final hidePrices = ref.watch(bazarDraftProvider.select((draft) => draft.isWholesale));
+    String detailsOf(Product product) => (hidePrices ? product.unpriced : product).details;
 
     Widget suggestion({required IconData icon, required Color color, required String label, required VoidCallback onTap}) => InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -367,6 +364,7 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
                     // The product once, then a line per variety with its price, to add that one.
                     _VarietyLines(
                       product: product,
+                      hidePrices: hidePrices,
                       onPick: (variety) {
                         _close();
                         widget.onProduct(product, variety);
@@ -390,8 +388,8 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(l.text(product.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
-                                if (product.details.isNotEmpty)
-                                  Text(product.details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
+                                if (detailsOf(product).isNotEmpty)
+                                  Text(detailsOf(product), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
                               ],
                             ),
                           ),
@@ -417,16 +415,20 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
 /// A product with varieties in Home's search (the website's .home-suggestion-group): its picture, name
 /// and what the prices are for, then a line per variety with its price and a +.
 class _VarietyLines extends ConsumerWidget {
-  const _VarietyLines({required this.product, required this.onPick});
+  const _VarietyLines({required this.product, required this.hidePrices, required this.onPick});
 
   final Product product;
+
+  /// For a পাইকারি list.
+  final bool hidePrices;
   final ValueChanged<String> onPick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
     final name = l.text(product.name);
-    final per = pricesPer(l, product);
+    final per = hidePrices ? null : pricesPer(l, product);
+    String what(ProductVariant variant) => [name, varietyLabel(l, variant.variety), if (!hidePrices) varietyPrice(l, variant)].join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -451,10 +453,7 @@ class _VarietyLines extends ConsumerWidget {
         for (final variant in product.choices)
           Semantics(
             button: true,
-            label: l.t(
-              'বাজারের লিস্টে যোগ করুন: $name, ${varietyLabel(l, variant.variety)}, ${varietyPrice(l, variant)}',
-              'Add to the bazar list: $name, ${varietyLabel(l, variant.variety)}, ${varietyPrice(l, variant)}',
-            ),
+            label: l.t('বাজারের লিস্টে যোগ করুন: ${what(variant)}', 'Add to the bazar list: ${what(variant)}'),
             onTap: () => onPick(variant.variety ?? ''),
             excludeSemantics: true,
             child: InkWell(
@@ -474,8 +473,10 @@ class _VarietyLines extends ConsumerWidget {
                           style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: Kf.ink),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Text(varietyPrice(l, variant), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
+                      if (!hidePrices) ...[
+                        const SizedBox(width: 10),
+                        Text(varietyPrice(l, variant), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
+                      ],
                       const SizedBox(width: 10),
                       const Icon(LucideIcons.plus, size: 16, color: Kf.green),
                     ],
@@ -524,6 +525,40 @@ class _CategoryTile extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The services, [perRow] to a row; the tiles of a shorter last row share its whole width.
+class _ServiceGrid extends StatelessWidget {
+  const _ServiceGrid({required this.perRow, required this.tiles});
+
+  final int perRow;
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = 10.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = (constraints.maxWidth - gap * (perRow - 1)) / perRow / (perRow > 2 ? 2.3 : 1.9);
+        return Column(
+          children: [
+            for (var start = 0; start < tiles.length; start += perRow) ...[
+              if (start > 0) const SizedBox(height: gap),
+              SizedBox(
+                height: height,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, tile) in tiles.skip(start).take(perRow).indexed) ...[if (i > 0) const SizedBox(width: gap), Expanded(child: tile)],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

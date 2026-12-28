@@ -75,7 +75,7 @@ describe('schemas', () => {
   })
 
   it('rejects admin windows that end before they start or overlap', () => {
-    const base = { bazar: [], shifting: [], medicine: [], parcel: [] }
+    const base = { bazar: [], shifting: [], medicine: [], parcel: [], lpg: [] }
     expect(deliveryHoursSchema.safeParse({ ...base, bazar }).success).toBe(true)
     expect(deliveryHoursSchema.safeParse({ ...base, bazar: [{ from: '10:00', to: '08:00' }] }).success).toBe(false)
     expect(deliveryHoursSchema.safeParse({ ...base, bazar: [{ from: '08:00', to: '12:00' }, { from: '11:00', to: '13:00' }] }).success).toBe(false)

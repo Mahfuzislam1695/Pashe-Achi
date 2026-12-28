@@ -36,6 +36,7 @@ export function toOrderSummary(order: OrderWithUser, withCustomer = false): Orde
     scheduledTime: order.scheduledTime,
     // The type's names as they were when the order was placed (a rename or delete changes no order).
     delivery: order.deliveryOptionBn ? { name: { bn: order.deliveryOptionBn, en: order.deliveryOptionEn || order.deliveryOptionBn }, asap: order.deliveryAsap } : null,
+    wholesale: order.wholesale,
     createdAt: order.createdAt.toISOString(),
     ...(withCustomer ? { customer: { id: order.user.id, name: order.user.name, mobile: order.user.mobile } } : {}),
   }
@@ -61,6 +62,8 @@ export function toOrderDetail(order: OrderWithRelations, withCustomer = false): 
       company: item.company,
       category: item.category,
       price: item.price,
+      count: item.count,
+      unitPrice: item.unitPrice,
     })),
     shifting: order.shifting
       ? {

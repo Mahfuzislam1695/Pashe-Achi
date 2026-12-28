@@ -5,7 +5,8 @@ enum ServiceId {
   bazar,
   shifting,
   medicine,
-  parcel;
+  parcel,
+  lpg;
 
   static ServiceId? tryParse(Object? value) => ServiceId.values.where((s) => s.name == value).firstOrNull;
 
@@ -14,6 +15,7 @@ enum ServiceId {
     ServiceId.shifting => const Bilingual('বাসা বদল', 'House shifting'),
     ServiceId.medicine => const Bilingual('জরুরী ঔষুধ', 'Emergency medicine'),
     ServiceId.parcel => const Bilingual('পণ্য আদান প্রদান', 'Parcel delivery'),
+    ServiceId.lpg => const Bilingual('LPG', 'LPG'),
   };
 
   /// The bottom nav's short name (src/shared/labels.ts SERVICE_NAV_LABELS).
@@ -22,13 +24,31 @@ enum ServiceId {
     ServiceId.shifting => const Bilingual('বাসা-বদল', 'Shifting'),
     ServiceId.medicine => const Bilingual('মেডিসিন', 'Medicine'),
     ServiceId.parcel => const Bilingual('পার্সেল', 'Parcel'),
+    ServiceId.lpg => const Bilingual('LPG', 'LPG'),
   };
 
-  /// Bazar and medicine: the lists with delivery types and product suggestions (LIST_SERVICES).
-  bool get isList => this == ServiceId.bazar || this == ServiceId.medicine;
+  /// Other words Home's search finds the service by (SERVICE_KEYWORDS).
+  List<Bilingual> get keywords => switch (this) {
+    ServiceId.lpg => const [Bilingual('এলপিজি', 'gas'), Bilingual('গ্যাস', 'cylinder'), Bilingual('সিলিন্ডার', 'regulator'), Bilingual('রেগুলেটর', 'refill')],
+    _ => const [],
+  };
+
+  /// Bazar, medicine and LPG: the lists with delivery types and products staff set up (LIST_SERVICES).
+  bool get isList => this == ServiceId.bazar || this == ServiceId.medicine || this == ServiceId.lpg;
 
   /// Bazar, medicine and shifting are priced by staff on each order (a quote the customer confirms).
-  bool get isQuoted => this != ServiceId.parcel;
+  /// Parcel and LPG have their exact price when the order is placed (QUOTED_SERVICES).
+  bool get isQuoted => this != ServiceId.parcel && this != ServiceId.lpg;
+}
+
+/// কাঁচা বাজার's two ways to buy (src/shared/labels.ts BAZAR_TYPE_LABELS).
+Bilingual bazarTypeLabel({required bool wholesale}) => wholesale ? const Bilingual('পাইকারি', 'Wholesale') : const Bilingual('খুচরা', 'Retail');
+
+/// An order's service, with পাইকারি or খুচরা for a bazar one: "কাঁচা বাজার - পাইকারি" (orderServiceLabel).
+Bilingual orderServiceLabel(ServiceId service, {bool wholesale = false}) {
+  if (service != ServiceId.bazar) return service.label;
+  final type = bazarTypeLabel(wholesale: wholesale);
+  return Bilingual('${service.label.bn} - ${type.bn}', '${service.label.en} - ${type.en}');
 }
 
 enum OrderStatus {

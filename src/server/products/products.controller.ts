@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Pu
 import { FileInterceptor } from '@nestjs/platform-express'
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { Throttle } from '@nestjs/throttler'
-import type { AdminProductDto, CategoryProductsDto, PagedList, ProductCategoryDto, ProductDto, ProductStatsDto } from '@/shared'
+import type { AdminProductDto, CategoryProductsDto, LpgProductsDto, PagedList, ProductCategoryDto, ProductDto, ProductStatsDto } from '@/shared'
 import { memoryStorage } from 'multer'
 
 import { Actor, type AuditActor } from '../audit/actor'
@@ -41,6 +41,15 @@ export class ProductsController {
   @ApiOperation({ summary: "A Home category's page: the tile and its active bazar products, in staff's order (404 when the tile is off)" })
   category(@Param() { id }: IdParamDto): Promise<CategoryProductsDto> {
     return this.products.category(id)
+  }
+
+  @Get('lpg')
+  @UseGuards(CustomerGuard)
+  @ApiBearerAuth()
+  @ApiCookieAuth('pa_at')
+  @ApiOperation({ summary: "What the LPG form sells: gas refills by brand and size, and accessories, with their exact prices, in staff's order" })
+  lpg(): Promise<LpgProductsDto> {
+    return this.products.lpg()
   }
 
   /** Public, like the home page's pictures; the URL in imageUrl changes whenever the picture does. */

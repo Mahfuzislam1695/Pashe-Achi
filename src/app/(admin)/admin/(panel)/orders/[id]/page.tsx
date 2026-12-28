@@ -13,10 +13,10 @@ import {
   type MessageCode,
   ORDER_STATUS_LABELS,
   type OrderDetail,
+  orderServiceLabel,
   type OrderStatus,
   QUOTE_EDITABLE,
   quoteOrderSchema,
-  SERVICE_LABELS,
   shiftingQuoteSchema,
   toAmount,
   validateForm,
@@ -85,7 +85,7 @@ function OrderView({ order }: { order: OrderDetail }) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard })
   }
   // What itemsTotal is: shifting's vehicle rent, or the goods' prices.
-  const goodsLabel = order.service === 'shifting' ? t('গাড়ী ভাড়া', 'Vehicle rent') : t('পণ্যের দাম', 'Items')
+  const goodsLabel = order.service === 'shifting' ? t('গাড়ী ভাড়া', 'Vehicle rent') : order.service === 'lpg' ? t('LPG মূল্য', 'LPG') : t('পণ্যের দাম', 'Items')
 
   return (
     <div className="grid grid-cols-1 gap-5">
@@ -96,7 +96,7 @@ function OrderView({ order }: { order: OrderDetail }) {
             <StatusBadge status={order.status} />
           </div>
           <p className="mt-1 text-sm text-muted">
-            {text(SERVICE_LABELS[order.service])} · {t('অর্ডারের সময়', 'Placed')} {formatDate(order.createdAt, true)}
+            {text(orderServiceLabel(order))} · {t('অর্ডারের সময়', 'Placed')} {formatDate(order.createdAt, true)}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -361,7 +361,7 @@ function StatusCard({ order, onUpdated }: { order: OrderDetail; onUpdated: (orde
 }
 
 /** A line in the quote editor: one of the customer's lines (`id`) or one staff added. */
-type QuoteLine = { key: string; id?: string; name: string; quantity: string; detail: string; price: string }
+type QuoteLine = { key: string; id?: string; name: string; quantity: string; detail: string; price: string; unitPrice?: number | null }
 
 const linesOf = (order: OrderDetail): QuoteLine[] =>
   order.items.map(item => ({
@@ -371,6 +371,7 @@ const linesOf = (order: OrderDetail): QuoteLine[] =>
     quantity: item.quantity,
     detail: [item.variety, item.company, item.category].filter(Boolean).join(' · '),
     price: item.price === null ? '' : String(item.price),
+    unitPrice: item.unitPrice,
   }))
 
 const feesOf = (order: OrderDetail) => ({ serviceFee: String(order.serviceFee), deliveryFee: String(order.deliveryFee) })
@@ -381,7 +382,8 @@ const feeValue = (value: string) => (value.trim() ? toAmount(value) : null)
  * The order's lines. For bazar and medicine, until the customer confirms, this is the quote:
  * staff price every line, drop what isn't available, add lines (a prescription's medicines),
  * adjust the shopping fee and delivery charge if needed, and send it; the customer then confirms
- * or cancels. Once confirmed it is read-only.
+ * or cancels. Once confirmed it is read-only. An LPG order's lines are read-only from the start: they
+ * were ordered at the products' exact prices.
  */
 function ItemsCard({ order, onUpdated, canPrice }: { order: OrderDetail; onUpdated: (order: OrderDetail) => void; canPrice: boolean }) {
   const { t, taka } = useLang()
@@ -455,7 +457,7 @@ function ItemsCard({ order, onUpdated, canPrice }: { order: OrderDetail; onUpdat
               <Th>#</Th>
               <Th>{t('নাম', 'Name')}</Th>
               <Th>{t('পরিমাণ', 'Quantity')}</Th>
-              <Th>{order.service === 'medicine' ? t('কোম্পানী · ক্যাটাগরি', 'Company · category') : t('জাত বা ধরণ', 'Variety')}</Th>
+              <Th>{order.service === 'medicine' ? t('কোম্পানী · ক্যাটাগরি', 'Company · category') : order.service === 'lpg' ? t('সাইজ', 'Size') : t('জাত বা ধরণ', 'Variety')}</Th>
               <Th className="w-36 text-right">{t('দাম', 'Price')}</Th>
               {editable && <Th className="w-10" />}
             </tr>
@@ -468,7 +470,7 @@ function ItemsCard({ order, onUpdated, canPrice }: { order: OrderDetail; onUpdat
                   {line.name}
                   {!line.id && <span className="ml-1.5 text-xs font-normal text-success-ink">{t('নতুন', 'new')}</span>}
                 </Td>
-                <Td>{line.quantity}</Td>
+                <Td className="tabular-nums">{line.unitPrice ? `${line.quantity} × ${taka(line.unitPrice)}` : line.quantity}</Td>
                 <Td className="text-muted">{line.detail || '—'}</Td>
                 <Td className="text-right">
                   {editable ? (

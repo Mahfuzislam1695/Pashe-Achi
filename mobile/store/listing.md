@@ -18,12 +18,13 @@ Texts for the Play Console store listing, in both languages. Play's limits are n
 
 ### English
 
-Kingfisher does your fresh market shopping, brings emergency medicine, delivers parcels and moves your home, all from one app.
+Kingfisher does your fresh market shopping, brings emergency medicine and LPG, delivers parcels and moves your home, all from one app.
 
 - **Fresh market (কাঁচা বাজার):** write your list with quantities. We shop and bring it home.
 - **Emergency medicine (জরুরী ঔষুধ):** add a photo of your prescription or list the medicines. We deliver them to your address.
 - **Parcel delivery (পণ্য আদান প্রদান):** we pick a parcel up from one address and deliver it to another, for a fixed charge.
 - **House shifting (বাসা বদল):** choose a vehicle, the labourers and the floors. We price the vehicle by the distance.
+- **LPG:** gas refills, regulators, new cylinders and pipes at fixed prices, brought to your home.
 
 **You see the price before you pay.** For groceries, medicine and house moves, we check the prices and send you the whole bill. Your order is booked only after you confirm it.
 
@@ -35,12 +36,13 @@ Kingfisher does your fresh market shopping, brings emergency medicine, delivers 
 
 ### বাংলা
 
-কিংফিশার একটি অ্যাপেই কাঁচা বাজার করে দেয়, জরুরী ঔষুধ পৌঁছে দেয়, পার্সেল আদান প্রদান করে আর বাসা বদলে সাহায্য করে।
+কিংফিশার একটি অ্যাপেই কাঁচা বাজার করে দেয়, জরুরী ঔষুধ ও LPG পৌঁছে দেয়, পার্সেল আদান প্রদান করে আর বাসা বদলে সাহায্য করে।
 
 - **কাঁচা বাজার:** পরিমাণসহ বাজারের লিস্ট লিখুন। আমরা বাজার করে বাসায় পৌঁছে দেব।
 - **জরুরী ঔষুধ:** প্রেসক্রিপশনের ছবি দিন অথবা ঔষুধের নাম লিখুন। ঔষুধ পৌঁছে যাবে আপনার ঠিকানায়।
 - **পণ্য আদান প্রদান:** এক ঠিকানা থেকে পণ্য নিয়ে আরেক ঠিকানায় পৌঁছে দিই, নির্দিষ্ট খরচে।
 - **বাসা বদল:** গাড়ী, লেবার আর ফ্লোর বেছে নিন। দূরত্ব দেখে গাড়ী ভাড়া জানিয়ে দেব।
+- **LPG:** গ্যাস রিফিল, রেগুলেটর, নতুন সিলিন্ডার ও পাইপ, নির্দিষ্ট দামে বাসায় পৌঁছে দিই।
 
 **দাম দেখে তবেই কনফার্ম।** বাজার, ঔষুধ আর বাসা বদলের দাম যাচাই করে আমরা পুরো বিল পাঠাই। আপনি কনফার্ম করলে তবেই অর্ডার বুক হয়।
 

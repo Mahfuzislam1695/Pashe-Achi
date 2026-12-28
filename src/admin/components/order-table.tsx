@@ -1,6 +1,6 @@
 'use client'
 
-import { isAwaitingPrice, type OrderSummary, SERVICE_LABELS } from '@/shared'
+import { isAwaitingPrice, orderServiceLabel, type OrderSummary } from '@/shared'
 import { FileDown, Zap } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -43,7 +43,7 @@ export function OrderTable({ orders, showCustomer = true }: { orders: OrderSumma
                 <div className="text-xs text-muted tabular-nums">{order.customer?.mobile}</div>
               </Td>
             )}
-            <Td>{text(SERVICE_LABELS[order.service])}</Td>
+            <Td>{text(orderServiceLabel(order))}</Td>
             <Td className="max-w-64">
               <span className="line-clamp-2">{order.summary}</span>
             </Td>

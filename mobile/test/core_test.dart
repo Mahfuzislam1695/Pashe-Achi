@@ -18,6 +18,7 @@ const pricing = Pricing(
   bazarDeliveryFee: 80,
   medicineDeliveryFee: 60,
   parcelDeliveryFee: 60,
+  lpgDeliveryFee: 80,
   wagePerLabourer: 150,
   loadingRatePerFloor: 50,
   unloadingRatePerFloor: 20,
@@ -117,6 +118,23 @@ void main() {
       expect(validateBazar(place: place, contactMobile: '01712345678', schedule: schedule, rows: const [{'name': 'চাল', 'quantity': '1'}, {}]), isNull);
     });
 
+    test('a পাইকারি list needs 10 kg in all', () {
+      String? check(List<Map<String, String>> rows, {bool wholesale = true, Place? at = place, String mobile = '01712345678'}) =>
+          validateBazar(place: at, contactMobile: mobile, schedule: schedule, wholesale: wholesale, rows: rows);
+      const nine = [{'name': 'আলু', 'quantity': '6 কেজি'}, {'name': 'পেঁয়াজ', 'quantity': '3 কেজি'}, <String, String>{}];
+      expect(check(nine), 'bazar.wholesale_min');
+      expect(check(nine, wholesale: false), isNull);
+      expect(check(const [{'name': 'আলু', 'quantity': '6 কেজি'}, {'name': 'পেঁয়াজ', 'quantity': '4 কেজি'}]), isNull);
+      expect(check(const [{'name': 'আলু', 'quantity': '১ মণ'}, {'name': 'ডিম', 'quantity': '2 হালি'}]), isNull);
+      // Nobody can tell what these weigh.
+      expect(check(const [{'name': 'আলু', 'quantity': '10'}]), 'bazar.wholesale_min');
+      expect(check(const [{'name': 'ডিম', 'quantity': '10 হালি'}]), 'bazar.wholesale_min');
+      // An unfinished list says so first; the mobile number and the date come after the weight.
+      expect(check(const [{'name': 'আলু'}]), 'bazar.rows');
+      expect(check(nine, at: null), 'bazar.details');
+      expect(check(nine, mobile: '017'), 'bazar.wholesale_min');
+    });
+
     test('medicine needs a prescription or a full row', () {
       expect(validateMedicine(place: place, contactMobile: '01712345678', schedule: schedule, hasPrescription: false, rows: const [{}]), 'medicine.details');
       expect(validateMedicine(place: place, contactMobile: '01712345678', schedule: schedule, hasPrescription: true, rows: const [{}]), isNull);
@@ -137,6 +155,74 @@ void main() {
       expect(validateParcel(product: '', pickup: place, dropoff: place, receiverMobile: '01712345678', schedule: schedule), 'parcel.details');
       expect(validateParcel(product: 'বই', pickup: place, dropoff: null, receiverMobile: '01712345678', schedule: schedule), 'parcel.details');
       expect(validateParcel(product: 'বই', weight: '২ কেজি', pickup: place, dropoff: place, receiverMobile: '01712345678', schedule: schedule), isNull);
+    });
+  });
+
+  group('LPG', () {
+    final schedule = Schedule(date: isoDateInBd(), time: '09:30');
+    final products = LpgProducts.fromJson({
+      'gas': [
+        {'id': 'igas', 'service': 'lpg', 'lpgKind': 'GAS', 'name': {'bn': 'আই গ্যাস', 'en': 'iGas'}, 'variants': [{'variety': '12 kg', 'price': 1450}, {'variety': '35 kg', 'price': 4100}]},
+        {'id': 'jamuna', 'service': 'lpg', 'lpgKind': 'GAS', 'name': {'bn': 'যমুনা গ্যাস', 'en': 'Jamuna Gas'}, 'variants': [{'variety': '15 kg', 'price': 1780}]},
+      ],
+      'accessories': [
+        {'id': 'regulator', 'service': 'lpg', 'lpgKind': 'ACCESSORY', 'name': {'bn': 'রেগুলেটর', 'en': 'Regulator'}, 'variants': [{'variety': null, 'price': 350}]},
+        {'id': 'pipe', 'service': 'lpg', 'lpgKind': 'ACCESSORY', 'name': {'bn': 'পাইপ', 'en': 'Pipe'}, 'variants': [{'variety': '1.5 m', 'price': 180}, {'variety': '3 m', 'price': 300}]},
+      ],
+    });
+    List<(String, String?, int)> lines(LpgForm form) => [for (final pick in form.picks) (pick.choice.productId, pick.choice.variety, pick.count)];
+
+    test('sells like the other lists, but is booked without a quote', () {
+      expect([ServiceId.tryParse('lpg'), ServiceId.lpg.isList, ServiceId.lpg.isQuoted], [ServiceId.lpg, true, false]);
+      expect(isAwaitingPrice(ServiceId.lpg, OrderStatus.pending), isFalse);
+      expect(ServiceId.values.last, ServiceId.lpg, reason: 'the shell opens the services by their order');
+    });
+
+    test('bills the exact prices times the counts, and the delivery type', () {
+      const picked = [(unitPrice: 1450, count: 2), (unitPrice: 350, count: 1)];
+      final bill = calcLpg(pricing, picked);
+      expect([bill.itemsTotal, bill.serviceFee, bill.deliveryFee, bill.total], [3250, 0, 80, 3330]);
+      expect(calcLpg(pricing, picked, deliveryFee: 200).total, 3450);
+      expect(calcLpg(pricing, const []).itemsTotal, 0);
+    });
+
+    test('a form line is a brand in a size, worded as in the sketch', () {
+      final form = LpgForm.of(
+        products,
+        const LpgDraft(gas: [(choice: 'igas|12 kg', count: 2), (choice: '', count: 1)], accessories: {'regulator': (choice: null, count: 1), 'pipe': (choice: 'pipe|3 m', count: 2)}),
+      );
+      expect([for (final choice in form.gas) choice.label(const L10n(Lang.bn))], ['আই গ্যাস = 12 kg', 'আই গ্যাস = 35 kg', 'যমুনা গ্যাস = 15 kg']);
+      expect([for (final accessory in form.accessories) accessory.chosen.label(const L10n(Lang.en))], ['Regulator', 'Pipe = 3 m']);
+      expect(lines(form), [('igas', '12 kg', 2), ('regulator', null, 1), ('pipe', '3 m', 2)]);
+      expect(LpgForm.of(products, const LpgDraft()).picks, isEmpty);
+    });
+
+    test('a gas staff took away leaves the bill, and what is billed stays on the screen', () {
+      const draft = LpgDraft(gas: [(choice: 'igas|12 kg', count: 2), (choice: 'jamuna|15 kg', count: 1)]);
+      final form = LpgForm.of(LpgProducts(gas: [products.gas.last], accessories: const []), draft);
+      expect(lines(form), [('jamuna', '15 kg', 1)]);
+      expect(form.rows, [(choice: 'jamuna|15 kg', count: 1)]);
+      // Without a price a size is not for sale.
+      final unpriced = LpgForm.of(LpgProducts(gas: [Product.fromJson({'id': 'x', 'name': {'bn': 'x'}, 'variants': [{'variety': '12 kg', 'price': null}]})], accessories: const []), draft);
+      expect([unpriced.isEmpty, unpriced.picks.isEmpty], [true, true]);
+    });
+
+    test('shows one message, in the website order', () {
+      String? check({Place? at = place, String mobile = '01712345678', Schedule? when, bool asap = false, List<int> counts = const [1]}) =>
+          validateLpg(place: at, contactMobile: mobile, schedule: when ?? schedule, asap: asap, counts: counts);
+      expect(check(), isNull);
+      expect(check(counts: const []), 'lpg.details');
+      expect(check(at: null, counts: const [21]), 'lpg.items');
+      expect(check(at: null), 'lpg.details');
+      expect(check(mobile: '017'), 'mobile.invalid');
+      expect(check(when: const Schedule()), 'schedule.required');
+      expect(check(when: const Schedule(), asap: true), isNull);
+    });
+
+    test('an order line keeps its count and the price of one', () {
+      final line = OrderLine.fromJson({'id': 'l', 'name': 'আই গ্যাস', 'quantity': '2 pcs', 'variety': '12 kg', 'price': 2900, 'count': 2, 'unitPrice': 1450});
+      expect([line.variety, line.count, line.unitPrice, line.price], ['12 kg', 2, 1450, 2900]);
+      expect(OrderLine.fromJson({'id': 'l', 'name': 'চাল', 'quantity': '1'}).count, isNull);
     });
   });
 
@@ -275,6 +361,11 @@ void main() {
       final summary = OrderSummary.fromJson({'id': 'o', 'service': 'bazar', 'status': 'PENDING', 'delivery': {'name': {'bn': 'ইমার্জেন্সি', 'en': 'Emergency'}, 'asap': true}});
       expect([summary.delivery?.name.en, summary.delivery?.asap], ['Emergency', true]);
       expect(OrderSummary.fromJson({'id': 'o', 'service': 'parcel', 'status': 'PENDING', 'delivery': null}).delivery, isNull);
+
+      // An order says পাইকারি or খুচরা; one from a server before the two is খুচরা.
+      expect(summary.serviceLabel.bn, 'কাঁচা বাজার - খুচরা');
+      expect(OrderDetail.fromJson({'id': 'o', 'service': 'bazar', 'status': 'PENDING', 'wholesale': true}).serviceLabel.bn, 'কাঁচা বাজার - পাইকারি');
+      expect(OrderSummary.fromJson({'id': 'o', 'service': 'lpg', 'status': 'PENDING', 'wholesale': false}).serviceLabel.en, 'LPG');
 
       final napa = Product.fromJson({'id': 'p', 'service': 'medicine', 'name': {'bn': 'নাপা', 'en': 'Napa'}, 'quantity': '1 পাতা', 'variety': null, 'company': 'Beximco', 'category': 'জ্বর'});
       expect(napa.details, '1 পাতা · Beximco · জ্বর');

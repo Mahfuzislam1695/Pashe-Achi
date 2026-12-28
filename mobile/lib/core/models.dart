@@ -108,6 +108,7 @@ class Pricing {
     required this.bazarDeliveryFee,
     required this.medicineDeliveryFee,
     required this.parcelDeliveryFee,
+    required this.lpgDeliveryFee,
     required this.wagePerLabourer,
     required this.loadingRatePerFloor,
     required this.unloadingRatePerFloor,
@@ -118,6 +119,7 @@ class Pricing {
     bazarDeliveryFee: _int(json['bazarDeliveryFee']),
     medicineDeliveryFee: _int(json['medicineDeliveryFee']),
     parcelDeliveryFee: _int(json['parcelDeliveryFee']),
+    lpgDeliveryFee: _int(json['lpgDeliveryFee']),
     wagePerLabourer: _int(json['wagePerLabourer']),
     loadingRatePerFloor: _int(json['loadingRatePerFloor']),
     unloadingRatePerFloor: _int(json['unloadingRatePerFloor']),
@@ -127,6 +129,7 @@ class Pricing {
   final int bazarDeliveryFee;
   final int medicineDeliveryFee;
   final int parcelDeliveryFee;
+  final int lpgDeliveryFee;
   final int wagePerLabourer;
   final int loadingRatePerFloor;
   final int unloadingRatePerFloor;
@@ -144,7 +147,7 @@ class Vehicle {
   final int rate;
 }
 
-/// A delivery type of the bazar or medicine form (নরমাল, ইমার্জেন্সি, …), made by staff in Catalog
+/// A delivery type of the bazar, medicine or LPG form (নরমাল, ইমার্জেন্সি, …), made by staff in Catalog
 /// (src/shared/types.ts DeliveryOptionDto). The order's delivery charge is the chosen type's.
 class DeliveryOption {
   const DeliveryOption({required this.id, required this.name, required this.fee, this.asap = false});
@@ -218,13 +221,13 @@ class Catalog {
   /// The super admin's switch: when off, the mobile number alone signs up and logs in.
   final bool passwordOn;
 
-  /// Bazar's and medicine's active delivery types, in list order (none from a server before them).
+  /// The list services' active delivery types, in list order (none from a server before them).
   final Map<ServiceId, List<DeliveryOption>> deliveryOptions;
 
   List<DeliveryOption> deliveryOptionsOf(ServiceId service) => deliveryOptions[service] ?? const [];
 }
 
-/// The delivery type a bazar or medicine order was placed with (its name then).
+/// The delivery type a bazar, medicine or LPG order was placed with (its name then).
 class OrderDelivery {
   const OrderDelivery({required this.name, required this.asap});
 
@@ -246,6 +249,7 @@ class OrderSummary {
     required this.scheduledTime,
     required this.createdAt,
     this.delivery,
+    this.wholesale = false,
   });
 
   factory OrderSummary.fromJson(Json json) => OrderSummary(
@@ -259,6 +263,7 @@ class OrderSummary {
     scheduledTime: _str(json['scheduledTime']),
     createdAt: _str(json['createdAt']),
     delivery: OrderDelivery.tryParse(json['delivery']),
+    wholesale: json['wholesale'] == true,
   );
 
   final String id;
@@ -274,10 +279,16 @@ class OrderSummary {
 
   /// Null for shifting, parcel and orders from before delivery types.
   final OrderDelivery? delivery;
+
+  /// A পাইকারি bazar order; false for খুচরা, the other services and a server from before the two.
+  final bool wholesale;
+
+  /// The service's name as the order shows it: "কাঁচা বাজার - পাইকারি".
+  Bilingual get serviceLabel => orderServiceLabel(service, wholesale: wholesale);
 }
 
 class OrderLine {
-  const OrderLine({required this.id, required this.name, required this.quantity, this.variety, this.company, this.category, this.price});
+  const OrderLine({required this.id, required this.name, required this.quantity, this.variety, this.company, this.category, this.price, this.count, this.unitPrice});
 
   factory OrderLine.fromJson(Json json) => OrderLine(
     id: _str(json['id']),
@@ -287,17 +298,25 @@ class OrderLine {
     company: _strOrNull(json['company']),
     category: _strOrNull(json['category']),
     price: _intOrNull(json['price']),
+    count: _intOrNull(json['count']),
+    unitPrice: _intOrNull(json['unitPrice']),
   );
 
   final String id;
   final String name;
   final String quantity;
+
+  /// Bazar: the variety. LPG: the size ("12 kg").
   final String? variety;
   final String? company;
   final String? category;
 
   /// Null until staff price it.
   final int? price;
+
+  /// LPG: how many, and the price of one when the order was placed.
+  final int? count;
+  final int? unitPrice;
 }
 
 class ShiftingInfo {
@@ -397,6 +416,7 @@ class OrderDetail extends OrderSummary {
     required super.scheduledTime,
     required super.createdAt,
     super.delivery,
+    super.wholesale,
     required this.contactMobile,
     this.address,
     this.addressPin,
@@ -427,6 +447,7 @@ class OrderDetail extends OrderSummary {
       scheduledTime: summary.scheduledTime,
       createdAt: summary.createdAt,
       delivery: summary.delivery,
+      wholesale: summary.wholesale,
       contactMobile: _str(json['contactMobile']),
       address: _strOrNull(json['address']),
       addressPin: GeoPoint.tryParse(json['addressPin']),
@@ -593,6 +614,20 @@ class CategoryProducts {
   final List<Product> products;
 }
 
+/// What the LPG form sells: gas refills by brand, each with its cylinder sizes, and the accessories
+/// (GET /products/lpg). Only products that are on, and only their sizes with a price.
+class LpgProducts {
+  const LpgProducts({required this.gas, required this.accessories});
+
+  factory LpgProducts.fromJson(Json json) => LpgProducts(
+    gas: [for (final product in _list(json['gas'])) Product.fromJson(product)],
+    accessories: [for (final product in _list(json['accessories'])) Product.fromJson(product)],
+  );
+
+  final List<Product> gas;
+  final List<Product> accessories;
+}
+
 class HomeSection {
   const HomeSection({required this.heading, required this.visible});
 
@@ -632,7 +667,7 @@ class CursorPage<T> {
 }
 
 /// One of a bazar product's varieties and its price (৳) for the product's quantity; null leaves it
-/// to staff (src/shared/types.ts ProductVariantDto).
+/// to staff. For LPG, one of its sizes and the exact price of one (src/shared/types.ts ProductVariantDto).
 class ProductVariant {
   const ProductVariant({this.variety, this.price});
 
@@ -640,6 +675,9 @@ class ProductVariant {
 
   final String? variety;
   final int? price;
+
+  /// Without its price, as a পাইকারি list shows it.
+  ProductVariant get unpriced => ProductVariant(variety: variety);
 
   Json toJson() => {'variety': variety, 'price': price};
 }
@@ -682,6 +720,11 @@ class Product {
 
   /// The picture staff uploaded: a path on the site, or null.
   final String? imageUrl;
+
+  /// The product as a পাইকারি list shows it: its prices are retail ones, so they are left out (staff
+  /// send the price). Only for showing: the row a pick adds keeps the prices, for a খুচরা list.
+  Product get unpriced =>
+      Product(id: id, name: name, quantity: quantity, company: company, category: category, variants: [for (final variant in variants) variant.unpriced], imageUrl: imageUrl);
 
   /// The first variety, which a pick fills in.
   String? get variety => variants.isEmpty ? null : variants.first.variety;

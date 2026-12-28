@@ -1,6 +1,9 @@
 // The screens' rules that matter most, with the API replaced by a fake.
+import 'package:dio/dio.dart' show CancelToken;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:kingfisher/core/api.dart';
 import 'package:kingfisher/core/data.dart';
 import 'package:kingfisher/core/domain.dart';
@@ -12,7 +15,10 @@ import 'package:kingfisher/core/validation.dart';
 import 'package:kingfisher/features/auth/auth_screens.dart';
 import 'package:kingfisher/features/home/category_screen.dart';
 import 'package:kingfisher/features/orders/order_detail_screen.dart';
+import 'package:kingfisher/features/services/bazar_screen.dart';
 import 'package:kingfisher/features/services/drafts.dart';
+import 'package:kingfisher/features/services/lpg_screen.dart';
+import 'package:kingfisher/features/shell/main_shell.dart';
 import 'package:kingfisher/ui/forms.dart';
 import 'package:kingfisher/ui/page.dart';
 import 'package:kingfisher/ui/theme.dart';
@@ -24,6 +30,7 @@ Catalog catalog({bool passwordOn = false}) => Catalog.fromJson({
     'bazarDeliveryFee': 80,
     'medicineDeliveryFee': 60,
     'parcelDeliveryFee': 60,
+    'lpgDeliveryFee': 80,
     'wagePerLabourer': 150,
     'loadingRatePerFloor': 50,
     'unloadingRatePerFloor': 20,
@@ -32,7 +39,7 @@ Catalog catalog({bool passwordOn = false}) => Catalog.fromJson({
     {'id': 'v1', 'slug': 'pickup', 'name': {'bn': 'পিকআপ', 'en': 'Pickup'}, 'rate': 1200},
   ],
   'support': {'phone': '+8801700000000', 'whatsapp': 'https://wa.me/8801700000000'},
-  'deliveryHours': {'bazar': [], 'shifting': [], 'medicine': [], 'parcel': []},
+  'deliveryHours': {'bazar': [], 'shifting': [], 'medicine': [], 'parcel': [], 'lpg': []},
   'customerAuth': {'password': passwordOn},
   'deliveryOptions': {
     'bazar': [
@@ -40,6 +47,10 @@ Catalog catalog({bool passwordOn = false}) => Catalog.fromJson({
       {'id': 'emergency', 'service': 'bazar', 'name': {'bn': 'ইমার্জেন্সি', 'en': 'Emergency'}, 'fee': 200, 'asap': true, 'isActive': true, 'sortOrder': 1},
     ],
     'medicine': [],
+    'lpg': [
+      {'id': 'lpg_normal', 'service': 'lpg', 'name': {'bn': 'নরমাল', 'en': 'Normal'}, 'fee': 80, 'asap': false, 'isActive': true, 'sortOrder': 0},
+      {'id': 'lpg_emergency', 'service': 'lpg', 'name': {'bn': 'ইমার্জেন্সি', 'en': 'Emergency'}, 'fee': 200, 'asap': true, 'isActive': true, 'sortOrder': 1},
+    ],
   },
 });
 
@@ -71,6 +82,114 @@ class CategoryApi extends Api {
       {'id': 'p2', 'service': 'bazar', 'name': {'bn': 'ইলিশ', 'en': 'Hilsa'}, 'quantity': '1 kg', 'variety': null, 'imageUrl': null},
     ],
   });
+}
+
+/// The LPG price list at [price]. Orders are refused as out of date while [refuse], after which the
+/// list is dearer, as when staff change a price while the form is open.
+class LpgApi extends Api {
+  LpgApi({this.price = 1450}) : super(TokenStore(), onSessionEnded: (_) {}, onCustomer: (_) {});
+
+  int price;
+  final totals = <int>[];
+
+  @override
+  Future<LpgProducts> lpgProducts() async => LpgProducts.fromJson({
+    'gas': price == 0
+        ? const []
+        : [
+            {'id': 'igas', 'name': {'bn': 'আই গ্যাস', 'en': 'iGas'}, 'variants': [{'variety': '12 kg', 'price': price}]},
+            {'id': 'jamuna', 'name': {'bn': 'যমুনা গ্যাস', 'en': 'Jamuna Gas'}, 'variants': [{'variety': '15 kg', 'price': 1780}]},
+          ],
+    'accessories': price == 0
+        ? const []
+        : [
+            {'id': 'regulator', 'name': {'bn': 'রেগুলেটর', 'en': 'Regulator'}, 'variants': [{'variety': null, 'price': 350}]},
+          ],
+  });
+
+  @override
+  Future<OrderDetail> createLpg({
+    required Place place,
+    required String contactMobile,
+    String? deliveryOptionId,
+    Schedule? schedule,
+    required List<({String productId, String? variety, int count})> items,
+    required int total,
+  }) async {
+    totals.add(total);
+    price = 1500;
+    throw ApiError(409, 'lpg.price_changed');
+  }
+}
+
+/// Records the bazar orders sent, and fails each so the form stays on the screen.
+class BazarApi extends CategoryApi {
+  final sent = <({bool wholesale, List<Map<String, String>> items})>[];
+
+  @override
+  Future<HomeContent> home() async => HomeContent.fromJson(const {});
+
+  @override
+  Future<List<Offer>> offers() async => const [];
+
+  @override
+  Future<List<Product>> products(ServiceId service, String query, {CancelToken? cancel}) async => const [];
+
+  @override
+  Future<OrderDetail> createBazar({
+    bool wholesale = false,
+    required Place place,
+    required String contactMobile,
+    String? deliveryOptionId,
+    Schedule? schedule,
+    required List<Map<String, String>> items,
+  }) async {
+    sent.add((wholesale: wholesale, items: items));
+    throw ApiError(503, 'server');
+  }
+}
+
+/// A fish with two varieties, priced per kg.
+final rohu = Product.fromJson({
+  'id': 'p1',
+  'service': 'bazar',
+  'name': {'bn': 'রুই', 'en': 'Rohu'},
+  'quantity': '1 kg',
+  'variants': [
+    {'variety': 'Pond', 'price': 345},
+    {'variety': 'River', 'price': 480},
+  ],
+});
+
+class FakeUnread extends UnreadCountNotifier {
+  @override
+  Future<int> build() async => 0;
+}
+
+const customer = Customer(id: 'c1', name: 'Rahim', mobile: '01811111111', location: Place(address: 'Mirpur 10, Dhaka'), points: 0, lang: Lang.en, createdAt: '2026-10-27T08:05:00.000Z');
+
+/// A phone's screen, tall enough to show a whole form. Wider than most phones, because the test font
+/// draws every letter as a full square.
+void phone(WidgetTester tester, {double width = 480, double height = 2400}) {
+  tester.view.physicalSize = Size(width * 2, height * 2);
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+}
+
+/// The app's own fonts in place of the test font, for a check of a real phone's width.
+Future<void> realFonts() async {
+  const files = {
+    'Inter': ['Inter-Regular', 'Inter-Medium', 'Inter-SemiBold', 'Inter-Bold'],
+    'HindSiliguri': ['HindSiliguri-Regular', 'HindSiliguri-Medium', 'HindSiliguri-SemiBold', 'HindSiliguri-Bold'],
+    'Lucide': ['Lucide'],
+  };
+  for (final MapEntry(:key, :value) in files.entries) {
+    final loader = FontLoader(key);
+    for (final file in value) {
+      loader.addFont(rootBundle.load('assets/fonts/$file.ttf'));
+    }
+    await loader.load();
+  }
 }
 
 class FakePush extends PushService {
@@ -145,6 +264,7 @@ void main() {
         Scaffold(
           body: ListDeliveryField(options: [options.first], option: options.first, onOption: (_) {}, schedule: const Schedule(), onSchedule: (_) {}, tone: ServiceTone.of(ServiceId.bazar)),
         ),
+        overrides: [langProvider.overrideWith(() => LangController(Lang.en))],
       ),
     );
     expect(find.byType(DeliveryOptionPicker), findsNothing);
@@ -152,7 +272,7 @@ void main() {
     expect(find.byType(ScheduleField), findsOneWidget);
   });
 
-  testWidgets('"Add more" appears only once the last row has its required boxes', (tester) async {
+  testWidgets('"Add more" is always there, and works once the last row has its required boxes', (tester) async {
     var rows = <Map<String, String>>[{}];
     await tester.pumpWidget(
       app(
@@ -170,17 +290,20 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Add more'), findsNothing);
-    await tester.enterText(find.byType(TextField).at(0), 'Rice');
+    // Three rows to start with; the last one (boxes 6 to 8) decides.
+    bool enabled() => tester.widget<ButtonStyleButton>(find.ancestor(of: find.text('Add more'), matching: find.bySubtype<ButtonStyleButton>())).enabled;
+    expect(find.byType(TextField), findsNWidgets(9));
+    expect(enabled(), isFalse);
+    await tester.enterText(find.byType(TextField).at(6), 'Rice');
     await tester.pump();
-    expect(find.text('Add more'), findsNothing);
-    await tester.enterText(find.byType(TextField).at(1), '1 kg');
+    expect(enabled(), isFalse);
+    await tester.enterText(find.byType(TextField).at(7), '1 kg');
     await tester.pump();
-    expect(find.text('Add more'), findsOneWidget);
+    expect(enabled(), isTrue);
     await tester.tap(find.text('Add more'));
     await tester.pump();
-    expect(rows.length, 2);
-    expect(find.text('Add more'), findsNothing);
+    expect(rows.length, 4);
+    expect(enabled(), isFalse);
   });
 
   testWidgets('the password box shows only while the Catalog asks for one', (tester) async {
@@ -225,9 +348,8 @@ void main() {
 
     await tester.tap(find.text('Add').first);
     await tester.pump();
-    expect(container.read(bazarDraftProvider).rows, [
-      {'name': 'Rohu', 'quantity': '1 kg', 'variety': 'Local'},
-    ]);
+    final row = container.read(bazarDraftProvider).rows.single;
+    expect([row['name'], row['quantity'], row['variety'], row['productId']], ['Rohu', '1 kg', 'Local', 'p1']);
     expect(find.text('On the list'), findsOneWidget);
     expect(find.text('Go to the bazar list (1)'), findsOneWidget);
 
@@ -236,6 +358,229 @@ void main() {
     expect(container.read(bazarDraftProvider).rows, [<String, String>{}]);
     expect(find.text('On the list'), findsNothing);
     expect(find.text('Go to the bazar list (0)'), findsOneWidget);
+  });
+
+  testWidgets('bazar: পাইকারি hides the prices and needs 10 kg in all; খুচরা brings the prices back', (tester) async {
+    await tester.runAsync(realFonts);
+    phone(tester, width: 360);
+    final api = BazarApi();
+    await tester.pumpWidget(
+      app(
+        const Scaffold(body: BazarScreen()),
+        overrides: [
+          apiProvider.overrideWithValue(api),
+          catalogProvider.overrideWith((ref) async => catalog()),
+          customerProvider.overrideWithValue(customer),
+          langProvider.overrideWith(() => LangController(Lang.en)),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(find.byType(BazarScreen)));
+    BazarDraft draft() => container.read(bazarDraftProvider);
+
+    // Opened without the menu, the form asks first.
+    expect(find.text('How do you want to buy?'), findsOneWidget);
+    await tester.tap(find.text('Fresh market - Wholesale'));
+    await tester.pumpAndSettle();
+    expect(find.text('How do you want to buy?'), findsNothing);
+    expect(draft().wholesale, isTrue);
+    expect(find.text('At least 10 kg, the whole list together'), findsOneWidget);
+    expect(find.text('0 kg in all · 10 kg more needed'), findsOneWidget);
+
+    // A picked fish shows no price on a পাইকারি list, not even in the quick picks, which are larger.
+    container.read(bazarDraftProvider.notifier).set(draft().copyWith(rows: [{...productRow(rohu, 'Rohu'), 'quantity': '6 kg'}], deliveryOptionId: 'emergency'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('৳2070'), findsNothing);
+    expect(find.text('Tk 350 + goods'), findsOneWidget);
+    expect(find.text('6 kg in all · 4 kg more needed'), findsOneWidget);
+    final boxes = find.descendant(of: find.byType(LineTable), matching: find.byType(TextField));
+    await tester.tap(boxes.at(1));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, '50 kg'), findsOneWidget);
+    expect(find.descendant(of: find.byType(ListTile), matching: find.textContaining('৳')), findsNothing);
+    await tester.tap(find.text('Type it yourself'));
+    await tester.pumpAndSettle();
+
+    // Under 10 kg nothing is sent; eggs don't count.
+    await tester.enterText(boxes.at(3), 'Eggs');
+    await tester.enterText(boxes.at(4), '10 hali');
+    await tester.pumpAndSettle();
+    expect(find.text('Only amounts written in kg are counted, like 10 kg.'), findsOneWidget);
+    await tester.tap(find.text('Send order'));
+    await tester.pumpAndSettle();
+    expect(find.text('A wholesale order needs at least 10 kg in all. Write the amounts in kg (like 10 kg).'), findsOneWidget);
+    expect(api.sent, isEmpty);
+
+    await tester.enterText(boxes.at(3), 'Potatoes');
+    await tester.enterText(boxes.at(4), '4 kg');
+    await tester.pumpAndSettle();
+    expect(find.text('10 kg in all'), findsOneWidget);
+    await tester.tap(find.text('Send order'));
+    await tester.pumpAndSettle();
+    expect([api.sent.single.wholesale, api.sent.single.items.length, api.sent.single.items.first['productId']], [true, 2, 'p1']);
+
+    // The switch keeps the list; its prices are back, and there is no least weight.
+    await tester.tap(find.text('Retail'));
+    await tester.pumpAndSettle();
+    expect(find.text('৳2070'), findsOneWidget);
+    expect(find.textContaining('kg in all'), findsNothing);
+    await tester.tap(find.text('Send order'));
+    await tester.pumpAndSettle();
+    expect([api.sent.last.wholesale, api.sent.length], [false, 2]);
+  });
+
+  testWidgets('the menu\'s কাঁচা বাজার asks পাইকারি or খুচরা each time', (tester) async {
+    await tester.runAsync(realFonts);
+    phone(tester, width: 412, height: 860);
+    final router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => MainShell(shell: shell),
+          branches: [
+            for (final path in ['/home', '/bazar', '/shifting', '/medicine', '/parcel', '/lpg'])
+              StatefulShellBranch(routes: [GoRoute(path: path, builder: (_, _) => path == '/bazar' ? const BazarScreen() : Center(child: Text('screen $path')))]),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiProvider.overrideWithValue(BazarApi()),
+          catalogProvider.overrideWith((ref) async => catalog()),
+          customerProvider.overrideWithValue(customer),
+          pushProvider.overrideWith(FakePush.new),
+          unreadCountProvider.overrideWith(FakeUnread.new),
+          langProvider.overrideWith(() => LangController(Lang.en)),
+        ],
+        child: MaterialApp.router(theme: buildTheme(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(find.byType(MainShell)));
+    final question = find.text('How do you want to buy?');
+    expect(find.text('screen /home'), findsOneWidget);
+
+    // Closed without a choice: still on Home, nothing chosen.
+    await tester.tap(find.text('Bazar'));
+    await tester.pumpAndSettle();
+    expect(question, findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect([question.evaluate().length, find.byType(BazarScreen).evaluate().length, container.read(bazarDraftProvider).wholesale], [0, 0, null]);
+
+    // A choice opens the form, which doesn't ask again.
+    await tester.tap(find.text('Bazar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fresh market - Wholesale'));
+    await tester.pumpAndSettle();
+    expect([question.evaluate().length, find.byType(BazarScreen).evaluate().length, container.read(bazarDraftProvider).wholesale], [0, 1, true]);
+
+    // The menu asks again, from the form too.
+    await tester.tap(find.text('Bazar'));
+    await tester.pumpAndSettle();
+    expect(question, findsOneWidget);
+    await tester.tap(find.text('Fresh market - Retail'));
+    await tester.pumpAndSettle();
+    expect([find.byType(BazarScreen).evaluate().length, container.read(bazarDraftProvider).wholesale], [1, false]);
+  });
+
+  testWidgets('the bazar form opened another way asks, and closing the question means খুচরা', (tester) async {
+    phone(tester);
+    await tester.pumpWidget(
+      app(
+        const Scaffold(body: BazarScreen()),
+        overrides: [
+          apiProvider.overrideWithValue(BazarApi()),
+          catalogProvider.overrideWith((ref) async => catalog()),
+          customerProvider.overrideWithValue(customer),
+          langProvider.overrideWith(() => LangController(Lang.en)),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(find.byType(BazarScreen)));
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('How do you want to buy?'), findsNothing);
+    expect(container.read(bazarDraftProvider).wholesale, isFalse);
+  });
+
+  testWidgets('LPG: the bill follows the choices, and a changed price is shown before ordering again', (tester) async {
+    phone(tester);
+    final api = LpgApi();
+    await tester.pumpWidget(
+      app(
+        const Scaffold(body: LpgScreen()),
+        overrides: [
+          apiProvider.overrideWithValue(api),
+          catalogProvider.overrideWith((ref) async => catalog()),
+          customerProvider.overrideWithValue(customer),
+          langProvider.overrideWith(() => LangController(Lang.en)),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a gas'), findsNWidgets(2));
+    expect(find.text('Tk 80'), findsWidgets);
+
+    Future<void> pick(Finder box, String choice) async {
+      await tester.tap(box);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, choice));
+      await tester.pumpAndSettle();
+    }
+
+    await pick(find.text('Choose a gas').first, 'iGas = 12 kg');
+    await pick(find.text('1 pcs').first, '2 pcs');
+    expect(find.text('৳2900'), findsOneWidget);
+    expect(find.text('Tk 2980'), findsOneWidget);
+    // The gas of the first row can't be chosen again in the second.
+    await tester.tap(find.text('Choose a gas'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(find.widgetWithText(ListTile, 'iGas = 12 kg')).enabled, isFalse);
+    await tester.tap(find.widgetWithText(ListTile, 'Jamuna Gas = 15 kg'));
+    await tester.pumpAndSettle();
+    await pick(find.text('0 pcs'), '1 pcs');
+    expect(find.text('Tk 5110'), findsOneWidget);
+
+    await tester.tap(find.text('Confirm order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose the delivery date and time.'), findsOneWidget);
+    expect(api.totals, isEmpty);
+    // An এখনই type needs no date.
+    await tester.tap(find.text('Emergency'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm order'));
+    await tester.pumpAndSettle();
+    expect(api.totals, [5230]);
+    expect(find.text('The price has changed. Check the new bill, then order again.'), findsOneWidget);
+    expect(find.text('৳3000'), findsOneWidget);
+    expect(find.text('Tk 5330'), findsOneWidget);
+    await tester.tap(find.text('Confirm order'));
+    await tester.pumpAndSettle();
+    expect(api.totals, [5230, 5330]);
+  });
+
+  testWidgets('LPG without prices yet says the list is coming', (tester) async {
+    phone(tester);
+    await tester.pumpWidget(
+      app(
+        const Scaffold(body: LpgScreen()),
+        overrides: [
+          apiProvider.overrideWithValue(LpgApi(price: 0)),
+          catalogProvider.overrideWith((ref) async => catalog()),
+          customerProvider.overrideWithValue(customer),
+          langProvider.overrideWith(() => LangController(Lang.en)),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('The LPG price list is coming soon.'), findsOneWidget);
+    expect(find.text('Confirm order'), findsNothing);
   });
 
   testWidgets('Confirm sends the total and quote version on screen', (tester) async {

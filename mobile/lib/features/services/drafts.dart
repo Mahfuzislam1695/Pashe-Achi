@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/i18n.dart';
 import '../../core/models.dart';
 import '../../core/product_rows.dart';
 import '../../core/session.dart';
@@ -27,7 +28,13 @@ class DraftController<T> extends Notifier<T> {
 typedef Rows = List<Map<String, String>>;
 
 class BazarDraft {
-  const BazarDraft({this.place, this.mobile = '', this.deliveryOptionId, this.schedule = const Schedule(), this.rows = const [{}]});
+  const BazarDraft({this.wholesale, this.place, this.mobile = '', this.deliveryOptionId, this.schedule = const Schedule(), this.rows = const [{}]});
+
+  /// পাইকারি (true) or খুচরা (false); null until the customer chooses.
+  final bool? wholesale;
+
+  /// A পাইকারি list: no prices, and 10 kg at least.
+  bool get isWholesale => wholesale ?? false;
 
   final Place? place;
   final String mobile;
@@ -37,7 +44,8 @@ class BazarDraft {
   final Schedule schedule;
   final Rows rows;
 
-  BazarDraft copyWith({Place? place, String? mobile, String? deliveryOptionId, Schedule? schedule, Rows? rows}) => BazarDraft(
+  BazarDraft copyWith({bool? wholesale, Place? place, String? mobile, String? deliveryOptionId, Schedule? schedule, Rows? rows}) => BazarDraft(
+    wholesale: wholesale ?? this.wholesale,
     place: place ?? this.place,
     mobile: mobile ?? this.mobile,
     deliveryOptionId: deliveryOptionId ?? this.deliveryOptionId,
@@ -118,6 +126,120 @@ class ParcelDraft {
   );
 }
 
+/// A gas row of the LPG form: the choice's key (LpgChoice.key; '' before anything is chosen) and how many.
+typedef GasRow = ({String choice, int count});
+
+/// An accessory's row: the size chosen (null is the first one) and how many (0: not needed).
+typedef AccessoryRow = ({String? choice, int count});
+
+class LpgDraft {
+  const LpgDraft({
+    this.place,
+    this.mobile = '',
+    this.deliveryOptionId,
+    this.schedule = const Schedule(),
+    // The sketch's first two gas rows.
+    this.gas = const [(choice: '', count: 1), (choice: '', count: 1)],
+    this.accessories = const {},
+  });
+
+  final Place? place;
+  final String mobile;
+
+  /// The delivery type chosen; null (or one no longer offered) is the default type.
+  final String? deliveryOptionId;
+  final Schedule schedule;
+  final List<GasRow> gas;
+
+  /// By product id.
+  final Map<String, AccessoryRow> accessories;
+
+  LpgDraft copyWith({Place? place, String? mobile, String? deliveryOptionId, Schedule? schedule, List<GasRow>? gas, Map<String, AccessoryRow>? accessories}) => LpgDraft(
+    place: place ?? this.place,
+    mobile: mobile ?? this.mobile,
+    deliveryOptionId: deliveryOptionId ?? this.deliveryOptionId,
+    schedule: schedule ?? this.schedule,
+    gas: gas ?? this.gas,
+    accessories: accessories ?? this.accessories,
+  );
+}
+
+/// One thing LPG sells: a product in one size, at its exact price.
+class LpgChoice {
+  const LpgChoice({required this.productId, required this.name, this.variety, required this.unitPrice});
+
+  final String productId;
+  final Bilingual name;
+
+  /// The size ("12 kg"); null for a product without sizes.
+  final String? variety;
+  final int unitPrice;
+
+  String get key => '$productId|${variety ?? ''}';
+
+  /// Worded as on the owner's sketch: "আই গ্যাস = 12 kg".
+  String label(L10n l) => variety == null ? l.text(name) : '${l.text(name)} = $variety';
+
+  /// [label] for a narrow box: a size never breaks over two lines ("12" / "kg").
+  String boxLabel(L10n l) => variety == null ? l.text(name) : '${l.text(name)} = ${variety!.replaceAll(' ', '\u00A0')}';
+}
+
+/// A line of the LPG order: what is chosen and how many.
+typedef LpgPick = ({LpgChoice choice, int count});
+
+/// What the LPG form sells now, and the lines the customer chose from it, at today's prices (the
+/// website's useLpgChoices). A choice staff took away counts as nothing.
+class LpgForm {
+  LpgForm._({required this.gas, required this.accessories, required this.rows, required this.picks});
+
+  factory LpgForm.of(LpgProducts products, LpgDraft draft) {
+    List<LpgChoice> choicesOf(Product product) => [
+      for (final size in product.variants)
+        if ((size.price ?? 0) > 0) LpgChoice(productId: product.id, name: product.name, variety: size.variety, unitPrice: size.price!),
+    ];
+    final gas = [for (final product in products.gas) ...choicesOf(product)];
+    final accessories = [
+      for (final product in products.accessories)
+        if (choicesOf(product) case final choices when choices.isNotEmpty)
+          (
+            choices: choices,
+            chosen: choices.where((choice) => choice.key == draft.accessories[product.id]?.choice).firstOrNull ?? choices.first,
+            count: draft.accessories[product.id]?.count ?? 0,
+          ),
+    ];
+    // Never more gas rows than there are gases to choose. When staff took some away, the rows without
+    // a gas go first, so a line of the bill is always on the screen.
+    bool known(GasRow row) => gas.any((choice) => choice.key == row.choice);
+    final rows = draft.gas.length > gas.length ? [...draft.gas.where(known), ...draft.gas.where((row) => !known(row))].take(gas.length).toList() : draft.gas;
+    return LpgForm._(
+      gas: gas,
+      accessories: accessories,
+      rows: rows,
+      picks: [
+        for (final row in rows)
+          for (final choice in gas.where((choice) => choice.key == row.choice).take(1)) (choice: choice, count: row.count),
+        for (final accessory in accessories)
+          if (accessory.count > 0) (choice: accessory.chosen, count: accessory.count),
+      ],
+    );
+  }
+
+  /// The gas rows' choices: every brand in every size.
+  final List<LpgChoice> gas;
+
+  /// One fixed row each: its sizes, the one chosen, and how many.
+  final List<({List<LpgChoice> choices, LpgChoice chosen, int count})> accessories;
+
+  /// The draft's gas rows to show.
+  final List<GasRow> rows;
+  final List<LpgPick> picks;
+
+  bool get isEmpty => gas.isEmpty && accessories.isEmpty;
+
+  /// The gas a row has chosen; null before that, or once staff took it away.
+  LpgChoice? chosenIn(GasRow row) => gas.where((choice) => choice.key == row.choice).firstOrNull;
+}
+
 final bazarDraftProvider = NotifierProvider<DraftController<BazarDraft>, BazarDraft>(
   () => DraftController((c) => BazarDraft(place: c?.location, mobile: c?.mobile ?? '')),
 );
@@ -184,6 +306,10 @@ final shiftingDraftProvider = NotifierProvider<DraftController<ShiftingDraft>, S
 
 final medicineDraftProvider = NotifierProvider<DraftController<MedicineDraft>, MedicineDraft>(
   () => DraftController((c) => MedicineDraft(place: c?.location, mobile: c?.mobile ?? '')),
+);
+
+final lpgDraftProvider = NotifierProvider<DraftController<LpgDraft>, LpgDraft>(
+  () => DraftController((c) => LpgDraft(place: c?.location, mobile: c?.mobile ?? '')),
 );
 
 final parcelDraftProvider = NotifierProvider<DraftController<ParcelDraft>, ParcelDraft>(

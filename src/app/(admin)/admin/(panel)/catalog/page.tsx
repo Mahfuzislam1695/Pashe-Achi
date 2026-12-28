@@ -96,7 +96,7 @@ function useCatalogMutation<TInput, TResult>(send: (input: TInput) => Promise<TR
   })
 }
 
-/** The fees and rates Catalog stores; the bazar and medicine delivery charges are the delivery types' (DeliveryOptionsCard). */
+/** The fees and rates Catalog stores; the bazar, medicine and LPG delivery charges are the delivery types' (DeliveryOptionsCard). */
 function PricingCard({ pricing, editable }: { pricing: StoredPricing; editable: boolean }) {
   const { t } = useLang()
   const [form, setForm] = useState<Record<keyof StoredPricing, string>>(
@@ -459,7 +459,7 @@ const toOptionBody = (form: DeliveryOptionForm) => ({
 })
 
 /**
- * ডেলিভারির ধরন: what the bazar and medicine forms offer (নরমাল, ইমার্জেন্সি, …), one table per
+ * ডেলিভারির ধরন: what the bazar, medicine and LPG forms offer (নরমাল, ইমার্জেন্সি, …), one table per
  * service. The customer's delivery charge is the chosen type's; an এখনই type asks for no date or time.
  */
 function DeliveryOptionsCard({ options, editable }: { options: Record<ListService, DeliveryOptionDto[]>; editable: boolean }) {
@@ -468,8 +468,8 @@ function DeliveryOptionsCard({ options, editable }: { options: Record<ListServic
     <Card title={t('ডেলিভারির ধরন ও চার্জ', 'Delivery types and charges')}>
       <p className="mb-4 text-sm text-muted">
         {t(
-          'বাজার ও ঔষুধের ফর্মে গ্রাহক একটি ধরন বেছে নেন, ডেলিভারী চার্জ সেই ধরনের। “এখনই” ধরনে তারিখ ও সময় লাগে না: অর্ডারটি আজকের, যত দ্রুত সম্ভব। ফর্ম শুরু হয় প্রথম চালু ধরন দিয়ে যেটি এখনই নয়। প্রতিটি সেবায় অন্তত একটি ধরন চালু থাকতে হবে।',
-          'Customers pick a type on the bazar and medicine forms, and the delivery charge is that type’s. An “ASAP” type needs no date or time: the order is for today, as soon as possible. The forms start on the first active type that isn’t ASAP. Each service keeps at least one active type.',
+          'বাজার, ঔষুধ ও LPG-র ফর্মে গ্রাহক একটি ধরন বেছে নেন, ডেলিভারী চার্জ সেই ধরনের। “এখনই” ধরনে তারিখ ও সময় লাগে না: অর্ডারটি আজকের, যত দ্রুত সম্ভব। ফর্ম শুরু হয় প্রথম চালু ধরন দিয়ে যেটি এখনই নয়। প্রতিটি সেবায় অন্তত একটি ধরন চালু থাকতে হবে।',
+          'Customers pick a type on the bazar, medicine and LPG forms, and the delivery charge is that type’s. An “ASAP” type needs no date or time: the order is for today, as soon as possible. The forms start on the first active type that isn’t ASAP. Each service keeps at least one active type.',
         )}
       </p>
       <div className="grid gap-6">

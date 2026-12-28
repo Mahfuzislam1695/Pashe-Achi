@@ -113,7 +113,7 @@ export const useOffers = (filters: Partial<ListOffersQuery>) => useQuery({ query
 
 export const useOfferStats = (filters: Partial<OfferStatsQuery>) => useQuery({ queryKey: queryKeys.offerStats(filters), queryFn: () => api.offers.stats(filters), ...paged })
 
-/** Products for the bazar and medicine suggestions, by service, then list order and name. */
+/** Products for the bazar and medicine suggestions and the LPG form, by service, then list order and name. */
 export const useProducts = (filters: Partial<ListProductsQuery>) => useQuery({ queryKey: queryKeys.productList(filters), queryFn: () => api.products.list(filters), ...paged })
 
 export const useProductStats = (filters: Partial<ProductStatsQuery>) => useQuery({ queryKey: queryKeys.productStats(filters), queryFn: () => api.products.stats(filters), ...paged })

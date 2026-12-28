@@ -105,7 +105,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
     return PageScaffold(
       title: value?.code ?? l.t('অর্ডার', 'Order'),
-      subtitle: value == null ? null : l.text(value.service.label),
+      subtitle: value == null ? null : l.text(value.serviceLabel),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(orderProvider(widget.id).future).then((_) {}, onError: (_) {}),
         child: ListView(
@@ -180,6 +180,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       ServiceId.medicine => [named(goods, l.t('ঔষুধ মূল্য', 'Medicine cost')), BillLine(l.t('ডেলিভারী চার্জ', 'Delivery charge'), amount: order.deliveryFee)],
       ServiceId.shifting => [named(goods, l.t('গাড়ী ভাড়া', 'Vehicle rent')), BillLine(l.t('লেবার ও ফ্লোর', 'Labour and floors'), amount: order.serviceFee)],
       ServiceId.parcel => [BillLine(l.t('ডেলিভারী খরচ', 'Delivery charge'), amount: order.deliveryFee)],
+      ServiceId.lpg => [BillLine(l.t('LPG মূল্য', 'LPG cost'), amount: order.itemsTotal), BillLine(l.t('ডেলিভারী খরচ', 'Delivery charge'), amount: order.deliveryFee)],
     };
   }
 
@@ -297,6 +298,15 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
   }
 
+  /// The line under an item's name: "1 কেজি · দেশি", or for LPG its size and the price of one: "12 kg · 2 pcs × 1450 টাকা".
+  String _itemDetails(L10n l, OrderLine item) {
+    final count = item.count, unitPrice = item.unitPrice;
+    final parts = count != null && unitPrice != null
+        ? [item.variety, '$count pcs × ${l.taka(unitPrice)}']
+        : [item.quantity, item.variety, item.company, item.category];
+    return parts.whereType<String>().where((part) => part.isNotEmpty).join(' · ');
+  }
+
   Widget _items(L10n l, OrderDetail order) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -312,7 +322,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   children: [
                     Text('${l.rowNumber(i)} ${order.items[i].name}', style: const TextStyle(fontWeight: FontWeight.w600, color: Kf.ink)),
                     Text(
-                      [order.items[i].quantity, order.items[i].variety, order.items[i].company, order.items[i].category].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
+                      _itemDetails(l, order.items[i]),
                       style: const TextStyle(fontSize: 12, color: Kf.muted),
                     ),
                   ],

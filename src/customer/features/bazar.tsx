@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 
 import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
 import { PromoSlider } from '@/customer/components/banner'
+import { BazarTypeSwitch, useBazarType, WholesaleWeight } from '@/customer/components/bazar-type'
 import { DeliveryHoursNotice, EMPTY_SCHEDULE, ListDelivery } from '@/customer/components/delivery-schedule'
 import { type Column, isRowStarted, LineTable, type Row } from '@/customer/components/line-table'
 import { BillSummary, ConfirmButton, Field, ServiceCard } from '@/customer/components/ui'
@@ -26,6 +27,12 @@ export function BazarScreen() {
   const [showError, setShowError] = useState(false)
   const placeOrder = usePlaceOrder(api.orders.createBazar)
   const takeItems = useTakeBazarItems()
+  const { wholesale, chosen, ask } = useBazarType()
+
+  // Opened some other way than the menu (a banner, Home, a category) before choosing পাইকারি or খুচরা.
+  useEffect(() => {
+    if (!chosen) ask()
+  }, [])
 
   // Items picked on Home or a category page (a category, a search, a product with its usual quantity)
   // join the list as new rows, after the filled ones.
@@ -41,7 +48,7 @@ export function BazarScreen() {
 
   const columns: Column[] = [
     { key: 'name', label: t('কাঁচা বাজারের লিস্ট লিখুন', 'Bazar list item'), placeholder: t('আলু', 'Potatoes') },
-    { key: 'quantity', label: t('পরিমাণ', 'Quantity'), placeholder: t('1 কেজি', '1 kg') },
+    { key: 'quantity', label: t('পরিমাণ', 'Quantity'), placeholder: wholesale ? t('10 কেজি', '10 kg') : t('1 কেজি', '1 kg') },
     { key: 'variety', label: t('জাত বা ধরণ', 'Variety / type'), placeholder: t('দেশি', 'Local'), optional: true },
     { key: 'price', label: t('দর', 'Price'), placeholder: '৳', numeric: true, disabled: true },
   ]
@@ -49,10 +56,11 @@ export function BazarScreen() {
   const delivery = pickDeliveryOption(deliveryOptions, draft.deliveryOptionId)
   // The customer sends the list; staff send the prices. A row picked from the products shows its
   // price (the variety's price times the amount), so the bill adds those up as an estimate, and the
-  // rest comes with the staff's price. The delivery charge is the chosen type's.
+  // rest comes with the staff's price. The products' prices are retail ones, so a পাইকারি list shows
+  // none: staff price all of it. The delivery charge is the chosen type's.
   const started = draft.rows.filter(isRowStarted)
   const known = started.flatMap(row => {
-    const price = rowPrice(row)
+    const price = wholesale ? null : rowPrice(row)
     return price === null ? [] : [price]
   })
   const priced: 'none' | 'some' | 'all' = known.length === 0 ? 'none' : known.length === started.length ? 'all' : 'some'
@@ -60,6 +68,7 @@ export function BazarScreen() {
   const check = validateForm(
     createBazarOrderSchema,
     {
+      wholesale,
       address: addressText(draft.place),
       addressPin: addressPin(draft.place),
       contactMobile: draft.mobile,
@@ -117,6 +126,11 @@ export function BazarScreen() {
         </>
       }
     >
+      <BazarTypeSwitch
+        onChange={() => {
+          if (placeOrder.isError) placeOrder.reset()
+        }}
+      />
       <DeliveryHoursNotice service="bazar" windows={catalog.deliveryHours.bazar} />
       <div className="field-pair">
         <AddressField
@@ -137,13 +151,16 @@ export function BazarScreen() {
       />
       <BazarCategories />
       <LineTable
-        template="1.7fr .8fr .9fr .8fr"
+        // A পাইকারি list has no prices, so its larger amounts ("10 কেজি") get the room.
+        template={wholesale ? '1.5fr 1.15fr .9fr .6fr' : '1.7fr .8fr .9fr .8fr'}
         columns={columns}
         rows={draft.rows}
         onChange={rows => update({ rows })}
         addLabel={t('আরো যোগ করতে ক্লিক করুন', 'Click to add more')}
         suggest="bazar"
+        wholesale={wholesale}
       />
+      {wholesale && <WholesaleWeight rows={started} />}
     </ServiceCard>
   )
 }

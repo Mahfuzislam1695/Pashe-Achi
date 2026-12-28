@@ -1,6 +1,6 @@
 # Kingfisher app (কিংফিশার)
 
-The customer app for Android and iPhone, built with Flutter. It does everything the website does for a customer: the four services (কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান), order history with the price to confirm, notifications, today's offers and the profile. It talks to the same API as the website, `https://kingfisherbd24.com/api/v1`.
+The customer app for Android and iPhone, built with Flutter. It does everything the website does for a customer: the five services (কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান, LPG), order history with the price to confirm, notifications, today's offers and the profile. It talks to the same API as the website, `https://kingfisherbd24.com/api/v1`.
 
 - **App id:** `com.kingfisherbd24.app` (Android application id and iOS bundle id). It can never change once the app is on Google Play or the App Store.
 - **Version:** `version:` in `pubspec.yaml` (`1.0.0+1` means version 1.0.0, build 1). Raise the number after `+` for every APK or Play upload.

@@ -1,7 +1,7 @@
 'use client'
 
 import { connectRealtime } from '@/api-client'
-import { isAwaitingPrice, type NotificationDto, type OrderSummary, SERVICE_LABELS, SOCKET_EVENTS, type UnreadCountDto } from '@/shared'
+import { isAwaitingPrice, type NotificationDto, orderServiceLabel, type OrderSummary, SOCKET_EVENTS, type UnreadCountDto } from '@/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
@@ -73,7 +73,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       const { t, text, taka, soundEnabled, router } = latest.current
       if (soundEnabled) chime()
       toast.success(t(`নতুন অর্ডার ${order.code}`, `New order ${order.code}`), {
-        description: `${text(SERVICE_LABELS[order.service])} · ${order.customer?.name ?? ''} · ${isAwaitingPrice(order.service, order.status) ? t('দাম দিতে হবে', 'needs pricing') : taka(order.total)}`,
+        description: `${text(orderServiceLabel(order))} · ${order.customer?.name ?? ''} · ${isAwaitingPrice(order.service, order.status) ? t('দাম দিতে হবে', 'needs pricing') : taka(order.total)}`,
         action: { label: t('দেখুন', 'Open'), onClick: () => router.push(`/admin/orders/${order.id}`) },
         duration: 10_000,
       })

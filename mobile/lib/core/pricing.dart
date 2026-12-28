@@ -29,3 +29,11 @@ Bill calcShifting(Pricing pricing, {int? vehicleRate, required Object? labourers
 }
 
 Bill calcParcel(Pricing pricing) => Bill(0, 0, pricing.parcelDeliveryFee);
+
+/// An LPG line: the price of one times how many.
+int lpgLinePrice(int unitPrice, int count) => toAmount(unitPrice) * toAmount(count);
+
+/// LPG is billed at its exact prices. The order carries this total, and the server refuses it
+/// (lpg.price_changed) when its own bill differs.
+Bill calcLpg(Pricing pricing, Iterable<({int unitPrice, int count})> lines, {int? deliveryFee}) =>
+    Bill(lines.fold(0, (total, line) => total + lpgLinePrice(line.unitPrice, line.count)), 0, deliveryFee ?? pricing.lpgDeliveryFee);

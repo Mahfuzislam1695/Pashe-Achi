@@ -54,6 +54,9 @@ const _units = <(String, double, List<String>)>[
   ('mass', 1000.0, ['কেজি', 'কেজী', 'কিলো', 'কিলোগ্রাম', 'kg', 'kgs', 'kilo', 'kilogram', 'kilograms']),
   ('mass', 1.0, ['গ্রাম', 'গ্রা', 'g', 'gm', 'gms', 'gr', 'gram', 'grams']),
   ('mass', 250.0, ['পোয়া']),
+  // The market's maund is 40 kg; wholesale lists are often written in it.
+  ('mass', 40000.0, ['মণ', 'মন', 'maund', 'mon']),
+  ('mass', 1000000.0, ['টন', 'ton', 'tons', 'tonne']),
   ('volume', 1000.0, ['লিটার', 'লি', 'l', 'lt', 'ltr', 'litre', 'liter', 'litres', 'liters']),
   ('volume', 1.0, ['মিলি', 'মিলিলিটার', 'ml']),
   ('count', 1.0, ['পিস', 'পিছ', 'পিচ', 'টি', 'টা', 'খানা', 'pc', 'pcs', 'piece', 'pieces']),
@@ -198,19 +201,40 @@ String _formatAmount(double value) {
   return rounded == rounded.roundToDouble() ? '${rounded.toInt()}' : '$rounded';
 }
 
+/// The least a পাইকারি (wholesale) bazar list may weigh in all, in kg (owner's rule).
+const minWholesaleKg = 10;
+
+/// What a list weighs in kg, to the gram: the sum of the quantities written in a weight (কেজি, গ্রাম,
+/// পোয়া, মণ, টন). Anything else (হালি, লিটার, আঁটি) and bare numbers don't count, since nobody can
+/// tell their weight.
+double listKg(Iterable<String?> quantities) {
+  var grams = 0.0;
+  for (final quantity in quantities) {
+    final asked = parseQuantity(quantity);
+    final unit = asked?.unit;
+    if (asked != null && unit != null && unit.kind == 'mass') grams += asked.amount * unit.base;
+  }
+  return grams.round() / 1000;
+}
+
 const _measuredSteps = [0.5, 1.0, 1.5, 2.0, 3.0, 5.0];
 const _countedSteps = [1, 2, 3, 4, 5, 10];
 
+/// A পাইকারি list's quick picks, in kg whatever the product's usual weight.
+const _wholesaleKg = [5, 10, 20, 30, 40, 50];
+
 /// The quick picks a picked product's quantity box offers: for "1 কেজি", 500 গ্রাম, 1 কেজি, 1.5 কেজি,
 /// 2 কেজি, 3 কেজি and 5 কেজি (in kg once 1000 g or more, in the product's script); for "1 হালি", 1 to
-/// 5 and 10 হালি. None when the product's quantity has no unit to step by.
-List<String> quantityChoices(String? productQuantity) {
+/// 5 and 10 হালি. None when the product's quantity has no unit to step by. On a পাইকারি list a product
+/// sold by weight offers 5 to 50 কেজি instead.
+List<String> quantityChoices(String? productQuantity, {bool wholesale = false}) {
   final usual = parseQuantity(productQuantity);
   final unit = usual?.unit;
   if (usual == null || unit == null) return const [];
   if (unit.kind == 'mass' || unit.kind == 'volume') {
     final bangla = RegExp('[ঀ-৿]').hasMatch(productQuantity ?? '');
     final (large, small) = unit.kind == 'mass' ? (bangla ? ('কেজি', 'গ্রাম') : ('kg', 'g')) : (bangla ? ('লিটার', 'মিলি') : ('L', 'ml'));
+    if (wholesale && unit.kind == 'mass') return [for (final kg in _wholesaleKg) '$kg $large'];
     final base = usual.amount * unit.base;
     return {
       for (final step in _measuredSteps)

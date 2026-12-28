@@ -18,7 +18,9 @@ import 'package:kingfisher/core/api.dart';
 import 'package:kingfisher/core/domain.dart';
 import 'package:kingfisher/core/format.dart';
 import 'package:kingfisher/core/i18n.dart';
+import 'package:kingfisher/core/messages.dart';
 import 'package:kingfisher/core/models.dart';
+import 'package:kingfisher/core/pricing.dart';
 import 'package:kingfisher/core/validation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
@@ -86,6 +88,13 @@ void main() {
     final order = await api.createBazar(place: place, contactMobile: mobile, deliveryOptionId: asap.id, items: const [{'name': 'আলু', 'quantity': '1 কেজি'}]);
     expect([order.deliveryFee, order.delivery?.asap, order.scheduledDate], [asap.fee, true, isoDate(nowInDhaka())]);
     expect((await api.cancelOrder(order.id)).status, OrderStatus.cancelled);
+    // পাইকারি needs 10 kg in all, whatever the form checked.
+    Future<OrderDetail> wholesale(String quantity) =>
+        api.createBazar(wholesale: true, place: place, contactMobile: mobile, deliveryOptionId: asap.id, items: [{'name': 'আলু', 'quantity': quantity}]);
+    await expectLater(wholesale('9 কেজি'), throwsA(isA<ApiError>().having((e) => errorCode(e, formErrorPriority['bazar']!), 'code', 'bazar.wholesale_min')));
+    final bulk = await wholesale('10 কেজি');
+    expect([order.wholesale, bulk.wholesale, bulk.items.single.price], [false, true, null]);
+    expect((await api.cancelOrder(bulk.id)).status, OrderStatus.cancelled);
     // Parses, whatever products the server has.
     await api.products(ServiceId.bazar, 'আলু');
     // A Home category with products opens its page (the migration's starting list fills মাছ, মাংস …).
@@ -95,8 +104,31 @@ void main() {
     expect([page.category.id, page.products.length], [category.id, category.productCount]);
   });
 
+  test('LPG is billed at its exact prices, and an old total is refused', () async {
+    final products = await api.lpgProducts();
+    // Until staff enter prices and switch the items on, there is nothing to order.
+    if (products.gas.isEmpty) return;
+    final catalog = await api.catalog();
+    final size = products.gas.first.variants.first;
+    final delivery = defaultDeliveryOption(catalog.deliveryOptionsOf(ServiceId.lpg));
+    final total = calcLpg(catalog.pricing, [(unitPrice: size.price!, count: 2)], deliveryFee: delivery?.fee).total;
+    Future<OrderDetail> send(int total) => api.createLpg(
+      place: place,
+      contactMobile: mobile,
+      deliveryOptionId: delivery?.id,
+      schedule: tomorrow,
+      items: [(productId: products.gas.first.id, variety: size.variety, count: 2)],
+      total: total,
+    );
+    await expectLater(send(total - 1), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'lpg.price_changed')));
+    final order = await send(total);
+    expect([order.service, order.status, order.total], [ServiceId.lpg, OrderStatus.pending, total]);
+    expect([order.items.single.variety, order.items.single.count, order.items.single.unitPrice, order.items.single.price], [size.variety, 2, size.price, size.price! * 2]);
+    expect((await api.cancelOrder(order.id)).status, OrderStatus.cancelled);
+  });
+
   late OrderDetail bazar;
-  test('the four orders, and a prescription', () async {
+  test('the other four orders, and a prescription', () async {
     bazar = await api.createBazar(place: place, contactMobile: mobile, schedule: tomorrow, items: const [{'name': 'চাল', 'quantity': '5 কেজি'}, {'name': 'ডাল', 'quantity': '1 কেজি', 'variety': 'মসুর'}]);
     expect([bazar.status, bazar.code.startsWith('PA-'), bazar.items.length], [OrderStatus.pending, true, 2]);
     expect(isAwaitingPrice(bazar.service, bazar.status), isTrue);

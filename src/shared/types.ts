@@ -1,4 +1,4 @@
-import type { ActorType, AuditAction, AuditEntity, HomeBannerTarget, HomeSectionId, HomeTone, Lang, ListService, NotificationType, OfferStatus, OrderStatus, ServiceId, Text } from './enums'
+import type { ActorType, AuditAction, AuditEntity, HomeBannerTarget, HomeSectionId, HomeTone, Lang, ListService, LpgKind, NotificationType, OfferStatus, OrderStatus, ServiceId, Text } from './enums'
 import type { DeliveryHours } from './delivery-hours'
 import type { OrderDeliveryDto } from './delivery-options'
 import type { GeoPoint } from './geo'
@@ -101,7 +101,7 @@ export interface VehicleDto {
 }
 
 /**
- * A delivery type the bazar or medicine form offers (নরমাল, ইমার্জেন্সি, …), made by staff in
+ * A delivery type the bazar, medicine or LPG form offers (নরমাল, ইমার্জেন্সি, …), made by staff in
  * Catalog. `asap` (এখনই): no date or time to choose; the order is for today, now.
  */
 export interface DeliveryOptionDto {
@@ -135,9 +135,9 @@ export interface CatalogDto {
   /** Whether the customer sign-in screens show the password box. */
   customerAuth: CustomerAuthSettings
   /**
-   * The delivery types of the bazar and medicine forms, in list order (customers get the active
-   * ones; the admin panel all of them). `pricing.bazarDeliveryFee` and `medicineDeliveryFee` are
-   * each list's default type's charge (`defaultDeliveryOption`).
+   * The delivery types of the bazar, medicine and LPG forms, in list order (customers get the active
+   * ones; the admin panel all of them). `pricing.bazarDeliveryFee`, `medicineDeliveryFee` and
+   * `lpgDeliveryFee` are each list's default type's charge (`defaultDeliveryOption`).
    */
   deliveryOptions: Record<ListService, DeliveryOptionDto[]>
 }
@@ -161,8 +161,10 @@ export interface OrderSummary {
   scheduledDate: string
   /** HH:mm. For an এখনই order, the time it was placed (show ASAP_LABEL in its place). */
   scheduledTime: string
-  /** The delivery type a bazar or medicine order was placed with; null for shifting, parcel and orders from before delivery types. */
+  /** The delivery type a bazar, medicine or LPG order was placed with; null for shifting, parcel and orders from before delivery types. */
   delivery: OrderDeliveryDto | null
+  /** Bazar: a পাইকারি (wholesale) order; false is খুচরা, and every other service (orderServiceLabel names it). */
+  wholesale: boolean
   createdAt: string
   /** Present in admin responses. */
   customer?: OrderCustomerRef
@@ -177,6 +179,9 @@ export interface OrderItemDto {
   company: string | null
   category: string | null
   price: number | null
+  /** LPG: how many, and the price of one (`price` is their product); null on the other services' lines. */
+  count: number | null
+  unitPrice: number | null
 }
 
 export interface ShiftingDetailDto {
@@ -424,7 +429,7 @@ export interface StaffStatsDto {
   byRole: { id: string; name: Text; isSystem: boolean; count: number }[]
 }
 
-/** One of a bazar product's varieties and its price (৳) for the product's `quantity`; null leaves it to staff. */
+/** One of a bazar product's varieties and its price (৳) for the product's `quantity`; null leaves it to staff. For LPG, a cylinder size and the exact price of one. */
 export interface ProductVariantDto {
   variety: string | null
   price: number | null
@@ -450,8 +455,10 @@ export interface ProductDto {
   category: string | null
   /** Bazar: the first variety's price (৳) for `quantity`, or null. */
   price: number | null
-  /** Bazar: every variety with its price, the first being the one a pick starts with. Empty for medicine. */
+  /** Bazar: every variety with its price, the first being the one a pick starts with. LPG: every size with its price. Empty for medicine. */
   variants: ProductVariantDto[]
+  /** LPG: a gas refill or an accessory; null for the other services. */
+  lpgKind: LpgKind | null
   /** The uploaded picture (versioned, public), or null. */
   imageUrl: string | null
 }
@@ -476,6 +483,14 @@ export interface AdminProductDto extends ProductDto {
 export interface CategoryProductsDto {
   category: HomeCategoryDto
   products: ProductDto[]
+}
+
+/** GET /products/lpg: everything the LPG form sells, in staff's order; every variant has a price. */
+export interface LpgProductsDto {
+  /** Refills, picked by brand and cylinder size. */
+  gas: ProductDto[]
+  /** রেগুলেটর, নতুন সিলিন্ডার, পাইপ …, each with its own row. */
+  accessories: ProductDto[]
 }
 
 /** GET /admin/products/categories: the Home category tiles, for the product form and the list filter. */

@@ -6,6 +6,7 @@ import {
   confirmOrderSchema,
   createAdminSchema,
   createBazarOrderSchema,
+  createLpgOrderSchema,
   createMedicineOrderSchema,
   createParcelOrderSchema,
   createShiftingOrderSchema,
@@ -87,6 +88,7 @@ export class CreateBazarOrderDto extends createZodDto(createBazarOrderSchema) {}
 export class CreateShiftingOrderDto extends createZodDto(createShiftingOrderSchema) {}
 export class CreateMedicineOrderDto extends createZodDto(createMedicineOrderSchema) {}
 export class CreateParcelOrderDto extends createZodDto(createParcelOrderSchema) {}
+export class CreateLpgOrderDto extends createZodDto(createLpgOrderSchema) {}
 export class ListMyOrdersQueryDto extends createZodDto(listMyOrdersQuerySchema) {}
 
 export class ListOrdersQueryDto extends createZodDto(listOrdersQuerySchema) {}

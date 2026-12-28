@@ -9,6 +9,7 @@ import {
   LIST_SERVICES,
   type ListProductsQuery,
   type ListService,
+  type LpgProductsDto,
   type PagedList,
   type ProductCategoryDto,
   type ProductDto,
@@ -33,7 +34,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { checkImage } from '../uploads/image-file'
 import { StorageService } from '../uploads/storage.service'
 
-const FIELDS = ['nameBn', 'nameEn', 'quantity', 'company', 'category', 'keywords', 'isActive', 'sortOrder'] as const satisfies readonly (keyof Product)[]
+const FIELDS = ['nameBn', 'nameEn', 'lpgKind', 'quantity', 'company', 'category', 'keywords', 'isActive', 'sortOrder'] as const satisfies readonly (keyof Product)[]
 
 /** How many suggestions an item box shows. */
 const SUGGESTIONS = 8
@@ -69,6 +70,7 @@ export const toProductDto = (product: ProductWithVariants): ProductDto => {
     category: product.category,
     price: variants[0]?.price ?? null,
     variants,
+    lpgKind: product.lpgKind,
     imageUrl: productImage(product),
   }
 }
@@ -145,6 +147,7 @@ function rank(product: Product, q: string) {
 const productData = (input: UpdateProductInput) => ({
   ...(input.nameBn !== undefined ? { nameBn: input.nameBn } : {}),
   ...(input.nameEn !== undefined ? { nameEn: blankToNull(input.nameEn) } : {}),
+  ...(input.lpgKind !== undefined ? { lpgKind: input.lpgKind } : {}),
   ...(input.quantity !== undefined ? { quantity: blankToNull(input.quantity) } : {}),
   ...(input.company !== undefined ? { company: blankToNull(input.company) } : {}),
   ...(input.category !== undefined ? { category: blankToNull(input.category) } : {}),
@@ -168,10 +171,11 @@ const imageKey = (ext: string, now: Date) => `products/${now.getUTCFullYear()}/$
 type Tx = Prisma.TransactionClient
 
 /**
- * Products: what the bazar and medicine lists suggest as the customer types, and (bazar) what a Home
+ * Products: what the LPG form sells, what the bazar and medicine lists suggest as the customer types, and (bazar) what a Home
  * category's page lists, with an optional picture. Staff set them up on /admin/products (Catalog's
  * permissions); every change writes a history entry. A bazar product's varieties may have prices,
- * which start an order line's price (orders.service.ts productRates); staff confirm it in the quote.
+ * which start an order line's price (orders.service.ts productRates); staff confirm it in the quote. An
+ * LPG product's sizes have exact prices, which are what the order is billed (orders.service.ts createLpg).
  */
 @Injectable()
 export class ProductsService {
@@ -211,6 +215,13 @@ export class ProductsService {
     return { category: toHomeCategoryDto(category, products.length), products: products.map(toProductDto) }
   }
 
+  /** Everything the LPG form sells, in staff's order: one indexed query for the products and one for all their sizes. */
+  async lpg(): Promise<LpgProductsDto> {
+    const rows = await this.prisma.product.findMany({ where: { service: 'lpg', isActive: true }, include: WITH_VARIANTS, orderBy: [...IN_ORDER], take: CATEGORY_LIMIT })
+    const products = rows.map(toProductDto)
+    return { gas: products.filter(product => product.lpgKind === 'GAS'), accessories: products.filter(product => product.lpgKind === 'ACCESSORY') }
+  }
+
   /** Every Home category tile with its bazar products (on or off), for the product form and the list filter. */
   async categories(): Promise<ProductCategoryDto[]> {
     const [rows, counts] = await Promise.all([
@@ -242,8 +253,10 @@ export class ProductsService {
   async create(input: ProductInput, actor: AuditActor): Promise<AdminProductDto> {
     return this.write(async tx => {
       checkVariants(input.service, input.variants)
+      checkLpgKind(input.service, input.lpgKind, true)
       await checkCategory(tx, input.service, input.homeCategoryId)
       const created = await tx.product.create({ data: { service: input.service, nameBn: input.nameBn, ...productData(input), ...(input.variants ? { variants: { create: variantRows(input.variants) } } : {}) }, include: WITH_CATEGORY })
+      checkPriced(created)
       await this.audit.record({
         action: 'PRODUCT_CREATED',
         actor,
@@ -257,9 +270,12 @@ export class ProductsService {
 
   async update(id: string, input: UpdateProductInput, actor: AuditActor): Promise<AdminProductDto> {
     return this.write(async tx => {
+      // Waits for LPG orders being placed at the old prices (they hold it FOR SHARE), and makes later ones wait for the new.
+      await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ${id} FOR UPDATE`
       const before = await tx.product.findUnique({ where: { id }, include: WITH_CATEGORY })
       if (!before) throw AppException.notFound()
       checkVariants(before.service, input.variants)
+      checkLpgKind(before.service, input.lpgKind, false)
       await checkCategory(tx, before.service, input.homeCategoryId)
       const updated = await tx.product.update({
         where: { id },
@@ -270,6 +286,7 @@ export class ProductsService {
         },
         include: WITH_CATEGORY,
       })
+      checkPriced(updated)
       const changes = [...diffChanges(before, updated, FIELDS), ...variantsChange(before, updated), ...categoryChange(before, updated)]
       if (changes.length) {
         await this.audit.record({ action: 'PRODUCT_UPDATED', actor, entity: { type: 'PRODUCT', id, label: productLabel(updated) }, changes, meta: { service: updated.service } }, tx)
@@ -368,9 +385,20 @@ export class ProductsService {
   }
 }
 
-/** Varieties and their prices are for bazar products only (the দর box); medicine lines are always priced by staff. */
+/** Varieties and their prices are for bazar (the দর box) and LPG (the sizes); medicine lines are always priced by staff. */
 function checkVariants(service: ServiceId, variants: UpdateProductInput['variants']) {
-  if (variants?.length && service !== 'bazar') throw AppException.badRequest('field.invalid')
+  if (variants?.length && service !== 'bazar' && service !== 'lpg') throw AppException.badRequest('field.invalid')
+}
+
+/** Every LPG product is a gas refill or an accessory, and nothing else is (the database checks it too). */
+function checkLpgKind(service: ServiceId, lpgKind: UpdateProductInput['lpgKind'], creating: boolean) {
+  if (service === 'lpg' ? creating && !lpgKind : lpgKind !== undefined) throw AppException.badRequest('field.invalid')
+}
+
+/** LPG is billed at these prices with no quote, so a product can be on only while every size has one. */
+function checkPriced(product: ProductWithVariants) {
+  if (product.service !== 'lpg' || !product.isActive) return
+  if (!product.variants.length || product.variants.some(variant => !variant.price)) throw AppException.badRequest('product.price_required')
 }
 
 /** A category is for bazar products only, and must exist. */

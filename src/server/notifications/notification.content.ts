@@ -1,4 +1,4 @@
-import { ASAP_LABEL, isQuotedService, ORDER_STATUS_LABELS, type OrderStatus, orderCode, SERVICE_LABELS, type ServiceId, type Text } from '@/shared'
+import { ASAP_LABEL, isQuotedService, ORDER_STATUS_LABELS, type OrderStatus, orderCode, orderServiceLabel, type ServiceId, type Text } from '@/shared'
 
 import type { NotificationContent } from './notification.mapper'
 
@@ -19,6 +19,8 @@ interface OrderRef {
   deliveryOptionBn?: string | null
   deliveryOptionEn?: string | null
   deliveryAsap?: boolean
+  /** Bazar: পাইকারি rather than খুচরা. */
+  wholesale?: boolean
   user: { name: string }
 }
 
@@ -96,7 +98,7 @@ const withNote = (text: Text, note: string | null): Text => (note ? { bn: `${tex
  */
 export function orderCreatedContent(order: OrderRef): NotificationContent {
   const code = orderCode(order.number)
-  const service = SERVICE_LABELS[order.service]
+  const service = orderServiceLabel(order)
   const amount: Text = isQuotedService(order.service) ? { bn: 'দাম দিতে হবে', en: 'needs pricing' } : { bn: `${order.total} টাকা`, en: `Tk ${order.total}` }
   const type = deliveryType(order)
   const parts = (lang: keyof Text) => [service[lang], type?.[lang], order.user.name, amount[lang]].filter(Boolean).join(' · ')

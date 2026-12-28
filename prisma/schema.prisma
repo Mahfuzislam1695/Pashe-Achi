@@ -22,10 +22,19 @@ enum ServiceId {
   shifting
   medicine
   parcel
+  lpg
 }
 
-/// Bazar and medicine: PENDING (no prices) → QUOTED (staff priced every line) → BOOKED once the
-/// customer confirms. Shifting and parcel are priced from the Catalog and go PENDING → BOOKED.
+/// What an LPG product is: a gas refill (a row of the form's gas list, by brand and cylinder size) or
+/// something sold beside it (রেগুলেটর, নতুন সিলিন্ডার, পাইপ), which gets its own row.
+enum LpgKind {
+  GAS
+  ACCESSORY
+}
+
+/// Bazar, medicine and shifting: PENDING (no prices) → QUOTED (staff sent the price) → BOOKED once the
+/// customer confirms. Parcel (priced from the Catalog) and LPG (from its products) have their exact
+/// bill when placed and go PENDING → BOOKED.
 enum OrderStatus {
   PENDING
   QUOTED
@@ -218,20 +227,23 @@ model Order {
   summary          String
   contactMobile    String
   address          String?
-  /// The map pin for `address` (bazar, medicine), if the customer set one.
+  /// The map pin for `address` (bazar, medicine, LPG), if the customer set one.
   addressLat       Float?
   addressLng       Float?
   note             String?
   scheduledDate    DateTime           @db.Date
   /// HH:mm, Bangladesh time. For an এখনই (asap) order: when it was placed.
   scheduledTime    String
-  /// Bazar and medicine: the delivery type chosen (Catalog), with its names as they were then.
+  /// Bazar, medicine and LPG: the delivery type chosen (Catalog), with its names as they were then.
   /// Null for shifting, parcel and orders from before delivery types.
   deliveryOptionId String?
   deliveryOptionBn String?
   deliveryOptionEn String?
   /// এখনই: delivered as soon as possible; the date and time are when the order was placed.
   deliveryAsap     Boolean            @default(false)
+  /// Bazar: পাইকারি (at least 10 kg in all, no prices shown to the customer). False is খুচরা, and every
+  /// other service (a CHECK constraint keeps it so).
+  wholesale        Boolean            @default(false)
   itemsTotal       Int
   serviceFee       Int
   deliveryFee      Int
@@ -254,20 +266,27 @@ model Order {
   @@index([createdAt])
 }
 
-/// A bazar or medicine line.
+/// A bazar, medicine or LPG line. An LPG line also keeps the product it was ordered from, how many, and
+/// the price of one; its name, size (`variety`) and prices are snapshots, so changing or deleting the
+/// product changes no order. The database checks that price = unitPrice × count (OrderItem_count_check).
 model OrderItem {
-  id       String  @id @default(cuid())
-  orderId  String
-  position Int
-  name     String
-  quantity String
-  variety  String?
-  company  String?
-  category String?
-  price    Int?
-  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id        String   @id @default(cuid())
+  orderId   String
+  position  Int
+  name      String
+  quantity  String
+  variety   String?
+  company   String?
+  category  String?
+  price     Int?
+  productId String?
+  count     Int?
+  unitPrice Int?
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([orderId, position])
+  @@index([productId])
 }
 
 model ShiftingDetail {
@@ -399,7 +418,7 @@ model Vehicle {
   shiftings ShiftingDetail[]
 }
 
-/// A delivery type of the bazar or medicine form (নরমাল, ইমার্জেন্সি, …), made by staff in Catalog.
+/// A delivery type of the bazar, medicine or LPG form (নরমাল, ইমার্জেন্সি, …), made by staff in Catalog.
 /// `asap` (এখনই): the form asks for no date or time; the order is for today, now. Each service
 /// keeps at least one active type. Orders keep the name as it was, so a rename or delete changes no order.
 model DeliveryOption {
@@ -422,6 +441,9 @@ model DeliveryOption {
 /// fills the row's empty boxes. A bazar product has varieties, each with an optional price for its
 /// quantity; an order line starts from that price times the amount, and staff confirm it in the quote.
 /// A bazar product may belong to a Home category tile (মাছ, মাংস …), whose page lists it with its picture.
+/// An LPG product is what the LPG form sells: its varieties are the cylinder sizes, whose prices are
+/// exact, so it can be on only while every size has one. The database checks that LPG products, and
+/// only they, have a kind (Product_lpgKind_check).
 model Product {
   id             String           @id @default(cuid())
   service        ServiceId
@@ -434,7 +456,9 @@ model Product {
   category       String?
   /// Other names and spellings the search also matches ("alu, aloo"); never shown to customers.
   keywords       String?
-  /// Bazar: its varieties and their prices, the first being the one a pick starts with.
+  /// LPG: a gas refill or an accessory; null for the other services.
+  lpgKind        LpgKind?
+  /// Bazar: its varieties and their prices, the first being the one a pick starts with. LPG: its sizes.
   variants       ProductVariant[]
   /// Bazar: the Home category tile it is listed under. Deleting the tile keeps the product, uncategorised.
   homeCategoryId String?
@@ -447,6 +471,7 @@ model Product {
   imageUpdatedAt DateTime?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
+  orderItems     OrderItem[]
 
   @@unique([service, nameBn])
   @@index([service, isActive, sortOrder])
@@ -454,7 +479,7 @@ model Product {
 }
 
 /// A bazar product's variety (পুকুরের, নদীর) and its price (৳) for the product's `quantity`; null
-/// leaves it to staff. Rows are rewritten together with the product; the first is the default.
+/// leaves it to staff. For LPG, a cylinder size (12 kg) and the price of one. Rows are rewritten together with the product; the first is the default.
 model ProductVariant {
   id        String  @id @default(cuid())
   productId String

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { bazarLinePrice, parseQuantity, pickVariant, type PricedProduct, quantityChoices, quantityFactor, rateLabel } from './bazar-price'
+import { bazarLinePrice, listKg, parseQuantity, pickVariant, type PricedProduct, quantityChoices, quantityFactor, rateLabel, unpriced } from './bazar-price'
 import cases from './bazar-price.cases.json'
 
 // The cases are shared with the app (mobile/test/bazar_price_test.dart), so both price a line alike.
@@ -17,6 +17,20 @@ describe('bazar line prices', () => {
 
   it.each(cases.choices as [string, string[]][])('quick picks for %s', (product, choices) => {
     expect(quantityChoices(product)).toEqual(choices)
+  })
+
+  it.each(cases.wholesaleChoices as [string, string[]][])('wholesale quick picks for %s', (product, choices) => {
+    expect(quantityChoices(product, true)).toEqual(choices)
+  })
+
+  it.each(cases.weights as [string[], number][])('%j weighs %s kg', (quantities, kg) => {
+    expect(listKg(quantities.map(quantity => ({ quantity })))).toBe(kg)
+  })
+
+  it('leaves the prices out for a wholesale list, and nothing else', () => {
+    const product: PricedProduct = { quantity: '1 কেজি', variants: [{ variety: 'পুকুরের', price: 345 }, { variety: null, price: null }] }
+    expect(unpriced(product)).toEqual({ quantity: '1 কেজি', variants: [{ variety: 'পুকুরের', price: null }, { variety: null, price: null }] })
+    expect(product.variants[0]?.price).toBe(345)
   })
 
   it.each(cases.rates as [number, string | null, string][])('৳%s for %s', (price, product, label) => {

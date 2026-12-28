@@ -19,6 +19,7 @@ Bilingual serviceBlurb(ServiceId service) => switch (service) {
   ServiceId.bazar => const Bilingual('বাজারের লিস্ট লিখে দিন, আমরা বাজার করে বাসায় পৌঁছে দেব।', 'Write your list; we do the shopping and bring it home.'),
   ServiceId.shifting => const Bilingual('গাড়ী, লেবার আর ফ্লোর বেছে নিন; দূরত্ব দেখে গাড়ী ভাড়া জানিয়ে দেব।', 'Pick a vehicle, labourers and floors; we price the vehicle by distance.'),
   ServiceId.medicine => const Bilingual('প্রেসক্রিপশন আপলোড করুন, ঔষুধ পৌঁছে যাবে আপনার ঠিকানায়।', 'Upload your prescription and we deliver the medicine.'),
+  ServiceId.lpg => const Bilingual('সিলিন্ডার রিফিল, রেগুলেটর ও পাইপ, নির্দিষ্ট দামে বাসায় পৌঁছে দিই।', 'Cylinder refills, regulators and pipes at fixed prices, brought to your home.'),
   ServiceId.parcel => const Bilingual('পণ্য এক ঠিকানা থেকে নিয়ে আরেক ঠিকানায় পৌঁছে দিই।', 'We collect a parcel from one address and deliver it to another.'),
 };
 
@@ -27,10 +28,11 @@ String serviceCharge(L10n l, Pricing pricing, ServiceId service) => switch (serv
   ServiceId.bazar => '${l.t('ডেলিভারি', 'Delivery')} ${l.taka(pricing.bazarDeliveryFee)}',
   ServiceId.medicine => '${l.t('ডেলিভারি', 'Delivery')} ${l.taka(pricing.medicineDeliveryFee)}',
   ServiceId.parcel => '${l.t('ডেলিভারি', 'Delivery')} ${l.taka(pricing.parcelDeliveryFee)}',
+  ServiceId.lpg => '${l.t('ডেলিভারি', 'Delivery')} ${l.taka(pricing.lpgDeliveryFee)}',
   ServiceId.shifting => '${l.t('লেবার', 'Labour')} ${l.taka(pricing.wagePerLabourer)}${l.t('/জন', ' each')}',
 };
 
-/// The banner on top of the shifting, medicine and parcel forms.
+/// The banner on top of the shifting, medicine, parcel and LPG forms.
 class ServiceBanner extends ConsumerWidget {
   const ServiceBanner({super.key, required this.service, required this.pricing});
 
@@ -332,7 +334,7 @@ class HomeBanners extends ConsumerWidget {
   }
 }
 
-/// The banner on the bazar form: running offers, then the four services.
+/// The banner on the bazar form: running offers, then the five services.
 class PromoSlider extends ConsumerWidget {
   const PromoSlider({super.key, required this.offers, required this.pricing, required this.current, required this.onOpenOffers, required this.onOpenService});
 

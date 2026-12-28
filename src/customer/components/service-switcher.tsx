@@ -1,6 +1,6 @@
 'use client'
 
-import { describeDeliveryHours, SERVICE_IDS, SERVICE_LABELS, type ServiceId } from '@/shared'
+import { describeDeliveryHours, SERVICE_IDS, SERVICE_LABELS, SERVICE_NAV_LABELS, type ServiceId } from '@/shared'
 import { Clock } from 'lucide-react'
 import Link from 'next/link'
 import { useRef, useState } from 'react'
@@ -9,7 +9,7 @@ import { SERVICE_ICONS } from '@/customer/features/orders'
 import { useLang } from '@/customer/lib/i18n'
 import { type Paths } from '@/customer/lib/paths'
 import { useCatalog } from '@/customer/lib/queries'
-import { Photo, useServiceBlurbs } from './banner'
+import { Photo, useOrderLabel, useServiceBlurbs } from './banner'
 
 /**
  * The landing hero's service switcher: one tab per service, and a panel with the service's photo,
@@ -17,7 +17,8 @@ import { Photo, useServiceBlurbs } from './banner'
  * It only changes when the visitor picks a tab (arrow keys, Home and End move between tabs).
  */
 export function ServiceSwitcher({ paths }: { paths: Paths }) {
-  const { t, text, taka } = useLang()
+  const { text, t, taka } = useLang()
+  const orderLabel = useOrderLabel()
   const catalog = useCatalog().data
   const blurbs = useServiceBlurbs()
   const [active, setActive] = useState<ServiceId>('bazar')
@@ -55,8 +56,12 @@ export function ServiceSwitcher({ paths }: { paths: Paths }) {
           [t('ঔষুধের দাম', 'Medicine'), t('দেখে কনফার্ম করবেন', 'You confirm the price')],
         ],
         parcel: [[t('ডেলিভারী খরচ', 'Delivery charge'), taka(pricing.parcelDeliveryFee)]],
+        lpg: [
+          [t('ডেলিভারী খরচ', 'Delivery charge'), taka(pricing.lpgDeliveryFee)],
+          [t('গ্যাসের দাম', 'Gas'), t('অর্ডারের আগেই দেখবেন', 'Shown before you order')],
+        ],
       }
-    : { bazar: [], shifting: [], medicine: [], parcel: [] }
+    : { bazar: [], shifting: [], medicine: [], parcel: [], lpg: [] }
   const windows = catalog?.deliveryHours[active]
   const described = windows?.length ? describeDeliveryHours(windows) : null
   const hours = !windows ? null : described ? t(`${described.bn} পর্যন্ত`, described.en) : t('যেকোনো সময়', 'Any time')
@@ -84,7 +89,7 @@ export function ServiceSwitcher({ paths }: { paths: Paths }) {
               onClick={() => setActive(service)}
             >
               <TabIcon size={18} />
-              <span>{text(SERVICE_LABELS[service])}</span>
+              <span>{text(SERVICE_NAV_LABELS[service])}</span>
             </button>
           )
         })}
@@ -120,7 +125,7 @@ export function ServiceSwitcher({ paths }: { paths: Paths }) {
             </p>
           )}
           <Link className="lp-switcher-cta" href={paths.service(active)}>
-            {t(`${text(SERVICE_LABELS[active])} অর্ডার করুন`, `Order ${text(SERVICE_LABELS[active]).toLowerCase()}`)}
+            {orderLabel(active)}
           </Link>
         </div>
       </div>

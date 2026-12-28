@@ -548,7 +548,7 @@ class EmptyNote extends StatelessWidget {
 /// The first letter of a name (whole Bangla letters, not half a cluster).
 String initialOf(String name) => name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase();
 
-/// The blue circle with the customer's initial.
+/// The golden circle with the customer's initial.
 class Avatar extends StatelessWidget {
   const Avatar(this.name, {super.key, this.size = 34});
 
@@ -561,8 +561,8 @@ class Avatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(color: Kf.blue, shape: BoxShape.circle),
-      child: Text(initialOf(name), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: size * 0.42)),
+      decoration: const BoxDecoration(gradient: Kf.fillAvatar, shape: BoxShape.circle),
+      child: Text(initialOf(name), style: TextStyle(color: Kf.navy, fontWeight: FontWeight.w700, fontSize: size * 0.42)),
     );
   }
 }

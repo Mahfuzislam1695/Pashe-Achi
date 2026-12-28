@@ -14,7 +14,11 @@ import {
   isPermission,
   isoDateInBd,
   LEGACY_ROLE_NAMES,
+  LPG_KIND_LABELS,
+  LPG_KINDS,
+  type LpgKind,
   ORDER_STATUSES,
+  orderServiceLabel,
   type OrderStatus,
   parseDeliveryWindows,
   PERMISSION_LABELS,
@@ -143,6 +147,7 @@ const MONEY_FIELDS = new Set([
 const HOURS_FIELDS = new Set(SERVICE_IDS.map(service => `${service}Hours`))
 
 const isStatus = (value: AuditValue): value is OrderStatus => ORDER_STATUSES.includes(value as OrderStatus)
+const isLpgKind = (value: AuditValue): value is LpgKind => LPG_KINDS.includes(value as LpgKind)
 const isService = (value: AuditValue): value is ServiceId => SERVICE_IDS.includes(value as ServiceId)
 
 /** "Chrome · Windows" from a user agent, or null when it says nothing useful. */
@@ -384,6 +389,8 @@ function Value({ change, value, muted = false }: { change: AuditChange; value: A
         ? taka(value)
         : change.field === 'service' && isService(value)
           ? text(SERVICE_LABELS[value])
+          : change.field === 'lpgKind' && isLpgKind(value)
+            ? text(LPG_KIND_LABELS[value])
           : change.field === 'image'
             ? value === 'removed'
               ? t('মুছে ফেলা হয়েছে', 'Removed')
@@ -422,7 +429,7 @@ function MetaLine({ entry }: { entry: AuditLogDto }) {
   const { meta } = entry
   let line: string | null = null
   if (entry.action === 'ORDER_CREATED' && isService(meta.service ?? null)) {
-    line = [text(SERVICE_LABELS[meta.service as ServiceId]), typeof meta.total === 'number' ? taka(meta.total) : null].filter(Boolean).join(' · ')
+    line = [text(orderServiceLabel({ service: meta.service as ServiceId, wholesale: meta.wholesale === true })), typeof meta.total === 'number' ? taka(meta.total) : null].filter(Boolean).join(' · ')
   } else if ((entry.action === 'ANNOUNCEMENT_SENT' || entry.action === 'OFFER_ANNOUNCED') && typeof meta.sent === 'number') {
     line = t(`${digits(meta.sent)} জন গ্রাহক পেয়েছেন`, `Sent to ${meta.sent} customer${meta.sent === 1 ? '' : 's'}`)
   } else if (entry.action === 'ADMIN_SIGN_IN_FAILED') {

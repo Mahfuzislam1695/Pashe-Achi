@@ -20,6 +20,7 @@ export const DEFAULT_DELIVERY_HOURS: DeliveryHours = {
   shifting: [],
   medicine: [],
   parcel: [],
+  lpg: [],
 }
 
 const byStart = (a: DeliveryWindow, b: DeliveryWindow) => a.from.localeCompare(b.from)

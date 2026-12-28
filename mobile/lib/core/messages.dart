@@ -7,6 +7,7 @@ const messages = <String, Bilingual>{
   'schedule.past': Bilingual('আজ বা পরের কোনো তারিখ দিন।', 'Choose today or a later date.'),
   'bazar.rows': Bilingual('প্রতিটি লাইনে বাজারের নাম ও পরিমাণ লিখুন।', 'Fill in the item and quantity in each row.'),
   'bazar.details': Bilingual('ঠিকানা, মোবাইল নম্বর ও অন্তত একটি বাজারের লাইন দিন।', 'Add your address, mobile number and at least one item.'),
+  'bazar.wholesale_min': Bilingual('পাইকারিতে মোট অন্তত ১০ কেজি লাগবে। পরিমাণ কেজিতে লিখুন (যেমন 10 কেজি)।', 'A wholesale order needs at least 10 kg in all. Write the amounts in kg (like 10 kg).'),
   'shifting.areas': Bilingual('Loading Area ও Unloading Area দিন।', 'Add the loading and unloading areas.'),
   'shifting.vehicle': Bilingual('একটি গাড়ী বেছে নিন।', 'Choose a vehicle.'),
   'shifting.schedule_required': Bilingual('শিফটিং এর তারিখ ও সময় দিন।', 'Choose the shifting date and time.'),
@@ -17,6 +18,13 @@ const messages = <String, Bilingual>{
     'Add the address, mobile number, and a prescription or at least one medicine.',
   ),
   'parcel.details': Bilingual('পণ্যের নাম, দুই ঠিকানা ও গ্রহীতার মোবাইল নম্বর দিন।', "Add the product name, both addresses and the receiver's mobile."),
+  'lpg.items': Bilingual('প্রতিটি লাইনে গ্যাস ও সংখ্যা (১ থেকে ২০) দিন।', 'Choose the gas and how many (1 to 20) in each row.'),
+  'lpg.details': Bilingual('ঠিকানা, মোবাইল নম্বর ও অন্তত একটি গ্যাস বা সরঞ্জাম দিন।', 'Add your address, mobile number and at least one gas or accessory.'),
+  'lpg.unavailable': Bilingual(
+    'একটি পণ্য এখন পাওয়া যাচ্ছে না। তালিকা আপডেট হয়েছে, দেখে আবার দিন।',
+    'One of the items is not available right now. The list is updated; please check it and try again.',
+  ),
+  'lpg.price_changed': Bilingual('দাম বদলেছে। নতুন বিল দেখে আবার অর্ডার করুন।', 'The price has changed. Check the new bill, then order again.'),
   'auth.signup': Bilingual('নাম ও মোবাইল নম্বর দিন।', 'Enter your name and mobile number.'),
   'auth.login': Bilingual('মোবাইল নম্বর দিন।', 'Enter your mobile number.'),
   'auth.no_account': Bilingual('এই নম্বরে কোনো অ্যাকাউন্ট নেই। সাইন আপ করুন।', 'No account with this number. Please sign up.'),
@@ -66,10 +74,11 @@ Bilingual messageText(String? code) => messages[code] ?? messages['server']!;
 /// Each form shows one message: the first of these that applies, in the order of the original
 /// screens (src/shared/schemas/orders.ts FORM_ERROR_PRIORITY).
 const formErrorPriority = <String, List<String>>{
-  'bazar': ['bazar.rows', 'bazar.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  'bazar': ['bazar.rows', 'bazar.details', 'bazar.wholesale_min', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   'shifting': ['shifting.areas', 'schedule.required', 'schedule.past', 'shifting.vehicle', 'shifting.numbers'],
   'medicine': ['medicine.rows', 'medicine.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   'parcel': ['parcel.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  'lpg': ['lpg.items', 'lpg.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   'signup': ['auth.signup', 'mobile.invalid', 'location.address', 'password.required', 'password.short'],
   'login': ['auth.login', 'mobile.invalid', 'password.required', 'auth.no_account'],
   'profile': ['profile.name', 'profile.mobile', 'mobile.invalid'],

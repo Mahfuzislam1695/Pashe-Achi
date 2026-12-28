@@ -1,6 +1,6 @@
 'use client'
 
-import type { ListService, ProductDto, ProductVariantDto } from '@/shared'
+import { type ListService, type ProductDto, type ProductVariantDto, unpriced } from '@/shared'
 import { ShoppingBasket } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 
@@ -102,7 +102,8 @@ export function useListbox<T>(onPick: (item: T) => void) {
  * set up (/admin/products) as the customer types (an ARIA combobox: ↑/↓ to move, Enter to pick, Esc
  * to close). A product with varieties shows once, with each variety its own option and price (owner's
  * request: show the varieties), so picking one fills the variety too. Picking hands the product and
- * the variety to `onPick`; typing anything else works as before.
+ * the variety to `onPick`; typing anything else works as before. `hidePrices` (a পাইকারি list) leaves
+ * the prices out of what is shown; the product picked still has them.
  */
 export function ProductSuggestInput({
   service,
@@ -111,6 +112,7 @@ export function ProductSuggestInput({
   onPick,
   label,
   placeholder,
+  hidePrices = false,
 }: {
   service: ListService
   value: string
@@ -118,6 +120,7 @@ export function ProductSuggestInput({
   onPick: (product: ProductDto, variety?: string) => void
   label: string
   placeholder?: string | undefined
+  hidePrices?: boolean
 }) {
   const { t, text } = useLang()
   const listId = useId()
@@ -187,7 +190,7 @@ export function ProductSuggestInput({
           {groups.map(({ product, varieties, start }) => {
             const name = text(product.name)
             if (!varieties.length) {
-              const details = productDetails(product)
+              const details = productDetails(hidePrices ? unpriced(product) : product)
               return option(
                 start,
                 { product },
@@ -208,21 +211,21 @@ export function ProductSuggestInput({
                   {product.imageUrl && <ProductThumb product={product} className="suggest-photo" />}
                   <span>
                     <strong>{name}</strong>
-                    {product.quantity && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
+                    {product.quantity && !hidePrices && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
                   </span>
                 </div>
                 <ul role="none">
                   {varieties.map((variant, offset) => {
                     const label = varietyLabel(variant.variety, t)
-                    const price = varietyPrice(variant, t)
+                    const price = hidePrices ? '' : varietyPrice(variant, t)
                     return option(
                       start + offset,
                       { product, variety: variant.variety ?? '' },
                       <>
                         <strong>{label}</strong>
-                        <span className="choice-price">{price}</span>
+                        {price && <span className="choice-price">{price}</span>}
                       </>,
-                      { label: `${name}, ${label}, ${price}`, className: 'suggest-variant' },
+                      { label: [name, label, price].filter(Boolean).join(', '), className: 'suggest-variant' },
                     )
                   })}
                 </ul>

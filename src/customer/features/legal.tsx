@@ -89,8 +89,8 @@ export function PrivacyScreen() {
       <p className="lp-legal-lead">
         <BrandText
           text={t(
-            `${name} কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ ও পণ্য আদান প্রদানের সেবা দেয়: এই ওয়েবসাইটে এবং Android ও iPhone-এর ${name} অ্যাপে। আপনার কোন তথ্য আমরা রাখি, কেন রাখি আর কীভাবে আপনি তা বদলাতে বা মুছে ফেলতে পারেন, এখানে সহজ ভাষায় লেখা আছে।`,
-            `${name} delivers fresh market shopping, house shifting, emergency medicine and parcels, through this website and the ${name} app for Android and iPhone. This page explains, in plain words, what we keep about you, why, and how you can change or delete it.`,
+            `${name} কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG-র সেবা দেয়: এই ওয়েবসাইটে এবং Android ও iPhone-এর ${name} অ্যাপে। আপনার কোন তথ্য আমরা রাখি, কেন রাখি আর কীভাবে আপনি তা বদলাতে বা মুছে ফেলতে পারেন, এখানে সহজ ভাষায় লেখা আছে।`,
+            `${name} delivers fresh market shopping, house shifting, emergency medicine, parcels and LPG, through this website and the ${name} app for Android and iPhone. This page explains, in plain words, what we keep about you, why, and how you can change or delete it.`,
           )}
         />
       </p>
@@ -111,8 +111,8 @@ export function PrivacyScreen() {
           <li>
             <strong>{t('অর্ডার:', 'Orders:')}</strong>{' '}
             {t(
-              'বাজার ও ঔষুধের তালিকা, আপনার দেওয়া প্রেসক্রিপশনের ছবি বা PDF, ডেলিভারির দিন ও সময়, যোগাযোগ ও গ্রহীতার মোবাইল নম্বর, নোট, বিল আর অর্ডারের প্রতিটি ধাপ।',
-              'your bazar and medicine lists, the prescription photos or PDFs you upload, delivery dates and times, contact and receiver mobile numbers, notes, bills and every step of the order.',
+              'বাজার, ঔষুধ ও LPG-র তালিকা, আপনার দেওয়া প্রেসক্রিপশনের ছবি বা PDF, ডেলিভারির দিন ও সময়, যোগাযোগ ও গ্রহীতার মোবাইল নম্বর, নোট, বিল আর অর্ডারের প্রতিটি ধাপ।',
+              'your bazar, medicine and LPG lists, the prescription photos or PDFs you upload, delivery dates and times, contact and receiver mobile numbers, notes, bills and every step of the order.',
             )}
           </li>
           <li>

@@ -34,7 +34,9 @@ class LineColumn {
 /// required boxes are filled. With [suggest], the name box suggests the products staff set up. On a
 /// bazar row picked from them, a tap on the quantity or variety box offers quick picks with their
 /// prices ([_ChoiceField]), and the price box shows the row's price (the variety's price times the
-/// amount), or the variety's rate while the amount can't be read.
+/// amount), or the variety's rate while the amount can't be read. A [wholesale] (পাইকারি) bazar list
+/// shows no prices anywhere (the rows keep them, so they are back on a retail list), offers larger
+/// amounts and gives them the room.
 class LineTable extends StatefulWidget {
   const LineTable({
     super.key,
@@ -45,6 +47,7 @@ class LineTable extends StatefulWidget {
     required this.tone,
     required this.priceLabel,
     this.suggest,
+    this.wholesale = false,
   });
 
   final List<LineColumn> columns;
@@ -56,6 +59,7 @@ class LineTable extends StatefulWidget {
 
   /// The service whose products the 'name' column suggests (bazar, medicine); null for none.
   final ServiceId? suggest;
+  final bool wholesale;
 
   @override
   State<LineTable> createState() => _LineTableState();
@@ -142,18 +146,21 @@ class _LineTableState extends State<LineTable> {
 
   /// One numbered row. A bazar row picked from the products gets quick picks and its price.
   Widget _row(L10n l, int i, Map<String, String> row, Widget Function(int flex, Widget child) cell, int priceFlex) {
-    final product = widget.suggest == ServiceId.bazar ? rowProduct(row) : null;
-    final price = product == null ? null : rowPrice(row);
+    final wholesale = widget.wholesale;
+    final picked = widget.suggest == ServiceId.bazar ? rowProduct(row) : null;
+    final product = picked != null && wholesale ? (quantity: picked.quantity, variants: [for (final variant in picked.variants) variant.unpriced]) : picked;
+    final price = product == null ? null : bazarLinePrice(product, quantity: row['quantity'], variety: row['variety']);
     final variantPrice = product == null ? null : pickVariant(product.variants, row['variety'])?.price;
     // A price known for the variety but not the amount ("বড় দেখে"): the rate, for staff to price the line.
     final shown = price != null ? '৳$price' : (product != null && variantPrice != null ? rateLabel(variantPrice, product.quantity) : null);
-    final varieties = product == null ? const <_Choice>[] : _varietyPicks(product, row, l.t('দর পরে', 'priced later'));
+    final varieties = product == null ? const <_Choice>[] : _varietyPicks(product, row, wholesale ? null : l.t('দর পরে', 'priced later'));
     final item = (row['name'] ?? '').trim();
     Widget box(int j) {
       final column = widget.columns[j];
       if (widget.suggest != null && column.key == 'name') {
         return _ProductField(
           service: widget.suggest!,
+          hidePrices: wholesale,
           controller: _controllers[i][j],
           decoration: _boxDecoration(column.hint),
           onChanged: (value) => _edit(i, 'name', value),
@@ -165,7 +172,7 @@ class _LineTableState extends State<LineTable> {
           controller: _controllers[i][j],
           decoration: _boxDecoration(column.hint),
           title: item.isEmpty ? column.label : '${column.label} · $item',
-          choices: column.key == 'quantity' ? _quantityPicks(product, row) : varieties,
+          choices: column.key == 'quantity' ? _quantityPicks(product, row, wholesale: wholesale) : varieties,
           onChanged: (value) => _edit(i, column.key, value),
         );
       }
@@ -204,7 +211,7 @@ class _LineTableState extends State<LineTable> {
         final l = ref.watch(l10nProvider);
         final tone = widget.tone;
         final rows = _rows;
-        const priceFlex = 8;
+        final priceFlex = widget.wholesale ? 6 : 8;
         Widget cell(int flex, Widget child) => Expanded(flex: flex, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: child));
         // Headings wrap between words; a one-word heading too wide for its column ("Quantity")
         // shrinks instead of breaking in the middle of the word.
@@ -247,11 +254,11 @@ class _LineTableState extends State<LineTable> {
 typedef _Choice = ({String value, String? hint, bool current});
 
 /// The quantity box's quick picks for a picked product (500 গ্রাম, 1 কেজি, 2 কেজি …), each with its
-/// price for the row's variety.
-List<_Choice> _quantityPicks(PricedProduct product, Map<String, String> row) {
+/// price for the row's variety; larger ones on a [wholesale] list.
+List<_Choice> _quantityPicks(PricedProduct product, Map<String, String> row, {required bool wholesale}) {
   final asked = quantityFactor(row['quantity'], product.quantity);
   return [
-    for (final value in quantityChoices(product.quantity))
+    for (final value in quantityChoices(product.quantity, wholesale: wholesale))
       (
         value: value,
         hint: switch (bazarLinePrice(product, quantity: value, variety: row['variety'])) {
@@ -263,8 +270,9 @@ List<_Choice> _quantityPicks(PricedProduct product, Map<String, String> row) {
   ];
 }
 
-/// The variety box's quick picks: the product's named varieties, each with its price for the product's quantity.
-List<_Choice> _varietyPicks(PricedProduct product, Map<String, String> row, String later) => [
+/// The variety box's quick picks: the product's named varieties, each with its price for the product's
+/// quantity, or [later] without one.
+List<_Choice> _varietyPicks(PricedProduct product, Map<String, String> row, String? later) => [
   for (final variant in product.variants)
     if ((variant.variety ?? '').isNotEmpty)
       (
@@ -429,11 +437,20 @@ typedef _Suggestion = ({Product product, String? variety});
 /// The item box of the bazar and medicine lists: as the customer types, the products staff set up
 /// (GET /products) show under it; picking one fills the row. A product with varieties shows once,
 /// with each variety its own line and price (owner's request: show the varieties), so picking one
-/// fills the variety too. Typing anything else still works.
+/// fills the variety too. Typing anything else still works. [hidePrices] (a পাইকারি list) leaves the
+/// prices out of what is shown; the product picked still has them.
 class _ProductField extends ConsumerStatefulWidget {
-  const _ProductField({required this.service, required this.controller, required this.decoration, required this.onChanged, required this.onPicked});
+  const _ProductField({
+    required this.service,
+    this.hidePrices = false,
+    required this.controller,
+    required this.decoration,
+    required this.onChanged,
+    required this.onPicked,
+  });
 
   final ServiceId service;
+  final bool hidePrices;
   final TextEditingController controller;
   final InputDecoration decoration;
   final ValueChanged<String> onChanged;
@@ -483,6 +500,7 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
   @override
   Widget build(BuildContext context) {
     final l = ref.watch(l10nProvider);
+    String detailsOf(Product product) => (widget.hidePrices ? product.unpriced : product).details;
     return RawAutocomplete<_Suggestion>(
       textEditingController: widget.controller,
       focusNode: _focus,
@@ -516,7 +534,7 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
                   for (final (i, option) in options.indexed)
                     if (option.variety != null) ...[
                       // A product with varieties: its name once, above its first variety.
-                      if (i == 0 || options.elementAt(i - 1).product.id != option.product.id) _SuggestionHead(product: option.product),
+                      if (i == 0 || options.elementAt(i - 1).product.id != option.product.id) _SuggestionHead(product: option.product, hidePrices: widget.hidePrices),
                       _variantLine(l, option, () => onSelected(option)),
                     ] else
                     InkWell(
@@ -536,8 +554,8 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(l.text(option.product.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink)),
-                                  if (option.product.details.isNotEmpty)
-                                    Text(option.product.details, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
+                                  if (detailsOf(option.product).isNotEmpty)
+                                    Text(detailsOf(option.product), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
                                 ],
                               ),
                             ),
@@ -558,10 +576,10 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
   Widget _variantLine(L10n l, _Suggestion option, VoidCallback onTap) {
     final variant = option.product.choices.firstWhere((v) => (v.variety ?? '') == option.variety, orElse: () => const ProductVariant());
     final label = varietyLabel(l, option.variety);
-    final price = varietyPrice(l, variant);
+    final price = widget.hidePrices ? null : varietyPrice(l, variant);
     return Semantics(
       button: true,
-      label: '${l.text(option.product.name)}, $label, $price',
+      label: [l.text(option.product.name), label, ?price].join(', '),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -572,8 +590,10 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
             child: Row(
               children: [
                 Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: Kf.ink))),
-                const SizedBox(width: 12),
-                Text(price, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
+                if (price != null) ...[
+                  const SizedBox(width: 12),
+                  Text(price, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
+                ],
               ],
             ),
           ),
@@ -586,14 +606,15 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
 /// A product with varieties in the suggestions: its picture, name and what the prices are for. Not
 /// pickable itself; its varieties under it are.
 class _SuggestionHead extends ConsumerWidget {
-  const _SuggestionHead({required this.product});
+  const _SuggestionHead({required this.product, required this.hidePrices});
 
   final Product product;
+  final bool hidePrices;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
-    final per = pricesPer(l, product);
+    final per = hidePrices ? null : pricesPer(l, product);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 9, 12, 2),
       child: Row(
@@ -694,7 +715,7 @@ class DeliveryOptionPicker extends ConsumerWidget {
   }
 }
 
-/// The bazar and medicine forms' delivery (the website's ListDelivery): the type, then the date and
+/// The bazar, medicine and LPG forms' delivery (the website's ListDelivery): the type, then the date and
 /// time, or for an এখনই type a note that it comes as soon as possible (the server gives the order
 /// today and the time it is sent).
 class ListDeliveryField extends ConsumerWidget {
@@ -926,7 +947,8 @@ class QuoteNotice extends ConsumerWidget {
         'The vehicle rent depends on the distance between the loading and unloading areas; labour and floors are charged at the rates shown.',
       ),
       ServiceId.medicine => l.t('দূরত্ব অনুযায়ী ডেলিভারী চার্জ বদলাতে পারে; বিলে তা দেখতে পাবেন।', 'The delivery charge may change with the distance; the bill shows it.'),
-      ServiceId.bazar || ServiceId.parcel => '',
+      // Parcel and LPG have their exact price at once.
+      ServiceId.bazar || ServiceId.parcel || ServiceId.lpg => '',
     };
     return NoteBox(text: own.isEmpty ? shared : '$shared $own', icon: LucideIcons.info);
   }

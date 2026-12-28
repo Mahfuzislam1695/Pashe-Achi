@@ -46,8 +46,8 @@ export function DownloadScreen({ fontClass = '' }: { fontClass?: string }) {
             <h1>{t('অ্যাপ ডাউনলোড করুন', 'Get the app')}</h1>
             <p className="lp-dl-lead">
               {t(
-                'ফোন থেকেই বাজার, ঔষুধ, পার্সেল আর বাসা বদলের অর্ডার দিন। দাম এলে আর অর্ডারের প্রতিটি ধাপে নোটিফিকেশন পাবেন।',
-                'Order groceries, medicine, parcels and house moves from your phone, with a notification when the price arrives and at every step.',
+                'ফোন থেকেই বাজার, ঔষুধ, LPG, পার্সেল আর বাসা বদলের অর্ডার দিন। দাম এলে আর অর্ডারের প্রতিটি ধাপে নোটিফিকেশন পাবেন।',
+                'Order groceries, medicine, LPG, parcels and house moves from your phone, with a notification when the price arrives and at every step.',
               )}
             </p>
 

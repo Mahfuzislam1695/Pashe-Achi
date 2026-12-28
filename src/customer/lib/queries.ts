@@ -22,6 +22,7 @@ export const queryKeys = {
   unread: ['notifications', 'unread'] as const,
   products: (service: ListService, q: string) => ['products', service, q] as const,
   category: (id: string) => ['products', 'category', id] as const,
+  lpgProducts: ['products', 'lpg-form'] as const,
 }
 
 const FIVE_MINUTES = 5 * 60 * 1000
@@ -52,6 +53,9 @@ export const useProductSuggestions = (service: ListService, q: string) =>
 /** A Home category's page: the tile and its products to add to the bazar list. */
 export const useCategoryProducts = (id: string) =>
   useQuery({ queryKey: queryKeys.category(id), queryFn: () => api.products.category(id), staleTime: FIVE_MINUTES, retry: (count, error) => !(isApiError(error) && error.status === 404) && count < 2 })
+
+/** What the LPG form sells, with its exact prices. Read again on every visit: an order is only taken at today's prices. */
+export const useLpgProducts = () => useQuery({ queryKey: queryKeys.lpgProducts, queryFn: api.products.lpg, staleTime: 0 })
 
 /**
  * The signed-in customer and the catalog. Only call this below the (main) layout, which renders
@@ -105,9 +109,11 @@ export function usePlaceOrder<TInput>(send: (input: TInput) => Promise<OrderDeta
       await queryClient.invalidateQueries({ queryKey: queryKeys.orders })
       router.push(paths.orders)
     },
-    // A delivery type or vehicle staff just switched off: the form shows what is offered now.
+    // A delivery type or vehicle staff just switched off, or an LPG price they changed: the form shows what is offered now.
     onError: error => {
-      if (isApiError(error) && (error.code === 'delivery.unavailable' || error.code === 'vehicle.unavailable')) void queryClient.invalidateQueries({ queryKey: queryKeys.catalog })
+      if (!isApiError(error)) return
+      if (['delivery.unavailable', 'vehicle.unavailable', 'lpg.price_changed'].includes(error.code)) void queryClient.invalidateQueries({ queryKey: queryKeys.catalog })
+      if (error.code === 'lpg.price_changed' || error.code === 'lpg.unavailable') void queryClient.invalidateQueries({ queryKey: queryKeys.lpgProducts })
     },
   })
 }

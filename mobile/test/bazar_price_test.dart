@@ -39,6 +39,17 @@ void main() {
         final [product as String, choices as List<dynamic>] = entry as List<dynamic>;
         expect(quantityChoices(product), choices, reason: product);
       }
+      for (final entry in cases['wholesaleChoices'] as List<dynamic>) {
+        final [product as String, choices as List<dynamic>] = entry as List<dynamic>;
+        expect(quantityChoices(product, wholesale: true), choices, reason: '$product, পাইকারি');
+      }
+    });
+
+    test('what a পাইকারি list weighs', () {
+      for (final entry in cases['weights'] as List<dynamic>) {
+        final [quantities as List<dynamic>, kg as num] = entry as List<dynamic>;
+        expect(listKg(quantities.cast<String?>()), kg.toDouble(), reason: '$quantities');
+      }
     });
 
     test('a rate as the price box shows it', () {
@@ -63,6 +74,8 @@ void main() {
         ],
       });
       expect([several.variety, several.details], ['পুকুরের', '1 কেজি · ৳345–৳480']);
+      // As a পাইকারি list shows it: the varieties without their (retail) prices.
+      expect([several.unpriced.details, for (final variant in several.unpriced.variants) (variant.variety, variant.price)], ['1 কেজি', ('পুকুরের', null), ('নদীর', null), ('চাষের', null)]);
 
       // A picked row keeps what its price needs, and loses it when the item box is typed over.
       final row = {...productRow(several, 'রুই'), 'quantity': '2 কেজি', 'variety': 'নদীর'};

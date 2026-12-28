@@ -4,16 +4,21 @@ export type Lang = (typeof LANGS)[number]
 /** A string in both app languages. */
 export type Text = { bn: string; en: string }
 
-export const SERVICE_IDS = ['bazar', 'shifting', 'medicine', 'parcel'] as const
+export const SERVICE_IDS = ['bazar', 'shifting', 'medicine', 'parcel', 'lpg'] as const
 export type ServiceId = (typeof SERVICE_IDS)[number]
 
 /**
- * The services ordered as a list of lines (কাঁচা বাজার, জরুরী ঔষুধ). Their forms offer the delivery
- * types staff make in Catalog (নরমাল, ইমার্জেন্সি, …) and suggest the products staff set up.
+ * The services ordered as a list of lines (কাঁচা বাজার, জরুরী ঔষুধ, LPG). Their forms offer the
+ * delivery types staff make in Catalog (নরমাল, ইমার্জেন্সি, …) and the products staff set up: bazar and
+ * medicine suggest them as the customer types; LPG sells exactly those, at their exact prices.
  */
-export const LIST_SERVICES = ['bazar', 'medicine'] as const satisfies readonly ServiceId[]
+export const LIST_SERVICES = ['bazar', 'medicine', 'lpg'] as const satisfies readonly ServiceId[]
 export type ListService = (typeof LIST_SERVICES)[number]
 export const isListService = (service: ServiceId): service is ListService => (LIST_SERVICES as readonly ServiceId[]).includes(service)
+
+/** An LPG product: a gas refill (picked by brand and cylinder size) or an accessory (রেগুলেটর, নতুন সিলিন্ডার, পাইপ). */
+export const LPG_KINDS = ['GAS', 'ACCESSORY'] as const
+export type LpgKind = (typeof LPG_KINDS)[number]
 
 export const ORDER_STATUSES = ['PENDING', 'QUOTED', 'BOOKED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
@@ -22,7 +27,8 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number]
  * Services whose prices staff set on each order: the customer sends the order (no prices), staff
  * send a quote (QUOTED), and the order is booked only when the customer confirms it. Bazar and
  * medicine lines are priced one by one; shifting's vehicle rent is priced by distance (its labour
- * and floors come from the Catalog). Parcel is priced from the Catalog, so its bill is exact at once.
+ * and floors come from the Catalog). Parcel is priced from the Catalog and LPG from its products'
+ * prices, so their bills are exact at once.
  */
 export const QUOTED_SERVICES: readonly ServiceId[] = ['bazar', 'medicine', 'shifting']
 export const isQuotedService = (service: ServiceId) => QUOTED_SERVICES.includes(service)

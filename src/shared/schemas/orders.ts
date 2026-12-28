@@ -1,14 +1,15 @@
 import { z } from 'zod'
 
+import { listKg, MIN_WHOLESALE_KG } from '../bazar-price'
 import { ORDER_SORTS, ORDER_STATUSES, SERVICE_IDS } from '../enums'
 import type { MessageCode } from '../messages'
 import { amount, count, cursorQuery, isoDay, mobile, optionalText, orderedRange, pageQuery, rangeError, requiredText, scheduleSchema } from './common'
 import { optionalPin } from './locations'
 
 // The customer sends what they typed; the API computes every fee and total itself. Customers never
-// send a price: staff price bazar and medicine lines and shifting's vehicle rent in a quote, and the
-// rest comes from the Catalog. A bazar line picked from the products names it (`productId`), and the
-// API copies that product's price onto the line for staff to confirm.
+// send a price: staff price bazar and medicine lines and shifting's vehicle rent in a quote, LPG's
+// prices are its products', and the rest comes from the Catalog. A bazar line picked from the products
+// names it (`productId`), and the API copies that product's price onto the line for staff to confirm.
 
 /** কাঁচা বাজার: item and quantity are required, variety is optional. */
 export const bazarItemSchema = z.object({
@@ -23,20 +24,30 @@ export const bazarItemSchema = z.object({
 const deliveryOptionId = z.string().min(1).max(64).optional()
 
 /**
- * Bazar and medicine: the schedule is required unless the delivery type is এখনই (the API then sets
+ * Bazar, medicine and LPG: the schedule is required unless the delivery type is এখনই (the API then sets
  * today and the current time). The forms send it for every other type, so its checks still apply.
  */
 const listSchedule = scheduleSchema.optional()
 
-export const createBazarOrderSchema = z.object({
-  address: requiredText('bazar.details', 300),
-  addressPin: optionalPin,
-  contactMobile: mobile('bazar.details'),
-  deliveryOptionId,
-  schedule: listSchedule,
-  items: z.array(bazarItemSchema).min(1, { error: 'bazar.details' }).max(60, { error: 'field.invalid' }),
-  note: optionalText(500),
-})
+export const createBazarOrderSchema = z
+  .object({
+    /** পাইকারি; false or left out (app 1.0.2 and older) is খুচরা. */
+    wholesale: z.boolean().optional(),
+    address: requiredText('bazar.details', 300),
+    addressPin: optionalPin,
+    contactMobile: mobile('bazar.details'),
+    deliveryOptionId,
+    schedule: listSchedule,
+    items: z.array(bazarItemSchema).min(1, { error: 'bazar.details' }).max(60, { error: 'field.invalid' }),
+    note: optionalText(500),
+  })
+  // A পাইকারি list weighs at least 10 kg in all. `when` makes this run even if other fields failed
+  // (so the form can still report it in the right order), but only on lines that are themselves valid.
+  .refine(value => value?.wholesale !== true || listKg(value.items) >= MIN_WHOLESALE_KG, {
+    error: 'bazar.wholesale_min',
+    path: ['items'],
+    when: payload => !payload.issues.some(issue => issue.path?.[0] === 'items'),
+  })
 export type CreateBazarOrderInput = z.infer<typeof createBazarOrderSchema>
 
 /** বাসা বদল: the vehicle is chosen here; staff send its rent by distance in a quote. */
@@ -96,12 +107,40 @@ export const createParcelOrderSchema = z.object({
 })
 export type CreateParcelOrderInput = z.infer<typeof createParcelOrderSchema>
 
+/** At most this many of one LPG item in a line. */
+export const MAX_LPG_COUNT = 20
+
+/** LPG: a product, its size when it has several (a ProductVariant's variety), and how many. */
+export const lpgItemSchema = z.object({
+  productId: z.string({ error: 'lpg.items' }).min(1, { error: 'lpg.items' }).max(64, { error: 'lpg.items' }),
+  variety: optionalText(80),
+  count: z.number({ error: 'lpg.items' }).int({ error: 'lpg.items' }).min(1, { error: 'lpg.items' }).max(MAX_LPG_COUNT, { error: 'lpg.items' }),
+})
+
+/**
+ * LPG prices are exact, so there is no quote to confirm later: `total` is the bill the customer saw,
+ * and the API refuses the order (lpg.price_changed) when its own bill differs. It is only compared,
+ * never stored.
+ */
+export const createLpgOrderSchema = z.object({
+  address: requiredText('lpg.details', 300),
+  addressPin: optionalPin,
+  contactMobile: mobile('lpg.details'),
+  deliveryOptionId,
+  schedule: listSchedule,
+  items: z.array(lpgItemSchema).min(1, { error: 'lpg.details' }).max(30, { error: 'field.invalid' }),
+  total: amount(),
+  note: optionalText(500),
+})
+export type CreateLpgOrderInput = z.infer<typeof createLpgOrderSchema>
+
 /** The order each form reports its problems in (matches the original screens). */
 export const FORM_ERROR_PRIORITY = {
-  bazar: ['bazar.rows', 'bazar.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  bazar: ['bazar.rows', 'bazar.details', 'bazar.wholesale_min', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   shifting: ['shifting.areas', 'schedule.required', 'schedule.past', 'shifting.vehicle', 'shifting.numbers'],
   medicine: ['medicine.rows', 'medicine.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   parcel: ['parcel.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  lpg: ['lpg.items', 'lpg.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   signup: ['auth.signup', 'mobile.invalid', 'location.address', 'password.required', 'password.short'],
   login: ['auth.login', 'mobile.invalid', 'password.required', 'auth.no_account'],
   profile: ['profile.name', 'profile.mobile', 'mobile.invalid'],

@@ -1,10 +1,10 @@
 'use client'
 
-import { bazarLinePrice, type ListService, pickVariant, type PricedProduct, type ProductDto, quantityChoices, quantityFactor, rateLabel, varietyKey } from '@/shared'
+import { bazarLinePrice, type ListService, pickVariant, type PricedProduct, type ProductDto, quantityChoices, quantityFactor, rateLabel, unpriced, varietyKey } from '@/shared'
 import { Plus } from 'lucide-react'
 
 import { useLang } from '@/customer/lib/i18n'
-import { dropProduct, productRowKeys, rowPrice, rowProduct } from '@/customer/lib/product-rows'
+import { dropProduct, productRowKeys, rowProduct } from '@/customer/lib/product-rows'
 import { type Choice, ChoiceInput } from './choice-input'
 import { ProductSuggestInput } from './product-suggest'
 
@@ -29,17 +29,17 @@ export const isRowComplete = (row: Row | undefined, columns: Column[]) => !!row 
  */
 const PRODUCT_FIELDS = ['quantity', 'variety', 'company', 'category'] as const satisfies readonly (keyof ProductDto)[]
 
-/** The quantity box's quick picks for a picked product, each with its price for the row's variety. */
-function quantityPicks(product: PricedProduct, row: Row): Choice[] {
+/** The quantity box's quick picks for a picked product, each with its price for the row's variety; larger ones on a পাইকারি list. */
+function quantityPicks(product: PricedProduct, row: Row, wholesale: boolean): Choice[] {
   const asked = quantityFactor(row.quantity, product.quantity)
-  return quantityChoices(product.quantity).map(value => {
+  return quantityChoices(product.quantity, wholesale).map(value => {
     const price = bazarLinePrice(product, { quantity: value, variety: row.variety })
     return { value, hint: price === null ? undefined : `৳${price}`, current: asked !== null && quantityFactor(value, product.quantity) === asked }
   })
 }
 
-/** The variety box's quick picks: the product's named varieties, each with its price for the product's quantity. */
-function varietyPicks(product: PricedProduct, row: Row, later: string): Choice[] {
+/** The variety box's quick picks: the product's named varieties, each with its price for the product's quantity, or `later`. */
+function varietyPicks(product: PricedProduct, row: Row, later: string | undefined): Choice[] {
   return product.variants.flatMap(variant =>
     variant.variety
       ? [{ value: variant.variety, hint: variant.price === null ? later : rateLabel(variant.price, product.quantity), current: varietyKey(variant.variety) === varietyKey(row.variety) }]
@@ -53,7 +53,8 @@ function varietyPicks(product: PricedProduct, row: Row, later: string): Choice[]
  * `name` box suggests that service's products; picking one fills the row's empty boxes. On a bazar
  * row picked from the products, the quantity and variety boxes offer quick picks with their prices,
  * and the disabled price column shows the row's price (the variety's price times the amount), or
- * the variety's rate while the amount can't be read.
+ * the variety's rate while the amount can't be read. A `wholesale` (পাইকারি) bazar list shows no
+ * prices anywhere (the rows keep them, so they are back on a retail list) and offers larger amounts.
  */
 export function LineTable({
   columns,
@@ -62,6 +63,7 @@ export function LineTable({
   onChange,
   addLabel,
   suggest,
+  wholesale = false,
 }: {
   columns: Column[]
   template: string
@@ -69,6 +71,7 @@ export function LineTable({
   onChange: (rows: Row[]) => void
   addLabel: string
   suggest?: ListService
+  wholesale?: boolean
 }) {
   const { t, text, rowNumber } = useLang()
   // The draft may hold fewer rows (a new form, one reset after an order, items added from Home);
@@ -108,12 +111,13 @@ export function LineTable({
       {/* Rows are only ever appended, so the index is a stable key. */}
       {shown.map((row, index) => {
         // Bazar rows picked from the products get quick picks and a price.
-        const product = suggest === 'bazar' ? rowProduct(row) : null
-        const price = product ? rowPrice(row) : null
+        const picked = suggest === 'bazar' ? rowProduct(row) : null
+        const product = picked && wholesale ? unpriced(picked) : picked
+        const price = product ? bazarLinePrice(product, { quantity: row.quantity, variety: row.variety }) : null
         const variant = product ? pickVariant(product.variants, row.variety) : null
         // A price known for the variety but not the amount ("বড় দেখে"): the rate, for staff to price the line.
         const shownPrice = price !== null ? `৳${price}` : product && variant?.price != null ? rateLabel(variant.price, product.quantity) : ''
-        const varieties = product ? varietyPicks(product, row, t('দর পরে', 'priced later')) : []
+        const varieties = product ? varietyPicks(product, row, wholesale ? undefined : t('দর পরে', 'priced later')) : []
         return (
           <div className="line-row" key={index}>
             <span className="line-no">{rowNumber(index)}</span>
@@ -122,11 +126,12 @@ export function LineTable({
                 <ProductSuggestInput
                   key={column.key}
                   service={suggest}
+                  hidePrices={wholesale}
                   label={`${column.label} ${rowNumber(index)}`}
                   placeholder={column.placeholder}
                   value={row.name ?? ''}
                   onChange={value => update(index, 'name', value)}
-                  onPick={(picked, variety) => pick(index, picked, variety)}
+                  onPick={(chosen, variety) => pick(index, chosen, variety)}
                 />
               ) : product && column.key === 'quantity' ? (
                 <ChoiceInput
@@ -135,7 +140,7 @@ export function LineTable({
                   placeholder={column.placeholder}
                   value={row.quantity ?? ''}
                   onChange={value => update(index, 'quantity', value)}
-                  choices={quantityPicks(product, row)}
+                  choices={quantityPicks(product, row, wholesale)}
                 />
               ) : product && column.key === 'variety' && varieties.length > 0 ? (
                 <ChoiceInput

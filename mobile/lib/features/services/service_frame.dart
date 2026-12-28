@@ -27,6 +27,7 @@ class ServiceFrame extends ConsumerWidget {
       onRefresh: () async {
         ref.invalidate(catalogProvider);
         ref.invalidate(offersProvider);
+        ref.invalidate(lpgProductsProvider);
         try {
           await ref.read(catalogProvider.future);
         } catch (_) {

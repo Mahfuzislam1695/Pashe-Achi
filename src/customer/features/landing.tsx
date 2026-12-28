@@ -5,7 +5,7 @@ import { BadgeCheck, BellRing, ChevronDown, Clock, Download, Headset, Languages,
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
-import { Photo, useServiceBlurbs, useServiceCharges } from '@/customer/components/banner'
+import { Photo, useOrderLabel, useServiceBlurbs, useServiceCharges } from '@/customer/components/banner'
 import { DeveloperCredit } from '@/customer/components/developer-credit'
 import { ServiceSwitcher } from '@/customer/components/service-switcher'
 import { QuotePreviewCard } from '@/customer/components/showcase'
@@ -110,7 +110,7 @@ export function LandingScreen({ signedIn, fontClass = '' }: { signedIn: boolean;
           <div className="lp-container lp-hero-grid">
             <div className="lp-hero-copy">
               <p className="lp-tagline">{APP_TAGLINE[lang]}</p>
-              <h1>{t('বাজার, ঔষুধ, পার্সেল, বাসা বদল — ঘরে বসেই', 'Groceries, medicine, parcels and house moves, from home')}</h1>
+              <h1>{t('বাজার, ঔষুধ, LPG, পার্সেল, বাসা বদল — ঘরে বসেই', 'Groceries, medicine, LPG, parcels and house moves, from home')}</h1>
               <p className="lp-lead">
                 {t(
                   'লিস্ট পাঠান, আমরা দাম জানাই। পুরো বিল দেখে আপনি কনফার্ম করলে তবেই অর্ডার বুক হয়।',
@@ -160,7 +160,7 @@ export function LandingScreen({ signedIn, fontClass = '' }: { signedIn: boolean;
         <section id="services" className="lp-section">
           <div className="lp-container">
             <SectionHead
-              title={t('চারটি সেবা, একটি অ্যাকাউন্ট', 'Four services, one account')}
+              title={t('পাঁচটি সেবা, একটি অ্যাকাউন্ট', 'Five services, one account')}
               subtitle={t('যেটা দরকার বেছে নিন। খরচ সবসময় আগেই দেখানো থাকে।', 'Pick what you need. The charges are always shown up front.')}
             />
             <ServicesBento />
@@ -348,14 +348,14 @@ function Promises() {
   )
 }
 
-/** The four services, each tile shaped by what it has to say: bazar's flow, shifting's vehicles. */
+/** The five services, each tile shaped by what it has to say: bazar's flow, shifting's vehicles. */
 function ServicesBento() {
   const { t, text, taka } = useLang()
   const catalog = useCatalog().data
   const blurb = useServiceBlurbs()
   const charge = useServiceCharges(catalog?.pricing)
   const vehicles = catalog?.vehicles.filter(vehicle => vehicle.isActive) ?? []
-  const order = (service: ServiceId) => t(`${text(SERVICE_LABELS[service])} অর্ডার করুন`, `Order ${text(SERVICE_LABELS[service]).toLowerCase()}`)
+  const order = useOrderLabel()
   const heading = (service: ServiceId) => {
     const Icon = SERVICE_ICONS[service]
     return (
@@ -429,6 +429,23 @@ function ServicesBento() {
           </Link>
         </div>
       </article>
+
+      <article className="lp-tile lp-tile-lpg svc-lpg">
+        <Photo name="lpg" className="lp-tile-photo" sizes="(min-width: 900px) 460px, 100vw" />
+        <div className="lp-tile-body">
+          {heading('lpg')}
+          <p>
+            {t(
+              'গ্যাসের ব্র্যান্ড ও সিলিন্ডারের সাইজ বেছে নিন, সাথে রেগুলেটর, পাইপ বা নতুন সিলিন্ডার। দাম নির্দিষ্ট, তাই পুরো বিল অর্ডারের আগেই দেখা যায়।',
+              'Pick the gas brand and cylinder size, and a regulator, pipe or new cylinder if you need one. Prices are fixed, so you see the whole bill before you order.',
+            )}
+          </p>
+          {charge && <span className="lp-tile-price">{charge.lpg}</span>}
+          <Link className="lp-tile-link" href={paths.service('lpg')}>
+            {order('lpg')}
+          </Link>
+        </div>
+      </article>
     </div>
   )
 }
@@ -437,13 +454,13 @@ function ServicesBento() {
 function Steps() {
   const { t } = useLang()
   const steps: [string, string][] = [
-    [t('সেবা বেছে নিন', 'Choose a service'), t('বাজার, বাসা বদল, ঔষুধ বা পার্সেল — যেটা দরকার।', 'Bazar, shifting, medicine or a parcel: whatever you need.')],
+    [t('সেবা বেছে নিন', 'Choose a service'), t('বাজার, বাসা বদল, ঔষুধ, পার্সেল বা LPG — যেটা দরকার।', 'Bazar, shifting, medicine, a parcel or LPG: whatever you need.')],
     [t('লিস্ট বা তথ্য দিন', 'Fill in your list'), t('ম্যাপে ঠিকানা, সময় আর লিস্ট দিন।', 'Pick the address on the map, then add the time and your list.')],
     [
       t('দাম জেনে কনফার্ম করুন', 'Get the price, then confirm'),
       t(
-        'বাজার ও ঔষুধের দাম আর বাসা বদলের গাড়ী ভাড়া আমরা যাচাই করে পাঠাই; পার্সেলের বিল সাথে সাথেই দেখা যায়।',
-        'We check and send bazar and medicine prices and the shifting vehicle rent; parcel bills show as you fill in the form.',
+        'বাজার ও ঔষুধের দাম আর বাসা বদলের গাড়ী ভাড়া আমরা যাচাই করে পাঠাই; পার্সেল ও LPG-র বিল সাথে সাথেই দেখা যায়।',
+        'We check and send bazar and medicine prices and the shifting vehicle rent; parcel and LPG bills show as you fill in the form.',
       ),
     ],
     [t('অর্ডার ট্র্যাক করুন', 'Track your order'), t('অর্ডারের প্রতিটি ধাপ নোটিফিকেশনে জানতে পারবেন।', 'You get a notification at every step of the order.')],
@@ -540,6 +557,7 @@ function PricingLedger() {
     },
     { service: 'medicine', lines: [[t('ডেলিভারী চার্জ', 'Delivery charge'), pricing.medicineDeliveryFee]] },
     { service: 'parcel', lines: [[t('ডেলিভারী খরচ', 'Delivery charge'), pricing.parcelDeliveryFee]] },
+    { service: 'lpg', lines: [[t('ডেলিভারী খরচ', 'Delivery charge'), pricing.lpgDeliveryFee]] },
   ]
   const active = vehicles.filter(vehicle => vehicle.isActive)
 
@@ -625,15 +643,15 @@ function Faq() {
     [
       t('কীভাবে অর্ডার করব?', 'How do I place an order?'),
       t(
-        'অ্যাকাউন্ট খুলে সেবা বেছে নিন ও ফর্মে তথ্য দিন। পার্সেলে বিল দেখে “অর্ডার নিশ্চিত করুন” চাপুন। বাজার, ঔষুধ ও বাসা বদলে অর্ডার পাঠান; আমরা দাম জানালে অর্ডারের পাতায় “কনফার্ম করুন” চাপুন।',
-        'Create an account, pick a service and fill in the form. For parcels, check the bill and tap “Confirm order”. For bazar, medicine and shifting, send the order; when we send the price, tap “Confirm” on the order’s page.',
+        'অ্যাকাউন্ট খুলে সেবা বেছে নিন ও ফর্মে তথ্য দিন। পার্সেল ও LPG-তে বিল দেখে “অর্ডার নিশ্চিত করুন” চাপুন। বাজার, ঔষুধ ও বাসা বদলে অর্ডার পাঠান; আমরা দাম জানালে অর্ডারের পাতায় “কনফার্ম করুন” চাপুন।',
+        'Create an account, pick a service and fill in the form. For parcels and LPG, check the bill and tap “Confirm order”. For bazar, medicine and shifting, send the order; when we send the price, tap “Confirm” on the order’s page.',
       ),
     ],
     [
       t('বিল কীভাবে হিসাব হয়?', 'How is the bill worked out?'),
       t(
-        'বিলে আমাদের সেবা ও ডেলিভারি খরচ যোগ হয়, যা খরচ অংশে দেওয়া আছে। বাজার ও ঔষুধের দাম আমরা যাচাই করে জানাই; দূরত্ব বা বাজারের পরিমাণ অনুযায়ী মজুরী ও ডেলিভারি খরচ বদলালে সেটাও বিলে দেখাই। বাসা বদলের গাড়ী ভাড়া দূরত্ব দেখে জানাই। আপনি কনফার্ম করলে সেই বিলই চূড়ান্ত।',
-        'The bill adds our service and delivery charges, listed under Pricing. We check and send the price of the goods or medicine, and if the distance or the size of the bazar changes the shopping fee or delivery charge, the bill shows that too. For shifting, we send the vehicle rent by distance. Once you confirm it, that bill is final.',
+        'বিলে আমাদের সেবা ও ডেলিভারি খরচ যোগ হয়, যা খরচ অংশে দেওয়া আছে। বাজার ও ঔষুধের দাম আমরা যাচাই করে জানাই; দূরত্ব বা বাজারের পরিমাণ অনুযায়ী মজুরী ও ডেলিভারি খরচ বদলালে সেটাও বিলে দেখাই। বাসা বদলের গাড়ী ভাড়া দূরত্ব দেখে জানাই। LPG-র দাম নির্দিষ্ট, অর্ডারের আগেই পুরো বিল দেখা যায়। আপনি কনফার্ম করলে সেই বিলই চূড়ান্ত।',
+        'The bill adds our service and delivery charges, listed under Pricing. We check and send the price of the goods or medicine, and if the distance or the size of the bazar changes the shopping fee or delivery charge, the bill shows that too. For shifting, we send the vehicle rent by distance. LPG has fixed prices, so its whole bill shows before you order. Once you confirm it, that bill is final.',
       ),
     ],
     [

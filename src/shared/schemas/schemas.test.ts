@@ -125,6 +125,33 @@ describe('bazar order', () => {
     expect(picked.items[0]).toEqual({ name: 'রুই মাছ', quantity: '1 কেজি', productId: 'prod_rui' })
     expect(createBazarOrderSchema.safeParse({ ...valid, items: [{ name: 'রুই মাছ', quantity: '1 কেজি', productId: '' }] }).success).toBe(false)
   })
+
+  it('needs 10 kg in all on a wholesale list, counting only what is written in a weight', () => {
+    const list = (wholesale: boolean | undefined, ...quantities: string[]) =>
+      codes(createBazarOrderSchema.safeParse({ ...valid, wholesale, items: quantities.map(quantity => ({ name: 'আলু', quantity })) }))
+    expect(list(true, '6 কেজি', '৪ কেজি')).toEqual([])
+    expect(list(true, '১ মণ')).toEqual([])
+    expect(list(true, '10 কেজি', '2 হালি')).toEqual([])
+    expect(list(true, '9 কেজি')).toEqual(['bazar.wholesale_min'])
+    expect(list(true, '10')).toEqual(['bazar.wholesale_min'])
+    expect(list(true, '10 হালি')).toEqual(['bazar.wholesale_min'])
+    // Retail, and an app that doesn't know the choice, order as little as they like.
+    expect(list(false, '1 কেজি')).toEqual([])
+    expect(list(undefined, '1 কেজি')).toEqual([])
+  })
+
+  it('reports the wholesale minimum after the rows and the details, before the mobile and the schedule', () => {
+    const report = (patch: object) => pickIssueCode(codes(createBazarOrderSchema.safeParse({ ...valid, wholesale: true, ...patch })), FORM_ERROR_PRIORITY.bazar)
+    expect(report({ items: [{ name: 'আলু', quantity: '' }] })).toBe('bazar.rows')
+    expect(report({ items: [] })).toBe('bazar.details')
+    expect(report({ address: '' })).toBe('bazar.details')
+    expect(report({ contactMobile: '123', schedule: { date: '', time: '' } })).toBe('bazar.wholesale_min')
+    // A body of the wrong shape is refused, not a crash.
+    expect(createBazarOrderSchema.safeParse({ wholesale: true, items: [null, 3] }).success).toBe(false)
+    expect(createBazarOrderSchema.safeParse({ ...valid, wholesale: true, items: [{ name: 'আলু', quantity: 10 }] }).success).toBe(false)
+    expect(createBazarOrderSchema.safeParse({ wholesale: true }).success).toBe(false)
+    expect(createBazarOrderSchema.safeParse(null).success).toBe(false)
+  })
 })
 
 describe('delivery types', () => {

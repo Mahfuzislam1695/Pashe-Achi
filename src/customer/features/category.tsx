@@ -1,11 +1,12 @@
 'use client'
 
 import { isApiError } from '@/api-client'
-import { pickVariant } from '@/shared'
+import { pickVariant, unpriced } from '@/shared'
 import { ArrowLeft, Check, ChevronRight, Plus, Search, ShoppingBasket } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
 
+import { useBazarType } from '@/customer/components/bazar-type'
 import { productDetails, ProductThumb, varietiesOf, varietyLabel, varietyPrice } from '@/customer/components/product-suggest'
 import { FormError, LoadingNote } from '@/customer/components/ui'
 import { productItem, useBazarPicks } from '@/customer/lib/drafts'
@@ -21,7 +22,8 @@ const FILTER_FROM = 7
  * under the tile on /admin/products, each added to (or taken off) the bazar list with its usual
  * quantity, and the way to the list. A product with varieties lists them with their prices (owner's
  * request: show the varieties); the chosen one goes on the list, and choosing another while it is on
- * the list changes that row. Staff still price the list; the customer can write anything else on it.
+ * the list changes that row. For a পাইকারি list no prices show (they are retail ones). Staff still
+ * price the list; the customer can write anything else on it.
  * The bar replaces the Chat/Call dock here.
  */
 export function CategoryScreen({ id }: { id: string }) {
@@ -29,6 +31,7 @@ export function CategoryScreen({ id }: { id: string }) {
   const paths = usePaths()
   const page = useCategoryProducts(id)
   const picks = useBazarPicks()
+  const { wholesale } = useBazarType()
   const [filter, setFilter] = useState('')
   /** The variety chosen on each card not yet on the list, by product id; the first until one is. */
   const [chosen, setChosen] = useState<Record<string, string>>({})
@@ -71,7 +74,11 @@ export function CategoryScreen({ id }: { id: string }) {
         {category.imageUrl ? <img src={category.imageUrl} alt="" /> : <span className="product-blank" aria-hidden="true" />}
         <div>
           <h1 id="category-title">{text(category.name)}</h1>
-          <small>{t(`${digits(products.length)} টি পণ্য · যোগ করলে বাজারের লিস্টে যাবে`, `${products.length} items · added ones go on your bazar list`)}</small>
+          <small>
+            {wholesale
+              ? t(`${digits(products.length)} টি পণ্য · যোগ করলে পাইকারি লিস্টে যাবে, দাম আমরা জানাব`, `${products.length} items · added ones go on your wholesale list, we send the price`)
+              : t(`${digits(products.length)} টি পণ্য · যোগ করলে বাজারের লিস্টে যাবে`, `${products.length} items · added ones go on your bazar list`)}
+          </small>
         </div>
       </header>
 
@@ -94,7 +101,7 @@ export function CategoryScreen({ id }: { id: string }) {
           const variety = (added ? picks.variety(name) : undefined) ?? chosen[product.id] ?? product.variants[0]?.variety ?? ''
           const checked = varieties.length ? pickVariant(varieties, variety) : null
           const choose = (value: string) => (added ? picks.setVariety(name, value) : setChosen(current => ({ ...current, [product.id]: value })))
-          const details = !varieties.length ? productDetails(product) : product.quantity ? t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`) : ''
+          const details = !varieties.length ? productDetails(wholesale ? unpriced(product) : product) : product.quantity && !wholesale ? t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`) : ''
           const onList = checked ? t(`লিস্টে আছে · ${varietyLabel(checked.variety, t)}`, `On the list · ${varietyLabel(checked.variety, t)}`) : t('লিস্টে আছে', 'On the list')
           return (
             <li key={product.id} className={`category-item ${added ? 'added' : ''}`}>
@@ -109,7 +116,7 @@ export function CategoryScreen({ id }: { id: string }) {
                       <label key={index} className={on ? 'on' : undefined}>
                         <input type="radio" name={`variety-${product.id}`} checked={on} onChange={() => choose(variant.variety ?? '')} />
                         <span>{varietyLabel(variant.variety, t)}</span>
-                        <b>{varietyPrice(variant, t)}</b>
+                        {!wholesale && <b>{varietyPrice(variant, t)}</b>}
                       </label>
                     )
                   })}

@@ -19,6 +19,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/category_screen.dart';
 import '../shell/main_shell.dart';
+import 'bazar_type.dart';
 import 'drafts.dart';
 import 'service_frame.dart';
 
@@ -26,7 +27,8 @@ import 'service_frame.dart';
 /// category pages, also opened from the chips above the list, add rows to it, and the item box suggests
 /// the products staff set up), picks a delivery type; staff price it and the customer confirms the bill.
 /// A row picked from the products shows its price in the দর box (the variety's price times the amount,
-/// with quick picks for both), and the bill adds those up as an estimate.
+/// with quick picks for both), and the bill adds those up as an estimate. A পাইকারি (wholesale) list
+/// must weigh 10 kg in all and shows no prices; the switch in large letters changes it (bazar_type.dart).
 class BazarScreen extends ConsumerStatefulWidget {
   const BazarScreen({super.key});
 
@@ -39,6 +41,18 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
   String? _serverError;
   bool _busy = false;
 
+  /// Opened some other way than the menu (a banner, Home, a category) before choosing পাইকারি or খুচরা:
+  /// the form asks, and closing the question without a choice means খুচরা.
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(bazarDraftProvider).wholesale != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || await askBazarType(context, ref) || !mounted) return;
+      _update(ref.read(bazarDraftProvider).copyWith(wholesale: false));
+    });
+  }
+
   void _update(BazarDraft draft) {
     ref.read(bazarDraftProvider.notifier).set(draft);
     if (_serverError != null) setState(() => _serverError = null);
@@ -48,7 +62,7 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
   DeliveryOption? _delivery(BazarDraft d, Catalog catalog) => pickDeliveryOption(catalog.deliveryOptionsOf(ServiceId.bazar), d.deliveryOptionId);
 
   String? _check(BazarDraft d, Catalog catalog) =>
-      validateBazar(place: d.place, contactMobile: d.mobile, schedule: d.schedule, asap: _delivery(d, catalog)?.asap ?? false, rows: d.rows);
+      validateBazar(place: d.place, contactMobile: d.mobile, schedule: d.schedule, asap: _delivery(d, catalog)?.asap ?? false, wholesale: d.isWholesale, rows: d.rows);
 
   Future<void> _send() async {
     final draft = ref.read(bazarDraftProvider);
@@ -64,6 +78,7 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
       await ref
           .read(apiProvider)
           .createBazar(
+            wholesale: draft.isWholesale,
             place: draft.place!,
             contactMobile: normalizeMobile(draft.mobile),
             deliveryOptionId: delivery?.id,
@@ -80,9 +95,9 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
                 },
             ],
           );
-      // A fresh list; the mobile number stays.
+      // A fresh list; the mobile number and পাইকারি or খুচরা stay.
       final notifier = ref.read(bazarDraftProvider.notifier);
-      notifier.set(notifier.fresh().copyWith(mobile: draft.mobile));
+      notifier.set(notifier.fresh().copyWith(mobile: draft.mobile, wholesale: draft.wholesale));
       _showError = false;
       if (mounted) await afterOrderPlaced(context, ref);
     } catch (error) {
@@ -107,9 +122,11 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
     final options = catalog.deliveryOptionsOf(ServiceId.bazar);
     final delivery = _delivery(draft, catalog);
     // A row picked from the products has its price (the variety's price times the amount): the bill
-    // adds those up as an estimate, and the rest comes with the staff's price.
+    // adds those up as an estimate, and the rest comes with the staff's price. The products' prices are
+    // retail ones, so a পাইকারি bill has none.
+    final wholesale = draft.isWholesale;
     final started = draft.rows.where(isRowStarted).toList();
-    final known = [for (final row in started) ?rowPrice(row)];
+    final known = [if (!wholesale) for (final row in started) ?rowPrice(row)];
     final allPriced = known.isNotEmpty && known.length == started.length;
     final bill = calcBazar(catalog.pricing, known, deliveryFee: delivery?.fee);
     final code = _serverError ?? (_showError ? _check(draft, catalog) : null);
@@ -125,7 +142,9 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
         ),
         const SizedBox(height: 16),
         CustomerInfo(customer: customer),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
+        BazarTypeSwitch(value: draft.wholesale, onChanged: (value) => _update(draft.copyWith(wholesale: value))),
+        const SizedBox(height: 14),
         DeliveryHoursNote(service: ServiceId.bazar, windows: catalog.deliveryHours[ServiceId.bazar]!),
         const SizedBox(height: 16),
         AddressField(label: l.t('পার্সেল ডেলিভারি ঠিকানা', 'Parcel delivery address'), value: draft.place, onChanged: (place) => _update(draft.copyWith(place: place))),
@@ -155,8 +174,8 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
         LineTable(
           tone: ServiceTone.of(ServiceId.bazar),
           columns: [
-            LineColumn('name', l.t('কাঁচা বাজারের লিস্ট লিখুন', 'Bazar list item'), hint: l.t('আলু', 'Potatoes'), flex: 17),
-            LineColumn('quantity', l.t('পরিমাণ', 'Quantity'), hint: l.t('1 কেজি', '1 kg'), flex: 9),
+            LineColumn('name', l.t('কাঁচা বাজারের লিস্ট লিখুন', 'Bazar list item'), hint: l.t('আলু', 'Potatoes'), flex: wholesale ? 16 : 17),
+            LineColumn('quantity', l.t('পরিমাণ', 'Quantity'), hint: wholesale ? l.t('10 কেজি', '10 kg') : l.t('1 কেজি', '1 kg'), flex: wholesale ? 12 : 9),
             LineColumn('variety', l.t('জাত বা ধরণ', 'Variety / type'), hint: l.t('দেশি', 'Local'), flex: 9, optional: true),
           ],
           priceLabel: l.t('দর', 'Price'),
@@ -164,7 +183,9 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
           onChanged: (rows) => _update(draft.copyWith(rows: rows)),
           addLabel: l.t('আরো যোগ করতে ক্লিক করুন', 'Click to add more'),
           suggest: ServiceId.bazar,
+          wholesale: wholesale,
         ),
+        if (wholesale) ...[const SizedBox(height: 10), WholesaleWeight(rows: started)],
         const SizedBox(height: 20),
         BillSummary(
           lines: [

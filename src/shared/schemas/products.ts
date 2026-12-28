@@ -1,14 +1,15 @@
 import { z } from 'zod'
 
 import { varietyKey } from '../bazar-price'
-import { LIST_SERVICES } from '../enums'
+import { LIST_SERVICES, LPG_KINDS } from '../enums'
 import { amount, optionalText, pageQuery, requiredText } from './common'
 
 // Products: what the bazar and medicine lists suggest as the customer types, and (bazar) what a Home
 // category's page lists. Staff set them up on /admin/products. A bazar product has varieties, each
 // with an optional price for its usual quantity: the দর box shows the picked variety's price times
 // the amount (bazar-price.ts), and the order line starts from it. Staff still confirm every line in
-// the quote. Medicine products have no varieties.
+// the quote. Medicine products have no varieties. LPG products are what the LPG form sells: their
+// varieties are the cylinder sizes, and those prices are exact, so staff confirm nothing.
 
 /** At most this many varieties per product. */
 export const MAX_PRODUCT_VARIANTS = 12
@@ -35,7 +36,9 @@ const productFields = {
   category: optionalText(80),
   /** Other names and spellings the search also matches, e.g. "alu, aloo". Never shown to customers. */
   keywords: optionalText(300),
-  /** Bazar: the varieties in order (the first is the default), replacing the old ones; [] removes them. A medicine product with any is `field.invalid`. */
+  /** LPG, required there: a gas refill or an accessory. Any other service with one is `field.invalid`. */
+  lpgKind: z.enum(LPG_KINDS, { error: 'field.invalid' }).optional(),
+  /** Bazar: the varieties in order (the first is the default), replacing the old ones; [] removes them. LPG: the sizes. A medicine product with any is `field.invalid`. */
   variants: productVariants.optional(),
   /** Bazar: the Home category tile it is listed under; null takes it out of every category. */
   homeCategoryId: z.string({ error: 'field.invalid' }).min(1, { error: 'field.invalid' }).max(64, { error: 'field.invalid' }).nullable().optional(),
@@ -72,6 +75,6 @@ const productFilters = {
 export const listProductsQuerySchema = z.object({ ...pageQuery, ...productFilters, service: z.enum(LIST_SERVICES).optional(), category: z.string().min(1).max(64).optional() })
 export type ListProductsQuery = z.infer<typeof listProductsQuerySchema>
 
-/** GET /admin/products/stats (the service aside, so both tabs get their count). */
+/** GET /admin/products/stats (the service aside, so every tab gets its count). */
 export const productStatsQuerySchema = z.object(productFilters)
 export type ProductStatsQuery = z.infer<typeof productStatsQuerySchema>

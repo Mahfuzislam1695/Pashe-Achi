@@ -38,6 +38,7 @@ export function useServiceBlurbs(): Record<ServiceId, string> {
     shifting: t('গাড়ী, লেবার আর ফ্লোর বেছে নিন; দূরত্ব দেখে গাড়ী ভাড়া জানিয়ে দেব।', 'Pick a vehicle, labourers and floors; we price the vehicle by distance.'),
     medicine: t('প্রেসক্রিপশন আপলোড করুন, ঔষুধ পৌঁছে যাবে আপনার ঠিকানায়।', 'Upload your prescription and we deliver the medicine.'),
     parcel: t('পণ্য এক ঠিকানা থেকে নিয়ে আরেক ঠিকানায় পৌঁছে দিই।', 'We collect a parcel from one address and deliver it to another.'),
+    lpg: t('সিলিন্ডার রিফিল, রেগুলেটর ও পাইপ, নির্দিষ্ট দামে বাসায় পৌঁছে দিই।', 'Cylinder refills, regulators and pipes at fixed prices, brought to your home.'),
   }
 }
 
@@ -50,6 +51,16 @@ export function useServiceCharges(pricing: Pricing | undefined): Record<ServiceI
     shifting: `${t('লেবার', 'Labour')} ${taka(pricing.wagePerLabourer)}${t('/জন', ' each')}`,
     medicine: `${t('ডেলিভারি', 'Delivery')} ${taka(pricing.medicineDeliveryFee)}`,
     parcel: `${t('ডেলিভারি', 'Delivery')} ${taka(pricing.parcelDeliveryFee)}`,
+    lpg: `${t('ডেলিভারি', 'Delivery')} ${taka(pricing.lpgDeliveryFee)}`,
+  }
+}
+
+/** "কাঁচা বাজার অর্ডার করুন" / "Order fresh market": a link to a service's form (LPG keeps its capitals). */
+export function useOrderLabel(): (service: ServiceId) => string {
+  const { t } = useLang()
+  return service => {
+    const { bn, en } = SERVICE_LABELS[service]
+    return t(`${bn} অর্ডার করুন`, `Order ${service === 'lpg' ? en : en.toLowerCase()}`)
   }
 }
 
@@ -89,7 +100,7 @@ export type Slide = {
 
 const SLIDE_INTERVAL_MS = 5000
 
-/** The banner on the bazar form: running offers first, then the four services. */
+/** The banner on the bazar form: running offers first, then the services. */
 export function PromoSlider({ current }: { current: ServiceId }) {
   const { t, text } = useLang()
   const paths = usePaths()

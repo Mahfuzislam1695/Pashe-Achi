@@ -1,9 +1,9 @@
 'use client'
 
 import { isApiError } from '@/api-client'
-import { ASAP_LABEL, type GeoPoint, isAwaitingPrice, mapLink, type OrderDetail, type ServiceId, SERVICE_LABELS } from '@/shared'
+import { ASAP_LABEL, type GeoPoint, isAwaitingPrice, mapLink, type OrderDetail, orderServiceLabel, type ServiceId } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, ClipboardList, FileText, MapPin, PackageCheck, Pill, ShoppingBag, Truck, X } from 'lucide-react'
+import { ArrowLeft, Check, ClipboardList, FileText, Flame, MapPin, PackageCheck, Pill, ShoppingBag, Truck, X } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
@@ -14,7 +14,7 @@ import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
 import { errorCode, queryKeys, useOrder, useOrders } from '@/customer/lib/queries'
 
-export const SERVICE_ICONS: Record<ServiceId, typeof Truck> = { bazar: ShoppingBag, shifting: Truck, medicine: Pill, parcel: PackageCheck }
+export const SERVICE_ICONS: Record<ServiceId, typeof Truck> = { bazar: ShoppingBag, shifting: Truck, medicine: Pill, parcel: PackageCheck, lpg: Flame }
 
 export function OrdersScreen() {
   const paths = usePaths()
@@ -38,7 +38,7 @@ export function OrdersScreen() {
                 </div>
                 <div className="order-info">
                   <div>
-                    <strong>{text(SERVICE_LABELS[order.service])}</strong>
+                    <strong>{text(orderServiceLabel(order))}</strong>
                     <span>{order.code}</span>
                   </div>
                   <p>{order.summary}</p>
@@ -70,7 +70,7 @@ export function OrderDetailScreen({ id }: { id: string }) {
   const order = useOrder(id)
 
   return (
-    <PageCard icon={ClipboardList} title={order.data ? order.data.code : t('অর্ডার', 'Order')} subtitle={order.data ? text(SERVICE_LABELS[order.data.service]) : undefined}>
+    <PageCard icon={ClipboardList} title={order.data ? order.data.code : t('অর্ডার', 'Order')} subtitle={order.data ? text(orderServiceLabel(order.data)) : undefined}>
       <Link href={paths.orders} className="link-button back detail-back">
         <ArrowLeft size={15} />
         {t('অর্ডার হিস্ট্রি', 'Order history')}
@@ -145,7 +145,12 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
               [t('গাড়ী ভাড়া', 'Vehicle rent'), goods],
               [t('লেবার ও ফ্লোর', 'Labour and floors'), order.serviceFee],
             ]
-          : [[t('ডেলিভারী খরচ', 'Delivery charge'), order.deliveryFee]]
+          : order.service === 'lpg'
+            ? [
+                [t('LPG মূল্য', 'LPG cost'), goods],
+                [t('ডেলিভারী খরচ', 'Delivery charge'), order.deliveryFee],
+              ]
+            : [[t('ডেলিভারী খরচ', 'Delivery charge'), order.deliveryFee]]
 
   // Phone: one column. Web: the order on the left, the bill, timeline and cancel beside it.
   return (
@@ -290,7 +295,15 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
                 <li key={item.id}>
                   <span>
                     {rowNumber(index)} {item.name}
-                    <small>{[item.quantity, item.variety, item.company, item.category].filter(Boolean).join(' · ')}</small>
+                    <small>
+                      {(item.count !== null && item.unitPrice !== null
+                        ? // LPG: the size, then how many at what price each.
+                          [item.variety, `${item.count} pcs × ${taka(item.unitPrice)}`]
+                        : [item.quantity, item.variety, item.company, item.category]
+                      )
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </small>
                   </span>
                   <strong>{item.price ?? '—'}</strong>
                 </li>

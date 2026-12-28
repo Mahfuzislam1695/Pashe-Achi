@@ -10,6 +10,7 @@ import { api } from '@/customer/lib/api'
 import { getCurrentPosition } from '@/customer/lib/geo'
 import { useLang } from '@/customer/lib/i18n'
 import { errorCode } from '@/customer/lib/queries'
+import { useModal } from '@/customer/lib/use-modal'
 import type { MapTarget } from './map-picker'
 import { FormError } from './ui'
 
@@ -78,8 +79,6 @@ export function LocationSheet({ title, initial, locate, manual: startManual = fa
   const skipFirstLookup = useRef(!!startPin && !!initial?.address.trim())
   // Set once the customer drags the map, so a position that arrives later doesn't move it away.
   const handMoved = useRef(false)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
 
   /** `auto` is the lookup on opening: it gives way to the customer's own dragging. A tap on Current location always moves the map. */
   const findMe = async (auto = false) => {
@@ -106,23 +105,10 @@ export function LocationSheet({ title, initial, locate, manual: startManual = fa
     return t(`${digits(km)} কিমি`, `${km} km`)
   }
 
-  // Opening: focus the dialog (and ask for the position if `locate`), Escape closes it, the page
-  // behind doesn't scroll, and focus goes back to the button that opened it.
+  useModal(dialogRef, onClose)
+  // Opening asks for the position (if `locate`).
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
-    dialogRef.current?.focus()
     if (locate ?? !startPin) void findMe(true)
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current()
-    }
-    document.addEventListener('keydown', onKey)
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = overflow
-      opener?.focus?.()
-    }
   }, [])
 
   // A new pin gets the map's address for it; the old address never stays on a moved pin.

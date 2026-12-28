@@ -5,21 +5,26 @@ import {
   type AuditChange,
   bazarLinePrice,
   calcBazar,
+  calcLpg,
   calcMedicine,
   calcParcel,
   calcShifting,
   type ConfirmOrderInput,
   type CreateBazarOrderInput,
+  type CreateLpgOrderInput,
   type CreateMedicineOrderInput,
   type CreateParcelOrderInput,
   type CreateShiftingOrderInput,
   CUSTOMER_CANCELLABLE,
+  DEFAULT_PRICING,
   type GeoPoint,
   isoDateInBd,
   isQuotedService,
   type ListService,
   type ListMyOrdersQuery,
   type ListOrdersQuery,
+  lpgLinePrice,
+  lpgSize,
   type OrderDetail,
   type OrderStatsDto,
   type OrderStatsQuery,
@@ -64,7 +69,7 @@ type QuotableOrder = Prisma.OrderGetPayload<{ include: typeof quotableInclude }>
  * Places and manages orders. Every fee and total is computed here from the current Pricing row
  * (never trusted from the client) and stored on the order as a snapshot. Customers send no prices:
  * bazar and medicine lines, and shifting's vehicle rent, are priced by staff in a quote, which the
- * customer confirms or cancels.
+ * customer confirms or cancels. LPG is sold at its products' exact prices, so its bill is final at once.
  */
 @Injectable()
 export class OrdersService {
@@ -78,13 +83,16 @@ export class OrdersService {
   // Customer: place orders
 
   async createBazar(userId: string, input: CreateBazarOrderInput, actor: AuditActor): Promise<OrderDetail> {
-    const [pricing, delivery, rate] = await Promise.all([this.catalog.getPricing(), this.listDelivery('bazar', input), this.productRates(input.items)])
-    // The bill is the fees (the delivery type's charge) until staff send the quote; a line picked
+    const wholesale = input.wholesale ?? false
+    // The products' prices are retail ones, so a পাইকারি order's lines all start unpriced.
+    const [pricing, delivery, rate] = await Promise.all([this.catalog.getPricing(), this.listDelivery('bazar', input), this.productRates(wholesale ? [] : input.items)])
+    // The bill is the fees (the delivery type's charge) until staff send the quote; a খুচরা line picked
     // from the products starts at its variety's price times the amount, which staff confirm in the quote.
     const bill = calcBazar(pricing, [], delivery.fee ?? pricing.bazarDeliveryFee)
     return this.place({
       user: { connect: { id: userId } },
       service: 'bazar',
+      wholesale,
       summary: clip(input.items.map(item => item.name).join(', ')),
       contactMobile: input.contactMobile,
       address: input.address,
@@ -223,12 +231,59 @@ export class OrdersService {
   }
 
   /**
-   * A new bazar or medicine order's delivery type (the customer's choice, or the default), its charge,
+   * LPG: products at their exact prices, so the bill is final when the order is placed (no quote).
+   * Everything happens in one transaction. The products are locked first (FOR SHARE), so staff can't
+   * change a price between reading it and writing the order: an order has either all the old prices or
+   * all the new ones. The customer sends the total they saw; if the bill is no longer that,
+   * nothing is written (lpg.price_changed) and the form shows the new one.
+   */
+  async createLpg(userId: string, input: CreateLpgOrderInput, actor: AuditActor): Promise<OrderDetail> {
+    const order = await this.prisma.$transaction(async tx => {
+      const lines = await this.lpgLines(tx, input.items)
+      const delivery = await this.listDelivery('lpg', input, tx)
+      const bill = calcLpg(DEFAULT_PRICING, lines, delivery.fee ?? DEFAULT_PRICING.lpgDeliveryFee)
+      if (bill.total !== input.total) throw AppException.conflict('lpg.price_changed')
+      return this.write(tx, {
+        user: { connect: { id: userId } },
+        service: 'lpg',
+        summary: clip(lines.map(line => `${[line.name, line.variety].filter(Boolean).join(' ')} × ${line.count}`).join(', ')),
+        contactMobile: input.contactMobile,
+        address: input.address,
+        ...pinColumns('address', input.addressPin),
+        note: blankToNull(input.note),
+        ...delivery.columns,
+        ...bill,
+        items: { create: lines.map((line, index) => ({ ...line, position: index + 1, quantity: `${line.count} pcs`, price: lpgLinePrice(line) })) },
+      }, actor)
+    })
+    return this.placed(order)
+  }
+
+  /** The LPG lines with their products' names, sizes and prices now, the products locked until the order is written. */
+  private async lpgLines(tx: Prisma.TransactionClient, items: CreateLpgOrderInput['items']) {
+    const ids = [...new Set(items.map(item => item.productId))]
+    // By id, so two orders locking the same products never wait for each other in a circle.
+    await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ANY(${ids}) ORDER BY id FOR SHARE`
+    const products = await tx.product.findMany({
+      where: { id: { in: ids }, service: 'lpg', isActive: true },
+      select: { id: true, nameBn: true, variants: { select: { variety: true, price: true } } },
+    })
+    const byId = new Map(products.map(product => [product.id, product]))
+    return items.map(item => {
+      const product = byId.get(item.productId)
+      const size = product && lpgSize(product.variants, item.variety)
+      if (!size) throw AppException.conflict('lpg.unavailable')
+      return { productId: product.id, name: product.nameBn, variety: size.variety, unitPrice: size.price, count: item.count }
+    })
+  }
+
+  /**
+   * A new bazar, medicine or LPG order's delivery type (the customer's choice, or the default), its charge,
    * and the columns it writes: the schedule (today and now for এখনই, else the one sent, which is then
    * required) and the type's names as they are now.
    */
-  private async listDelivery(service: ListService, input: { deliveryOptionId?: string | undefined; schedule?: ScheduleInput | undefined }) {
-    const option = await this.catalog.resolveDeliveryOption(service, input.deliveryOptionId)
+  private async listDelivery(service: ListService, input: { deliveryOptionId?: string | undefined; schedule?: ScheduleInput | undefined }, tx?: Prisma.TransactionClient) {
+    const option = await this.catalog.resolveDeliveryOption(service, input.deliveryOptionId, tx)
     const now = new Date()
     const schedule = option?.asap ? { date: isoDateInBd(now), time: timeInBd(now) } : input.schedule
     if (!schedule) throw AppException.badRequest('schedule.required')
@@ -241,26 +296,33 @@ export class OrdersService {
     }
   }
 
-  /** Writes the order, its first timeline entry, its history entry and (for medicine) claims the prescription upload, atomically. */
+  /** Places an order in its own transaction, then announces it. */
   private async place(data: Omit<Prisma.OrderCreateInput, 'events'>, actor: AuditActor, attach?: { uploadId: string; ownerId: string }): Promise<OrderDetail> {
-    const order = await this.prisma.$transaction(async tx => {
-      const created = await tx.order.create({ data: { ...data, events: { create: { to: 'PENDING', actor: 'CUSTOMER' } } } })
-      if (attach) {
-        const { count } = await tx.upload.updateMany({
-          where: { id: attach.uploadId, ownerId: attach.ownerId, orderId: null },
-          data: { orderId: created.id },
-        })
-        if (count !== 1) throw AppException.badRequest('upload.missing')
-      }
-      await this.audit.record({
-        action: 'ORDER_CREATED',
-        actor,
-        entity: { type: 'ORDER', id: created.id, label: orderCode(created.number) },
-        // Bazar, medicine and shifting have no total until staff price them.
-        meta: { service: created.service, ...(isQuotedService(created.service) ? {} : { total: created.total }) },
-      }, tx)
-      return tx.order.findUniqueOrThrow({ where: { id: created.id }, include: orderInclude })
-    })
+    return this.placed(await this.prisma.$transaction(tx => this.write(tx, data, actor, attach)))
+  }
+
+  /** Writes the order, its first timeline entry, its history entry and (for medicine) claims the prescription upload, in the caller's transaction. */
+  private async write(tx: Prisma.TransactionClient, data: Omit<Prisma.OrderCreateInput, 'events'>, actor: AuditActor, attach?: { uploadId: string; ownerId: string }): Promise<OrderWithRelations> {
+    const created = await tx.order.create({ data: { ...data, events: { create: { to: 'PENDING', actor: 'CUSTOMER' } } } })
+    if (attach) {
+      const { count } = await tx.upload.updateMany({
+        where: { id: attach.uploadId, ownerId: attach.ownerId, orderId: null },
+        data: { orderId: created.id },
+      })
+      if (count !== 1) throw AppException.badRequest('upload.missing')
+    }
+    await this.audit.record({
+      action: 'ORDER_CREATED',
+      actor,
+      entity: { type: 'ORDER', id: created.id, label: orderCode(created.number) },
+      // Bazar, medicine and shifting have no total until staff price them.
+      meta: { service: created.service, ...(created.wholesale ? { wholesale: true } : {}), ...(isQuotedService(created.service) ? {} : { total: created.total }) },
+    }, tx)
+    return tx.order.findUniqueOrThrow({ where: { id: created.id }, include: orderInclude })
+  }
+
+  /** After the commit: tells the rest of the app about the new order (staff notifications). */
+  private placed(order: OrderWithRelations): OrderDetail {
     this.events.emit(DOMAIN_EVENTS.orderCreated, { order } satisfies OrderCreatedEvent)
     return toOrderDetail(order)
   }

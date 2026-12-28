@@ -13,6 +13,7 @@ import 'features/orders/order_detail_screen.dart';
 import 'features/orders/orders_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/services/bazar_screen.dart';
+import 'features/services/lpg_screen.dart';
 import 'features/services/medicine_screen.dart';
 import 'features/services/parcel_screen.dart';
 import 'features/services/shifting_screen.dart';
@@ -27,7 +28,7 @@ class _CloseKeyboardOnPush extends NavigatorObserver {
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => FocusManager.instance.primaryFocus?.unfocus();
 }
 
-/// The screens. Signed out: welcome, login, sign up. Signed in: Home and the four services as tabs
+/// The screens. Signed out: welcome, login, sign up. Signed in: Home and the five services as tabs
 /// (each keeps its place), with orders, notifications, offers and the profile opened on top.
 final routerProvider = Provider<GoRouter>((ref) {
   final changes = ValueNotifier<int>(0);
@@ -60,6 +61,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [GoRoute(path: '/shifting', builder: (_, _) => const ShiftingScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/medicine', builder: (_, _) => const MedicineScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/parcel', builder: (_, _) => const ParcelScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/lpg', builder: (_, _) => const LpgScreen())]),
         ],
       ),
       GoRoute(path: '/orders', builder: (_, _) => const OrdersScreen()),

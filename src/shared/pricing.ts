@@ -2,14 +2,15 @@ import { toAmount } from './format'
 
 /**
  * Fees and rates in taka. The API stores one row of these; admins edit it in Catalog (ফি ও রেট).
- * `bazarDeliveryFee` and `medicineDeliveryFee` are not stored: the API fills them with the charge of
- * each service's default delivery type (`defaultDeliveryOption`), what the landing page, the banners
+ * `bazarDeliveryFee`, `medicineDeliveryFee` and `lpgDeliveryFee` are not stored: the API fills them with the
+ * charge of each service's default delivery type (`defaultDeliveryOption`), what the landing page, the banners
  * and app 1.0.0 show; an order's charge is its chosen type's.
  */
 export interface Pricing {
   bazarShoppingFee: number
   bazarDeliveryFee: number
   medicineDeliveryFee: number
+  lpgDeliveryFee: number
   parcelDeliveryFee: number
   wagePerLabourer: number
   loadingRatePerFloor: number
@@ -17,15 +18,16 @@ export interface Pricing {
 }
 
 /** What the Pricing row stores, and PUT /admin/catalog/pricing takes: everything but the delivery types' charges. */
-export type StoredPricing = Omit<Pricing, 'bazarDeliveryFee' | 'medicineDeliveryFee'>
+export type StoredPricing = Omit<Pricing, 'bazarDeliveryFee' | 'medicineDeliveryFee' | 'lpgDeliveryFee'>
 
-export const storedPricing = ({ bazarDeliveryFee: _bazar, medicineDeliveryFee: _medicine, ...stored }: Pricing): StoredPricing => stored
+export const storedPricing = ({ bazarDeliveryFee: _bazar, medicineDeliveryFee: _medicine, lpgDeliveryFee: _lpg, ...stored }: Pricing): StoredPricing => stored
 
 /** The defaults from the paper sketches. Used to seed the database (the delivery charges seed the নরমাল delivery types). */
 export const DEFAULT_PRICING: Pricing = {
   bazarShoppingFee: 150,
   bazarDeliveryFee: 80,
   medicineDeliveryFee: 60,
+  lpgDeliveryFee: 80,
   parcelDeliveryFee: 60,
   wagePerLabourer: 150,
   loadingRatePerFloor: 50,
@@ -49,6 +51,7 @@ export const DEFAULT_VEHICLES = [
  * - medicine: items + delivery
  * - shifting: vehicle (items) + labour and floors (service fee)
  * - parcel: delivery only
+ * - lpg: items (each unit price × its count) + delivery
  */
 export interface Bill {
   itemsTotal: number
@@ -94,3 +97,14 @@ export const calcShifting = (pricing: Pricing, input: ShiftingInput) => {
 }
 
 export const calcParcel = (pricing: Pricing) => bill(0, 0, pricing.parcelDeliveryFee)
+
+/** An LPG line: the price of one (a refill, a regulator …) and how many. */
+export interface LpgLine {
+  unitPrice: number
+  count: number
+}
+
+export const lpgLinePrice = (line: LpgLine) => toAmount(line.unitPrice) * toAmount(line.count)
+
+/** LPG's exact bill: the form shows it, and the API works it out again from the same prices. */
+export const calcLpg = (pricing: Pricing, lines: readonly LpgLine[], deliveryFee = pricing.lpgDeliveryFee) => bill(sum(lines.map(lpgLinePrice)), 0, deliveryFee)

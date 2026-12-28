@@ -245,6 +245,9 @@ class Api {
   Future<CategoryProducts> categoryProducts(String id) =>
       _send('GET', '/products/categories/${Uri.encodeComponent(id)}', parse: (d) => CategoryProducts.fromJson(d as Json));
 
+  /// The LPG price list: gases with their sizes, and accessories.
+  Future<LpgProducts> lpgProducts() => _send('GET', '/products/lpg', parse: (d) => LpgProducts.fromJson(d as Json));
+
   /// The address for a map pin, or null when the map has none (the customer then types the area).
   Future<String?> reverseGeocode(GeoPoint pin, Lang lang, {CancelToken? cancel}) => _send(
     'GET',
@@ -266,7 +269,9 @@ class Api {
   Future<OrderDetail> order(String id) => _send('GET', '/orders/${Uri.encodeComponent(id)}', parse: (d) => OrderDetail.fromJson(d as Json));
 
   /// [schedule] is left out for an এখনই delivery type: the server gives the order today and the time now.
+  /// A [wholesale] (পাইকারি) list must weigh 10 kg in all.
   Future<OrderDetail> createBazar({
+    bool wholesale = false,
     required Place place,
     required String contactMobile,
     String? deliveryOptionId,
@@ -276,6 +281,7 @@ class Api {
     'POST',
     '/orders/bazar',
     data: {
+      'wholesale': wholesale,
       'address': place.text,
       'addressPin': ?place.pin?.toJson(),
       'contactMobile': contactMobile,
@@ -304,6 +310,29 @@ class Api {
       'schedule': ?schedule?.toJson(),
       'prescriptionUploadId': ?prescriptionUploadId,
       'items': items,
+    },
+    parse: (d) => OrderDetail.fromJson(d as Json),
+  );
+
+  /// [total] is the bill the customer saw: the server refuses the order (lpg.price_changed) when its own differs.
+  Future<OrderDetail> createLpg({
+    required Place place,
+    required String contactMobile,
+    String? deliveryOptionId,
+    Schedule? schedule,
+    required List<({String productId, String? variety, int count})> items,
+    required int total,
+  }) => _send(
+    'POST',
+    '/orders/lpg',
+    data: {
+      'address': place.text,
+      'addressPin': ?place.pin?.toJson(),
+      'contactMobile': contactMobile,
+      'deliveryOptionId': ?deliveryOptionId,
+      'schedule': ?schedule?.toJson(),
+      'items': [for (final item in items) {'productId': item.productId, 'variety': ?item.variety, 'count': item.count}],
+      'total': total,
     },
     parse: (d) => OrderDetail.fromJson(d as Json),
   );

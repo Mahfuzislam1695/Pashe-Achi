@@ -5,6 +5,9 @@ import {
   can,
   LIST_SERVICES,
   type ListService,
+  LPG_KIND_LABELS,
+  LPG_KINDS,
+  type LpgKind,
   MAX_PRODUCT_VARIANTS,
   type MessageCode,
   productSchema,
@@ -29,7 +32,7 @@ import { queryKeys, useCurrentAdmin, useProductCategories, useProducts, useProdu
 import { pick, useUrlFilters } from '@/admin/lib/url-state'
 import { cn, errorCode } from '@/admin/lib/utils'
 
-/** One variety row of the form; `price` '' leaves that variety for staff to price in each order. */
+/** One variety (LPG: size) row of the form; `price` '' leaves a bazar variety for staff to price in each order. */
 type VariantDraft = { variety: string; price: string }
 const EMPTY_VARIANT: VariantDraft = { variety: '', price: '' }
 
@@ -41,8 +44,10 @@ type Draft = {
   company: string
   category: string
   keywords: string
-  /** Bazar: its varieties with their prices for the quantity, the first being the default; at least one row. */
+  /** Bazar: its varieties with their prices for the quantity, the first being the default. LPG: its sizes with their exact prices. At least one row. */
   variants: VariantDraft[]
+  /** LPG: a gas (its sizes fill the form's dropdown) or an accessory (a row of its own). */
+  lpgKind: LpgKind
   /** Bazar: the Home category tile it is listed under; '' for none. */
   homeCategoryId: string
   sortOrder: string
@@ -58,6 +63,7 @@ const emptyDraft = (service: ListService, homeCategoryId = ''): Draft => ({
   category: '',
   keywords: '',
   variants: [EMPTY_VARIANT],
+  lpgKind: 'GAS',
   homeCategoryId: service === 'bazar' ? homeCategoryId : '',
   sortOrder: '0',
   isActive: true,
@@ -72,6 +78,7 @@ const draftOf = (product: AdminProductDto): Draft => ({
   category: product.category ?? '',
   keywords: product.keywords ?? '',
   variants: product.variants.length ? product.variants.map(variant => ({ variety: variant.variety ?? '', price: variant.price === null ? '' : String(variant.price) })) : [EMPTY_VARIANT],
+  lpgKind: product.lpgKind ?? 'GAS',
   homeCategoryId: product.homeCategoryId ?? '',
   sortOrder: String(product.sortOrder),
   isActive: product.isActive,
@@ -83,12 +90,15 @@ const variantsOf = (draft: Draft) =>
     .filter(variant => variant.variety.trim() || variant.price.trim())
     .map(variant => ({ variety: variant.variety, price: variant.price.trim() === '' ? null : toAmount(variant.price) }))
 
-/** The boxes a service's list has: bazar has varieties with prices, medicine a company and a category. */
+/** The boxes a service's list has: bazar has varieties with prices, LPG a kind and sizes with prices, medicine a company and a category. */
 const bodyOf = (draft: Draft) => ({
   nameBn: draft.nameBn,
   nameEn: draft.nameEn,
-  quantity: draft.quantity,
-  ...(draft.service === 'bazar' ? { variants: variantsOf(draft), homeCategoryId: draft.homeCategoryId || null } : { company: draft.company, category: draft.category }),
+  ...(draft.service === 'bazar'
+    ? { quantity: draft.quantity, variants: variantsOf(draft), homeCategoryId: draft.homeCategoryId || null }
+    : draft.service === 'lpg'
+      ? { lpgKind: draft.lpgKind, variants: variantsOf(draft) }
+      : { quantity: draft.quantity, company: draft.company, category: draft.category }),
   keywords: draft.keywords,
   sortOrder: draft.sortOrder.trim() === '' ? 0 : toAmount(draft.sortOrder),
   isActive: draft.isActive,
@@ -99,7 +109,8 @@ const bodyOf = (draft: Draft) => ({
  * with a category) what a Home category's page lists, with an optional picture. A bazar product has
  * varieties, each with an optional price for its quantity: customers pick one, the দর box shows its
  * price times the amount, and the order line starts from it; staff still confirm every line in the
- * quote. Catalog's permissions cover them.
+ * quote. LPG products are what the LPG form sells, billed at exactly these prices with no quote, so one
+ * is only on while every size has a price. Catalog's permissions cover them.
  */
 export default function ProductsPage() {
   const { t } = useLang()
@@ -126,8 +137,8 @@ function Products() {
       <PageHeader
         title={t('পণ্য', 'Products')}
         subtitle={t(
-          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের পণ্যের প্রতিটি জাতের দর দেওয়া যায়: গ্রাহক জাত ও পরিমাণ বাছলে দর ঘরে মোট দাম দেখেন (২ কেজি নিলে দ্বিগুণ), আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়।',
-          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. Each variety of a bazar product can have a price: when a customer picks the variety and quantity, their price box shows the total (twice for 2 kg), which starts that order’s price; each order is still priced from its page.',
+          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের পণ্যের প্রতিটি জাতের দর দেওয়া যায়: গ্রাহক জাত ও পরিমাণ বাছলে দর ঘরে মোট দাম দেখেন (২ কেজি নিলে দ্বিগুণ), আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়। LPG-র পণ্যগুলো LPG ফর্মে বিক্রি হয়, আর এখানকার দামই চূড়ান্ত বিল।',
+          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. Each variety of a bazar product can have a price: when a customer picks the variety and quantity, their price box shows the total (twice for 2 kg), which starts that order’s price; each order is still priced from its page. LPG products are sold on the LPG form, and the prices here are the final bill.',
         )}
         actions={
           editable && editing === null ? (
@@ -161,14 +172,14 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
   const url = useUrlFilters(25)
   const filters = { q: url.get('q'), active: pick(url.get('active'), ['true', 'false'] as const) }
   const service = pick(url.get('service'), LIST_SERVICES)
-  // A category narrows the list to bazar products (the medicine tab has none).
-  const category = service === 'medicine' ? undefined : url.get('category')
+  // A category narrows the list to bazar products (the medicine and LPG tabs have none).
+  const showCategory = !service || service === 'bazar'
+  const category = showCategory ? url.get('category') : undefined
   const categories = useProductCategories().data ?? []
   const products = useProducts({ ...filters, service, category, page: url.page, limit: url.limit })
   const stats = useProductStats(filters)
   const items = products.data?.items ?? []
   const hasFilters = Object.values(filters).some(Boolean) || !!service || !!category
-  const showCategory = service !== 'medicine'
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.products })
 
   const toggle = useMutation({
@@ -186,13 +197,16 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
     },
   })
 
-  /** "1 কেজি · পুকুরের ৳345 · নদীর ৳480", "1 পাতা · Beximco · জ্বর". */
+  /** "1 কেজি · পুকুরের ৳345 · নদীর ৳480", "1 পাতা · Beximco · জ্বর", "গ্যাস (রিফিল) · 12 kg ৳1450". */
   const details = (product: AdminProductDto) =>
     [
       product.quantity,
-      ...(product.service === 'bazar'
-        ? product.variants.map(variant => [variant.variety, variant.price === null ? null : `৳${variant.price}`].filter(Boolean).join(' '))
-        : [product.company, product.category]),
+      product.lpgKind && text(LPG_KIND_LABELS[product.lpgKind]),
+      ...(product.service === 'medicine'
+        ? [product.company, product.category]
+        : product.variants.map(variant => [variant.variety, variant.price === null ? null : `৳${variant.price}`].filter(Boolean).join(' '))),
+      // Off until it has prices: say what is missing.
+      product.service === 'lpg' && (!product.variants.length || product.variants.some(variant => !variant.price)) && t('দাম দেওয়া হয়নি', 'no price yet'),
     ]
       .filter(Boolean)
       .join(' · ')
@@ -319,33 +333,41 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
 /**
  * জাত ও দর: a bazar product's varieties, each with its price for the product's quantity (রুই মাছ, 1
  * কেজি: পুকুরের 345, নদীর 480). The first is the one a customer's pick starts with; ↑ moves a variety
- * up. An empty price leaves that variety for staff to price in each order.
+ * up. An empty price leaves that variety for staff to price in each order. LPG has সাইজ ও দাম instead:
+ * its sizes (12 kg, 35 kg), each at the exact price of one; a product without sizes has one unnamed row.
  */
-function VariantRows({ variants, quantity, onChange }: { variants: VariantDraft[]; quantity: string; onChange: (variants: VariantDraft[]) => void }) {
+function VariantRows({ variants, quantity, onChange, lpgKind }: { variants: VariantDraft[]; quantity: string; onChange: (variants: VariantDraft[]) => void; lpgKind?: LpgKind }) {
   const { t } = useLang()
   // "প্রতি 1 কেজি" / "per 1 kg": what every price here is for.
-  const per = quantity.trim() ? t(`প্রতি ${quantity.trim()}`, `per ${quantity.trim()}`) : t('ওপরের পরিমাণ হিসেবে', 'for the quantity above')
+  const per = lpgKind
+    ? t('প্রতি পিস', 'for one')
+    : quantity.trim()
+      ? t(`প্রতি ${quantity.trim()}`, `per ${quantity.trim()}`)
+      : t('ওপরের পরিমাণ হিসেবে', 'for the quantity above')
+  const noun = lpgKind ? { bn: 'সাইজ', en: 'Size' } : { bn: 'জাত', en: 'Variety' }
+  const example = (index: number) =>
+    lpgKind === 'GAS' ? (index === 0 ? t('যেমন: 12 kg', 'e.g. 12 kg') : t('যেমন: 35 kg', 'e.g. 35 kg')) : lpgKind ? t('সাইজ (না থাকলে খালি)', 'Size (blank if none)') : index === 0 ? t('যেমন: পুকুরের', 'e.g. Pond') : t('যেমন: নদীর', 'e.g. River')
   const set = (index: number, patch: Partial<VariantDraft>) => onChange(variants.map((variant, i) => (i === index ? { ...variant, ...patch } : variant)))
   const moveUp = (index: number) => onChange(variants.map((variant, i) => (i === index - 1 ? variants[index]! : i === index ? variants[index - 1]! : variant)))
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-1.5 text-xs font-semibold text-muted">{t('জাত ও দর', 'Varieties and prices')}</legend>
+      <legend className="mb-1.5 text-xs font-semibold text-muted">{lpgKind ? t('সাইজ ও দাম *', 'Sizes and prices *') : t('জাত ও দর', 'Varieties and prices')}</legend>
       {variants.map((variant, index) => (
         // Rows are edited in place, added at the end and moved by swapping, so the index is a fine key.
         <div key={index} className="grid grid-cols-[minmax(0,1fr)_7.5rem_auto_auto] items-center gap-2">
           <Input
-            aria-label={t(`জাত ${index + 1}`, `Variety ${index + 1}`)}
+            aria-label={`${t(noun.bn, noun.en)} ${index + 1}`}
             value={variant.variety}
             maxLength={80}
             onChange={e => set(index, { variety: e.target.value })}
-            placeholder={index === 0 ? t('যেমন: পুকুরের', 'e.g. Pond') : t('যেমন: নদীর', 'e.g. River')}
+            placeholder={example(index)}
           />
           <div className="relative">
             <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted" aria-hidden="true">
               ৳
             </span>
             <Input
-              aria-label={t(`জাত ${index + 1}-এর দর (${per})`, `Variety ${index + 1} price (${per})`)}
+              aria-label={t(`${noun.bn} ${index + 1}-এর দর (${per})`, `${noun.en} ${index + 1} price (${per})`)}
               className="pl-7 tabular-nums"
               type="number"
               min={0}
@@ -353,16 +375,16 @@ function VariantRows({ variants, quantity, onChange }: { variants: VariantDraft[
               inputMode="numeric"
               value={variant.price}
               onChange={e => set(index, { price: e.target.value })}
-              placeholder={index === 0 ? '345' : t('দর', 'Price')}
+              placeholder={index === 0 && !lpgKind ? '345' : t('দর', 'Price')}
             />
           </div>
-          <Button size="icon" variant="ghost" aria-label={t(`জাত ${index + 1} ওপরে নিন`, `Move variety ${index + 1} up`)} title={t('ওপরে নিন', 'Move up')} disabled={index === 0} onClick={() => moveUp(index)}>
+          <Button size="icon" variant="ghost" aria-label={t(`${noun.bn} ${index + 1} ওপরে নিন`, `Move ${noun.en.toLowerCase()} ${index + 1} up`)} title={t('ওপরে নিন', 'Move up')} disabled={index === 0} onClick={() => moveUp(index)}>
             <ArrowUp className="size-4" />
           </Button>
           <Button
             size="icon"
             variant="ghost"
-            aria-label={t(`জাত ${index + 1} মুছুন`, `Remove variety ${index + 1}`)}
+            aria-label={t(`${noun.bn} ${index + 1} মুছুন`, `Remove ${noun.en.toLowerCase()} ${index + 1}`)}
             title={t('মুছুন', 'Remove')}
             disabled={variants.length === 1}
             onClick={() => onChange(variants.filter((_, i) => i !== index))}
@@ -374,11 +396,16 @@ function VariantRows({ variants, quantity, onChange }: { variants: VariantDraft[
       <div>
         <Button size="sm" variant="secondary" disabled={variants.length >= MAX_PRODUCT_VARIANTS} onClick={() => onChange([...variants, EMPTY_VARIANT])}>
           <Plus className="size-3.5" />
-          {t('আরেকটি জাত যোগ করুন', 'Add a variety')}
+          {lpgKind ? t('আরেকটি সাইজ যোগ করুন', 'Add a size') : t('আরেকটি জাত যোগ করুন', 'Add a variety')}
         </Button>
       </div>
       <p className="text-xs text-muted">
-        {t(
+        {lpgKind
+          ? t(
+              'এটিই গ্রাহকের চূড়ান্ত দাম (একটির), তাই চালু রাখতে হলে প্রতিটি সাইজের দাম দিতে হবে। দাম বদলালে নতুন অর্ডারে নতুন দাম বসে; আগের অর্ডারের বিল বদলায় না।',
+              'This is the final price the customer pays for one, so every size needs a price while the product is on. A new price applies to new orders; bills already placed stay as they are.',
+            )
+          : t(
           `দর ${per}। প্রথম জাতটি আগে বাছাই থাকে, গ্রাহক অন্যটি বেছে নিতে পারেন। দর খালি রাখলে সেই জাতের দাম অর্ডারে ঠিক করে পাঠাবেন।`,
           `Prices are ${per}. The first variety is chosen at first; customers can pick another. Leave a price empty to price that variety in each order.`,
         )}
@@ -420,7 +447,8 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
         saved = await api.products.create(check.data)
         setSavedId(saved.id)
       }
-      if (file) saved = await api.products.setImage(saved.id, file)
+      // The LPG form shows no pictures, so one chosen before switching to LPG is left out.
+      if (file && !lpg) saved = await api.products.setImage(saved.id, file)
       else if (drop) saved = await api.products.removeImage(saved.id)
       return saved
     },
@@ -431,8 +459,8 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
         return onDone()
       }
       toast.success(t(`${saved.nameBn} যোগ হয়েছে`, `${saved.name.en} added`))
-      // Ready for the next one: the same service, category and order, the boxes and picture empty.
-      setDraft(current => ({ ...emptyDraft(current.service, current.homeCategoryId), sortOrder: current.sortOrder }))
+      // Ready for the next one: the same service, category (or LPG type) and order, the boxes and picture empty.
+      setDraft(current => ({ ...emptyDraft(current.service, current.homeCategoryId), lpgKind: current.lpgKind, sortOrder: current.sortOrder }))
       setFile(null)
       setDrop(false)
       setSavedId(null)
@@ -445,6 +473,9 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
   })
 
   const bazar = draft.service === 'bazar'
+  const lpg = draft.service === 'lpg'
+  /** One example per service, for the placeholders. */
+  const example = (forBazar: string, forMedicine: string, forLpg: string) => (bazar ? forBazar : lpg ? forLpg : forMedicine)
   return (
     <Card
       title={product ? t('পণ্য এডিট', 'Edit product') : t('নতুন পণ্য', 'New product')}
@@ -473,10 +504,10 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('নাম (বাংলা) *', 'Name (Bangla) *')}>
-            <Input ref={nameRef} value={draft.nameBn} maxLength={120} onChange={e => edit('nameBn', e.target.value)} placeholder={bazar ? 'যেমন: আলু' : 'যেমন: নাপা ৫০০'} />
+            <Input ref={nameRef} value={draft.nameBn} maxLength={120} onChange={e => edit('nameBn', e.target.value)} placeholder={example('যেমন: আলু', 'যেমন: নাপা ৫০০', draft.lpgKind === 'GAS' ? 'যেমন: বসুন্ধরা গ্যাস' : 'যেমন: রেগুলেটর')} />
           </Field>
           <Field label={t('নাম (ইংরেজি)', 'Name (English)')} hint={t('খালি রাখলে বাংলা দেখানো হবে।', 'Left blank, the Bangla is shown.')}>
-            <Input value={draft.nameEn} maxLength={120} onChange={e => edit('nameEn', e.target.value)} placeholder={bazar ? 'e.g. Potato' : 'e.g. Napa 500'} />
+            <Input value={draft.nameEn} maxLength={120} onChange={e => edit('nameEn', e.target.value)} placeholder={example('e.g. Potato', 'e.g. Napa 500', draft.lpgKind === 'GAS' ? 'e.g. Bashundhara Gas' : 'e.g. Regulator')} />
           </Field>
         </div>
         {bazar ? (
@@ -486,6 +517,20 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
             className="sm:max-w-xs"
           >
             <Input value={draft.quantity} maxLength={40} onChange={e => edit('quantity', e.target.value)} placeholder="১ কেজি" />
+          </Field>
+        ) : lpg ? (
+          <Field
+            label={t('ধরন', 'Type')}
+            hint={t('গ্যাস LPG ফর্মের তালিকা থেকে বাছা যায় (খালি সিলিন্ডার ফেরত নিয়ে রিফিল)। সরঞ্জাম ফর্মে আলাদা সারিতে থাকে: রেগুলেটর, নতুন সিলিন্ডার, পাইপ।', 'Gas is chosen from the LPG form’s dropdown (a refill, for an empty cylinder). An accessory has a row of its own there: regulator, new cylinder, pipe.')}
+            className="sm:max-w-xs"
+          >
+            <Select value={draft.lpgKind} onChange={e => edit('lpgKind', e.target.value as LpgKind)}>
+              {LPG_KINDS.map(kind => (
+                <option key={kind} value={kind}>
+                  {text(LPG_KIND_LABELS[kind])}
+                </option>
+              ))}
+            </Select>
           </Field>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -500,10 +545,12 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
             </Field>
           </div>
         )}
-        {bazar && <VariantRows variants={draft.variants} quantity={draft.quantity} onChange={variants => edit('variants', variants)} />}
-        <p className="-mt-1 text-xs text-muted">
-          {t('গ্রাহক পণ্যটি বাছলে এগুলো লিস্টের খালি ঘরে বসে; গ্রাহক বদলাতে পারেন।', 'When a customer picks the product, these fill the empty boxes of the row; the customer can change them.')}
-        </p>
+        {(bazar || lpg) && <VariantRows variants={draft.variants} quantity={draft.quantity} lpgKind={lpg ? draft.lpgKind : undefined} onChange={variants => edit('variants', variants)} />}
+        {!lpg && (
+          <p className="-mt-1 text-xs text-muted">
+            {t('গ্রাহক পণ্যটি বাছলে এগুলো লিস্টের খালি ঘরে বসে; গ্রাহক বদলাতে পারেন।', 'When a customer picks the product, these fill the empty boxes of the row; the customer can change them.')}
+          </p>
+        )}
         {bazar && (
           <Field
             label={t('হোমের ক্যাটাগরি', 'Home category')}
@@ -520,31 +567,33 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
             </Select>
           </Field>
         )}
-        <PicturePicker
-          current={product?.imageUrl ?? null}
-          uploaded={!!product?.uploaded}
-          aspect="aspect-[4/3]"
-          hint={t('JPG, PNG বা WebP, ৫ MB পর্যন্ত। ৪:৩ মাপের ছবি সবচেয়ে ভালো দেখায়। ছবি না থাকলে ক্যাটাগরির রঙে একটি টাইল দেখায়।', 'JPG, PNG or WebP, up to 5 MB. A 4:3 picture looks best. Without one, a tile in the category’s colour shows.')}
-          file={file}
-          drop={drop}
-          onFile={chosen => {
-            setFile(chosen)
-            setDrop(false)
-            setError(null)
-          }}
-          onDrop={() => setDrop(true)}
-          onError={setError}
-        />
+        {!lpg && (
+          <PicturePicker
+            current={product?.imageUrl ?? null}
+            uploaded={!!product?.uploaded}
+            aspect="aspect-[4/3]"
+            hint={t('JPG, PNG বা WebP, ৫ MB পর্যন্ত। ৪:৩ মাপের ছবি সবচেয়ে ভালো দেখায়। ছবি না থাকলে ক্যাটাগরির রঙে একটি টাইল দেখায়।', 'JPG, PNG or WebP, up to 5 MB. A 4:3 picture looks best. Without one, a tile in the category’s colour shows.')}
+            file={file}
+            drop={drop}
+            onFile={chosen => {
+              setFile(chosen)
+              setDrop(false)
+              setError(null)
+            }}
+            onDrop={() => setDrop(true)}
+            onError={setError}
+          />
+        )}
         <Field label={t('অন্য নাম ও বানান', 'Other names and spellings')} hint={t('কমা দিয়ে আলাদা করুন। সার্চে মিলবে, গ্রাহক দেখবেন না।', 'Separate with commas. Search matches them; customers never see them.')}>
-          <Input value={draft.keywords} maxLength={300} onChange={e => edit('keywords', e.target.value)} placeholder={bazar ? 'alu, aloo' : 'napa, paracetamol'} />
+          <Input value={draft.keywords} maxLength={300} onChange={e => edit('keywords', e.target.value)} placeholder={example('alu, aloo', 'napa, paracetamol', 'bosundhora, basundhara')} />
         </Field>
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
-          <Field label={t('ক্রম', 'Order')} hint={t('একই রকম মিললে ছোট ক্রম আগে।', 'Among equal matches, the lower order comes first.')}>
+          <Field label={t('ক্রম', 'Order')} hint={lpg ? t('LPG ফর্মে ছোট ক্রম আগে।', 'On the LPG form, the lower order comes first.') : t('একই রকম মিললে ছোট ক্রম আগে।', 'Among equal matches, the lower order comes first.')}>
             <Input type="number" min={0} inputMode="numeric" value={draft.sortOrder} onChange={e => edit('sortOrder', e.target.value)} />
           </Field>
           <label className="flex h-10 items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-brand-600" checked={draft.isActive} onChange={e => edit('isActive', e.target.checked)} />
-            {t('চালু (বন্ধ করলে সাজেস্ট হবে না)', 'Shown (hidden, it is not suggested)')}
+            {lpg ? t('চালু (বন্ধ করলে LPG ফর্মে থাকবে না)', 'Shown (hidden, it is not on the LPG form)') : t('চালু (বন্ধ করলে সাজেস্ট হবে না)', 'Shown (hidden, it is not suggested)')}
           </label>
         </div>
         <ErrorNote code={error} />

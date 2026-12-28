@@ -82,7 +82,7 @@ const deliveryOptionFields = {
   sortOrder: z.number({ error: 'field.invalid' }).int({ error: 'field.invalid' }).min(0, { error: 'field.invalid' }).max(1000, { error: 'field.invalid' }),
 }
 
-/** A delivery type of the bazar or medicine form (নরমাল, ইমার্জেন্সি, …); `asap` is এখনই: no date or time to choose. */
+/** A delivery type of the bazar, medicine or LPG form (নরমাল, ইমার্জেন্সি, …); `asap` is এখনই: no date or time to choose. */
 export const deliveryOptionSchema = z.object({
   service: z.enum(LIST_SERVICES, { error: 'field.invalid' }),
   ...deliveryOptionFields,
@@ -121,6 +121,7 @@ export const deliveryHoursSchema = z.object({
   shifting: deliveryWindows,
   medicine: deliveryWindows,
   parcel: deliveryWindows,
+  lpg: deliveryWindows,
 }) satisfies z.ZodType<DeliveryHours>
 export type DeliveryHoursInput = z.infer<typeof deliveryHoursSchema>
 

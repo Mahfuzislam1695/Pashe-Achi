@@ -48,7 +48,7 @@ const hoursForAudit = (hours: DeliveryHours): Record<string, string> => Object.f
 /** Placeholder support line until an admin sets the real one in Catalog. */
 export const DEFAULT_SUPPORT: SupportSettings = { phone: '+8801700000000', whatsapp: 'https://wa.me/8801700000000' }
 
-/** What ফি ও রেট stores (the bazar and medicine delivery charges are their delivery types'). */
+/** What ফি ও রেট stores (the bazar, medicine and LPG delivery charges are their delivery types'). */
 export const PRICING_FIELDS = [
   'bazarShoppingFee',
   'parcelDeliveryFee',
@@ -102,8 +102,8 @@ export class CatalogService {
   ) {}
 
   /**
-   * The current fees. Falls back to the sketch defaults if the database was never seeded. The bazar
-   * and medicine delivery charges are each service's default delivery type's.
+   * The current fees. Falls back to the sketch defaults if the database was never seeded. The bazar,
+   * medicine and LPG delivery charges are each service's default delivery type's.
    */
   async getPricing(): Promise<Pricing> {
     return this.pricingWith(await this.getDeliveryOptions())
@@ -117,6 +117,7 @@ export class CatalogService {
       ...stored,
       bazarDeliveryFee: defaultDeliveryOption(options.bazar.filter(option => option.isActive))?.fee ?? DEFAULT_PRICING.bazarDeliveryFee,
       medicineDeliveryFee: defaultDeliveryOption(options.medicine.filter(option => option.isActive))?.fee ?? DEFAULT_PRICING.medicineDeliveryFee,
+      lpgDeliveryFee: defaultDeliveryOption(options.lpg.filter(option => option.isActive))?.fee ?? DEFAULT_PRICING.lpgDeliveryFee,
     }
   }
 
@@ -131,18 +132,18 @@ export class CatalogService {
   }
 
   /**
-   * The delivery type a new bazar or medicine order gets: the one the customer chose, which must be
+   * The delivery type a new bazar, medicine or LPG order gets: the one the customer chose, which must be
    * active (else delivery.unavailable), or with none chosen (app 1.0.0) the default. Null only when
    * the service has no active type at all (a fresh test database): the order is then placed as before
-   * delivery types, with the default charge and the chosen time.
+   * delivery types, with the default charge and the chosen time. Pass `tx` to read it in a transaction.
    */
-  async resolveDeliveryOption(service: ListService, id: string | undefined): Promise<DeliveryOption | null> {
+  async resolveDeliveryOption(service: ListService, id: string | undefined, tx: Prisma.TransactionClient = this.prisma): Promise<DeliveryOption | null> {
     if (id) {
-      const option = await this.prisma.deliveryOption.findFirst({ where: { id, service, isActive: true } })
+      const option = await tx.deliveryOption.findFirst({ where: { id, service, isActive: true } })
       if (!option) throw AppException.badRequest('delivery.unavailable')
       return option
     }
-    const options = await this.prisma.deliveryOption.findMany({ where: { service, isActive: true }, orderBy: DELIVERY_OPTION_ORDER })
+    const options = await tx.deliveryOption.findMany({ where: { service, isActive: true }, orderBy: DELIVERY_OPTION_ORDER })
     return defaultDeliveryOption(options) ?? null
   }
 

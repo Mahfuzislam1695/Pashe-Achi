@@ -56,7 +56,8 @@ export const APP_DOWNLOADS: { playStore: string | null; apk: string | null } = {
 //   shifting  mover with a box trolley  unsplash.com/photos/GgmZ23grWNY
 //   medicine  pharmacist at the shelves unsplash.com/photos/byGTytEGjBo
 //   parcel    a parcel handed over      unsplash.com/photos/BFdSCxmqvYc
-// hero, welcome and street are 4:5, city 16:9, the four services 3:2.
+//   lpg       yellow gas cylinders      unsplash.com/photos/YFgxYErvrx4
+// hero, welcome and street are 4:5, city 16:9, the five services 3:2.
 // public/images/app-bn.webp and app-en.webp (780×1688) are screenshots of the fresh market screen on a
 // phone with the demo customer, shown in the landing page's phone frame; retake them when that screen changes.
 export const PHOTOS = {
@@ -68,6 +69,7 @@ export const PHOTOS = {
   shifting: '/images/shifting',
   medicine: '/images/medicine',
   parcel: '/images/parcel',
+  lpg: '/images/lpg',
 } as const
 
 export type PhotoName = keyof typeof PHOTOS

@@ -92,7 +92,7 @@ class OrderCard extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text(l.text(order.service.label), style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.navy))),
+                        Expanded(child: Text(l.text(order.serviceLabel), style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.navy))),
                         Text(order.code, style: const TextStyle(fontSize: 12, color: Kf.muted)),
                       ],
                     ),
