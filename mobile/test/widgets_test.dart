@@ -14,6 +14,7 @@ import 'package:kingfisher/core/session.dart';
 import 'package:kingfisher/core/validation.dart';
 import 'package:kingfisher/features/auth/auth_screens.dart';
 import 'package:kingfisher/features/home/category_screen.dart';
+import 'package:kingfisher/features/home/home_screen.dart';
 import 'package:kingfisher/features/orders/order_detail_screen.dart';
 import 'package:kingfisher/features/services/bazar_screen.dart';
 import 'package:kingfisher/features/services/drafts.dart';
@@ -155,6 +156,20 @@ class BazarApi extends CategoryApi {
     sent.add((wholesale: wholesale, items: items));
     throw ApiError(503, 'server');
   }
+}
+
+/// Home with staff's bazar categories: Fish has products, More has none. No banners or pictures.
+class HomeApi extends BazarApi {
+  @override
+  Future<HomeContent> home() async => HomeContent.fromJson(const {
+    'categories': [
+      {'id': 'home_cat_fish', 'name': {'bn': 'মাছ', 'en': 'Fish'}, 'tone': 'blue', 'addsItem': true, 'productCount': 2},
+      {'id': 'home_cat_more', 'name': {'bn': 'আরও', 'en': 'More'}, 'tone': 'neutral', 'addsItem': false, 'productCount': 0},
+    ],
+    'sections': {
+      'categories': {'heading': {'bn': 'কাঁচা বাজার', 'en': 'Fresh market'}, 'visible': true},
+    },
+  });
 }
 
 /// A fish with two varieties, priced per kg.
@@ -496,6 +511,65 @@ void main() {
     expect([find.byType(BazarScreen).evaluate().length, container.read(bazarDraftProvider).wholesale], [1, false]);
   });
 
+  testWidgets('Home shows the categories under পাইকারি and under খুচরা, and the section tapped in decides the kind', (tester) async {
+    phone(tester);
+    final router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => Scaffold(body: shell),
+          branches: [
+            StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())]),
+            StatefulShellBranch(routes: [GoRoute(path: '/bazar', builder: (_, _) => const BazarScreen())]),
+          ],
+        ),
+        GoRoute(path: '/category/:id', builder: (_, state) => CategoryScreen(id: state.pathParameters['id']!)),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiProvider.overrideWithValue(HomeApi()),
+          catalogProvider.overrideWith((ref) async => catalog()),
+          customerProvider.overrideWithValue(customer),
+          langProvider.overrideWith(() => LangController(Lang.en)),
+        ],
+        child: MaterialApp.router(theme: buildTheme(), routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
+    bool? kind() => container.read(bazarDraftProvider).wholesale;
+
+    // The same tiles under each heading, পাইকারি first.
+    final parts = [find.text('Fresh market - Wholesale'), find.text('Fish').first, find.text('Fresh market - Retail'), find.text('Fish').last, find.text('Our services')];
+    final tops = [for (final part in parts) tester.getTopLeft(part).dy];
+    expect(tops, [...tops]..sort());
+    expect([find.text('Fish').evaluate().length, find.text('More').evaluate().length, kind()], [2, 2, null]);
+
+    // Each opens the category's page, which says which kind the list is.
+    await tester.tap(find.text('Fish').first);
+    await tester.pumpAndSettle();
+    expect([find.byType(CategoryScreen).evaluate().length, find.text('Fresh market - Wholesale').evaluate().length, kind()], [1, 1, true]);
+    await tester.tap(find.text('Add').first);
+    await tester.pump();
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fish').last);
+    await tester.pumpAndSettle();
+    expect([find.byType(CategoryScreen).evaluate().length, find.text('Fresh market - Retail').evaluate().length, kind()], [1, 1, false]);
+    // One list: what was added stays on it.
+    expect(find.text('Go to the bazar list (1)'), findsOneWidget);
+
+    // A category without products opens the form, which doesn't ask again.
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('More').first);
+    await tester.pumpAndSettle();
+    expect([find.byType(BazarScreen).evaluate().length, find.text('How do you want to buy?').evaluate().length, kind()], [1, 0, true]);
+  });
+
   testWidgets('the bazar form opened another way asks, and closing the question means খুচরা', (tester) async {
     phone(tester);
     await tester.pumpWidget(
@@ -538,6 +612,17 @@ void main() {
       expect(find.text(name), findsOneWidget);
     }
     expect(find.text('Tk 80'), findsWidgets);
+    // Where and when come first, as in the other services, then the refill note and the list.
+    final tops = [
+      for (final part in [
+        for (final label in ['Delivery address', "Receiver's mobile", 'Delivery type', 'Delivery date']) find.text(label),
+        find.textContaining('Gas prices are for a refill'),
+        find.byType(LpgTable),
+        find.text('LPG cost:'),
+      ])
+        tester.getTopLeft(part).dy,
+    ];
+    expect(tops, [...tops]..sort());
 
     Future<void> pick(Finder box, String choice) async {
       await tester.tap(box);

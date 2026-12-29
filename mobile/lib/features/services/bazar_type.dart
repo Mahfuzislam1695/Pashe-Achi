@@ -11,7 +11,20 @@ import 'drafts.dart';
 
 // কাঁচা বাজার's two ways to buy (owner's request; the website's components/bazar-type.tsx). পাইকারি
 // (wholesale) needs 10 kg in all and shows no prices, since the products' prices are retail ones; খুচরা
-// (retail) is the form as it always was. The choice is BazarDraft.wholesale.
+// (retail) is the form as it always was. The menu asks which one, Home has a section for each, and the
+// form has the switch. The choice is BazarDraft.wholesale.
+
+/// Each kind's icon, in the sheet and on Home's sections.
+IconData bazarTypeIcon({required bool wholesale}) => wholesale ? LucideIcons.warehouse : LucideIcons.shoppingBasket;
+
+/// What each kind means, in the sheet and under Home's section headings.
+String bazarTypeHint(L10n l, {required bool wholesale}) => wholesale
+    ? l.t('সর্বনিম্ন ${l.digits(minWholesaleKg)} কেজি, দাম আমরা জানাব', 'At least $minWholesaleKg kg, we send you the price')
+    : l.t('যতটুকু দরকার, ততটুকুই', 'As little as you need');
+
+/// Makes the bazar list a পাইকারি or a খুচরা one; its rows stay.
+void setBazarType(WidgetRef ref, {required bool wholesale}) =>
+    ref.read(bazarDraftProvider.notifier).set(ref.read(bazarDraftProvider).copyWith(wholesale: wholesale));
 
 /// Asks পাইকারি or খুচরা in a sheet over the whole app and keeps the answer in the draft. False when
 /// it is closed without one.
@@ -38,17 +51,17 @@ Future<bool> askBazarType(BuildContext context, WidgetRef ref) async {
               ),
             ),
             _TypeCard(
-              icon: LucideIcons.warehouse,
+              icon: bazarTypeIcon(wholesale: true),
               label: l.text(orderServiceLabel(ServiceId.bazar, wholesale: true)),
-              hint: l.t('সর্বনিম্ন ${l.digits(minWholesaleKg)} কেজি, দাম আমরা জানাব', 'At least $minWholesaleKg kg, we send you the price'),
+              hint: bazarTypeHint(l, wholesale: true),
               selected: current == true,
               onTap: () => Navigator.of(context).pop(true),
             ),
             const SizedBox(height: 10),
             _TypeCard(
-              icon: LucideIcons.shoppingBasket,
+              icon: bazarTypeIcon(wholesale: false),
               label: l.text(orderServiceLabel(ServiceId.bazar)),
-              hint: l.t('যতটুকু দরকার, ততটুকুই', 'As little as you need'),
+              hint: bazarTypeHint(l, wholesale: false),
               selected: current == false,
               onTap: () => Navigator.of(context).pop(false),
             ),
@@ -58,7 +71,7 @@ Future<bool> askBazarType(BuildContext context, WidgetRef ref) async {
     ),
   );
   if (picked == null || !context.mounted) return false;
-  ref.read(bazarDraftProvider.notifier).set(ref.read(bazarDraftProvider).copyWith(wholesale: picked));
+  setBazarType(ref, wholesale: picked);
   return true;
 }
 

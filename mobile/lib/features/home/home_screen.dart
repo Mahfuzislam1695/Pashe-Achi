@@ -18,6 +18,7 @@ import '../../ui/lucide.dart';
 import '../../ui/product_thumb.dart';
 import '../../ui/theme.dart';
 import '../offers/offers_screen.dart';
+import '../services/bazar_type.dart';
 import '../services/drafts.dart';
 import '../services/service_frame.dart';
 import '../shell/main_shell.dart';
@@ -25,7 +26,8 @@ import '../shell/main_shell.dart';
 /// Home, where the app opens (the website's features/home.tsx): the customer's location and a search
 /// that writes the bazar list, then what staff set on /admin/home: the banners, the bazar's categories,
 /// the service pictures and each section's heading and visibility. আজকের অফার comes from the Offers page.
-/// A category with products opens its page (CategoryScreen: মাছ → রুই, ইলিশ …); one without, and the
+/// The categories show twice (owner's markup): under "কাঁচা বাজার - পাইকারি" and under "কাঁচা বাজার -
+/// খুচরা", and a tap makes the list that kind. A category with products opens its page (CategoryScreen: মাছ → রুই, ইলিশ …); one without, and the
 /// searches, become bazar list rows. No cart and no prices: staff price the list. If the content can't
 /// load, the location, the search and the services still work.
 class HomeScreen extends ConsumerWidget {
@@ -95,23 +97,32 @@ class HomeScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                     HomeBanners(banners: home.banners, onOpenOffers: () => context.push('/offers'), onOpenService: openService),
                   ],
-                  if (categories.isNotEmpty && categorySection != null && categorySection.visible) ...[
-                    const SizedBox(height: 22),
-                    _Heading(l.text(categorySection.heading)),
-                    const SizedBox(height: 10),
-                    GridView.count(
-                      crossAxisCount: wide ? 6 : 3,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 0.92,
-                      children: [
-                        for (final category in categories)
-                          _CategoryTile(category: category, onTap: () => openCategory(category)),
-                      ],
-                    ),
-                  ],
+                  // The same tiles twice, পাইকারি first: the section tapped in decides the kind of the whole list.
+                  if (categories.isNotEmpty && categorySection != null && categorySection.visible)
+                    for (final wholesale in const [true, false]) ...[
+                      const SizedBox(height: 22),
+                      _BazarHeading(title: l.text(withBazarType(categorySection.heading, wholesale: wholesale)), wholesale: wholesale),
+                      const SizedBox(height: 10),
+                      GridView.count(
+                        crossAxisCount: wide ? 6 : 3,
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 0.92,
+                        children: [
+                          for (final category in categories)
+                            _CategoryTile(
+                              category: category,
+                              onTap: () {
+                                setBazarType(ref, wholesale: wholesale);
+                                openCategory(category);
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
                   if (serviceSection == null || serviceSection.visible) ...[
                     const SizedBox(height: 22),
                     _Heading(serviceSection == null ? l.t('আমাদের সেবা', 'Our services') : l.text(serviceSection.heading)),
@@ -171,6 +182,41 @@ class _Heading extends StatelessWidget {
       children: [
         Expanded(child: Semantics(header: true, child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Kf.navy)))),
         ?action,
+      ],
+    );
+  }
+}
+
+/// The head of the bazar's two sections: they have the same tiles, so each has its kind's icon and hint.
+class _BazarHeading extends ConsumerWidget {
+  const _BazarHeading({required this.title, required this.wholesale});
+
+  final String title;
+  final bool wholesale;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    final tone = ServiceTone.of(ServiceId.bazar);
+    return Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(gradient: Kf.fillGreen, borderRadius: BorderRadius.circular(12)),
+          child: Icon(bazarTypeIcon(wholesale: wholesale), size: 20, color: Colors.white),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(header: true, child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Kf.navy, height: 1.3))),
+              Text(bazarTypeHint(l, wholesale: wholesale), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: tone.ink, height: 1.4)),
+            ],
+          ),
+        ),
       ],
     );
   }

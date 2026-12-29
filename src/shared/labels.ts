@@ -15,12 +15,16 @@ export const BAZAR_TYPE_LABELS: Record<'wholesale' | 'retail', Text> = {
   retail: { bn: 'খুচরা', en: 'Retail' },
 }
 
+/** A bazar name with its kind, "কাঁচা বাজার - পাইকারি": an order's service, and Home's two bazar sections. */
+export function withBazarType(label: Text, wholesale: boolean): Text {
+  const type = BAZAR_TYPE_LABELS[wholesale ? 'wholesale' : 'retail']
+  return { bn: `${label.bn} - ${type.bn}`, en: `${label.en} - ${type.en}` }
+}
+
 /** An order's service as people read it: a bazar order says which kind, "কাঁচা বাজার - পাইকারি". */
 export function orderServiceLabel(order: { service: ServiceId; wholesale?: boolean | undefined }): Text {
   const service = SERVICE_LABELS[order.service]
-  if (order.service !== 'bazar') return service
-  const type = BAZAR_TYPE_LABELS[order.wholesale ? 'wholesale' : 'retail']
-  return { bn: `${service.bn} - ${type.bn}`, en: `${service.en} - ${type.en}` }
+  return order.service === 'bazar' ? withBazarType(service, !!order.wholesale) : service
 }
 
 /** The services' short names in the phone's bottom menu (owner's mockup: কাঁচা বাজার · বাসা-বদল · মেডিসিন · পার্সেল; LPG joined later). */

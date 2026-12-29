@@ -151,24 +151,6 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
         const SizedBox(height: 12),
         DeliveryHoursNote(service: ServiceId.lpg, windows: catalog.deliveryHours[ServiceId.lpg]!),
         const SizedBox(height: 16),
-        LpgTable(
-          form: form,
-          onGas: (rows) => _update(draft.copyWith(gas: rows)),
-          onCylinder: (row) => _update(draft.copyWith(cylinder: row)),
-          onAccessory: (id, row) => _update(draft.copyWith(accessories: {...draft.accessories, id: row})),
-        ),
-        if (form.gas.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          NoteBox(
-            icon: LucideIcons.info,
-            tone: NoteTone.green,
-            text: [
-              l.t('গ্যাসের দাম রিফিলের: ডেলিভারির সময় খালি সিলিন্ডার ফেরত দিতে হবে।', 'Gas prices are for a refill: hand back an empty cylinder at delivery.'),
-              if (form.cylinders.isNotEmpty) l.t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডার নিন, দাম গ্যাসসহ।', 'No empty cylinder? Take a new one; its price includes the gas.'),
-            ].join(' '),
-          ),
-        ],
-        const SizedBox(height: 16),
         AddressField(label: l.t('ডেলিভারি ঠিকানা', 'Delivery address'), value: draft.place, onChanged: (place) => _update(draft.copyWith(place: place))),
         const SizedBox(height: 14),
         LabeledField(
@@ -190,6 +172,24 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
           schedule: draft.schedule,
           onSchedule: (schedule) => _update(draft.copyWith(schedule: schedule)),
           tone: ServiceTone.of(ServiceId.lpg),
+        ),
+        const SizedBox(height: 18),
+        if (form.gas.isNotEmpty) ...[
+          NoteBox(
+            icon: LucideIcons.info,
+            tone: NoteTone.green,
+            text: [
+              l.t('গ্যাসের দাম রিফিলের: ডেলিভারির সময় খালি সিলিন্ডার ফেরত দিতে হবে।', 'Gas prices are for a refill: hand back an empty cylinder at delivery.'),
+              if (form.cylinders.isNotEmpty) l.t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডার নিন, দাম গ্যাসসহ।', 'No empty cylinder? Take a new one; its price includes the gas.'),
+            ].join(' '),
+          ),
+          const SizedBox(height: 14),
+        ],
+        LpgTable(
+          form: form,
+          onGas: (rows) => _update(draft.copyWith(gas: rows)),
+          onCylinder: (row) => _update(draft.copyWith(cylinder: row)),
+          onAccessory: (id, row) => _update(draft.copyWith(accessories: {...draft.accessories, id: row})),
         ),
         const SizedBox(height: 20),
         BillSummary(

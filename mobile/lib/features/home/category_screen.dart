@@ -147,7 +147,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             padding: EdgeInsets.fromLTRB(side, 14, side, 0),
             sliver: SliverList.list(
               children: [
-                _Header(category: category, count: products.length, tone: tone, wholesale: draft.isWholesale),
+                _Header(category: category, count: products.length, tone: tone, wholesale: draft.wholesale),
                 if (products.length >= _filterFrom) ...[
                   const SizedBox(height: 12),
                   TextField(
@@ -207,18 +207,22 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   }
 }
 
-/// The category's picture, name and how many products it has.
+/// The category's picture, name and how many products it has. Once the customer has chosen পাইকারি or
+/// খুচরা it says which, since Home opens this page from both of its bazar sections.
 class _Header extends ConsumerWidget {
   const _Header({required this.category, required this.count, required this.tone, required this.wholesale});
 
   final HomeCategory category;
   final int count;
   final ServiceTone tone;
-  final bool wholesale;
+
+  /// Null until the customer chooses.
+  final bool? wholesale;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
+    final type = wholesale;
     final url = category.imageUrl;
     final blank = ColoredBox(color: tone.line);
     return Row(
@@ -238,10 +242,15 @@ class _Header extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (type != null)
+                Text(
+                  l.text(orderServiceLabel(ServiceId.bazar, wholesale: type)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: ServiceTone.of(ServiceId.bazar).ink, height: 1.35),
+                ),
               Semantics(header: true, child: Text(l.text(category.name), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Kf.navy))),
               const SizedBox(height: 2),
               Text(
-                wholesale
+                type == true
                     ? l.t('${l.digits(count)} টি পণ্য · যোগ করলে পাইকারি লিস্টে যাবে, দাম আমরা জানাব', '$count items · added ones go on your wholesale list, we send you the price')
                     : l.t('${l.digits(count)} টি পণ্য · যোগ করলে বাজারের লিস্টে যাবে', '$count items · added ones go on your bazar list'),
                 style: const TextStyle(fontSize: 12, color: Kf.muted),

@@ -47,12 +47,15 @@ const newCylinderLabel = Bilingual('নতুন সিলিন্ডার', '
 /// কাঁচা বাজার's two ways to buy (src/shared/labels.ts BAZAR_TYPE_LABELS).
 Bilingual bazarTypeLabel({required bool wholesale}) => wholesale ? const Bilingual('পাইকারি', 'Wholesale') : const Bilingual('খুচরা', 'Retail');
 
-/// An order's service, with পাইকারি or খুচরা for a bazar one: "কাঁচা বাজার - পাইকারি" (orderServiceLabel).
-Bilingual orderServiceLabel(ServiceId service, {bool wholesale = false}) {
-  if (service != ServiceId.bazar) return service.label;
+/// A bazar name with its kind, "কাঁচা বাজার - পাইকারি": an order's service, and Home's two bazar sections (withBazarType).
+Bilingual withBazarType(Bilingual label, {required bool wholesale}) {
   final type = bazarTypeLabel(wholesale: wholesale);
-  return Bilingual('${service.label.bn} - ${type.bn}', '${service.label.en} - ${type.en}');
+  return Bilingual('${label.bn} - ${type.bn}', '${label.en} - ${type.en}');
 }
+
+/// An order's service, with পাইকারি or খুচরা for a bazar one: "কাঁচা বাজার - পাইকারি" (orderServiceLabel).
+Bilingual orderServiceLabel(ServiceId service, {bool wholesale = false}) =>
+    service == ServiceId.bazar ? withBazarType(service.label, wholesale: wholesale) : service.label;
 
 enum OrderStatus {
   pending('PENDING', Bilingual('অপেক্ষমাণ', 'Pending')),

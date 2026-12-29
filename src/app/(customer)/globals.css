@@ -1104,6 +1104,12 @@ input::placeholder { color: var(--muted-3); }
 .home-section { display: grid; gap: 10px; }
 .home-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .home-section-head h2 { margin: 0; color: var(--navy); font-size: 17px; }
+/* The bazar's two sections, পাইকারি and খুচরা: the same tiles, so each head has its own icon and hint. */
+.home-bazar-head { display: flex; align-items: center; gap: 10px; }
+.home-bazar-head > div { min-width: 0; }
+.home-bazar-head h2 { margin: 0; color: var(--navy); font-size: 17px; line-height: 1.3; }
+.home-bazar-head p { margin: 1px 0 0; color: var(--svc-ink); font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+.home-bazar .home-bazar-head .menu-tile { width: 38px; height: 38px; border-radius: 12px; }
 .home-see-all { display: inline-flex; align-items: center; gap: 2px; color: var(--blue); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .home-see-all:hover { color: var(--blue-hover); }
 .home-categories { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -1151,6 +1157,7 @@ input::placeholder { color: var(--muted-3); }
 .category-head { display: flex; align-items: center; gap: 14px; }
 .category-head > img, .category-head > .product-blank { flex-shrink: 0; width: 72px; height: 54px; border-radius: 12px; object-fit: cover; }
 .category-head h1 { margin: 0; color: var(--navy); font-size: 21px; line-height: 1.25; }
+.category-head p { margin: 0 0 2px; color: var(--svc-ink); font-size: 13px; font-weight: 700; line-height: 1.35; }
 .category-head small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
 .category-filter { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--muted-2); transition: border-color var(--ease), box-shadow var(--ease); }
 .category-filter:focus-within { border-color: var(--svc, var(--blue)); color: var(--svc-ink, var(--blue)); box-shadow: var(--ring); }
@@ -1332,7 +1339,9 @@ input::placeholder { color: var(--muted-3); }
   .mode-web .home-banners .promo-copy strong { font-size: 30px; }
   .mode-web .home-banners:not(:has(.promo-controls)) .promo-copy { padding-bottom: 32px; }
   .mode-web .home-section { gap: 14px; }
-  .mode-web .home-section-head h2 { font-size: 20px; }
+  .mode-web .home-section-head h2, .mode-web .home-bazar-head h2 { font-size: 20px; }
+  .mode-web .home-bazar-head p { font-size: 13.5px; }
+  .mode-web .home-bazar .home-bazar-head .menu-tile { width: 44px; height: 44px; border-radius: 14px; }
   .mode-web .home-categories { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
   .mode-web .home-category { font-size: 14px; }
   .mode-web .home-category > span { padding: 11px 8px 12px; }
@@ -1348,6 +1357,7 @@ input::placeholder { color: var(--muted-3); }
   /* Category page: more products across, and the bar to the list at the bottom of the window. */
   .mode-web .category-head > img, .mode-web .category-head > .product-blank { width: 96px; height: 72px; }
   .mode-web .category-head h1 { font-size: 26px; }
+  .mode-web .category-head p { font-size: 14px; }
   .mode-web .category-filter { max-width: 420px; }
   .mode-web .category-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
   .mode-web .category-bar { bottom: 20px; justify-self: end; }

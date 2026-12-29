@@ -12,7 +12,8 @@ import { useModal } from '@/customer/lib/use-modal'
 
 // কাঁচা বাজার's two ways to buy (owner's request). পাইকারি (wholesale) needs 10 kg in all and shows no
 // prices, since the products' prices are retail ones; খুচরা (retail) is the form as it always was. The
-// menu's কাঁচা বাজার asks which one each time, and the form has the same choice in large letters.
+// menu's কাঁচা বাজার asks which one each time, Home has a section for each, and the form has the same
+// choice in large letters.
 
 type BazarType = {
   /** The list is a পাইকারি one. False until the customer chooses. */
@@ -56,16 +57,22 @@ export function BazarTypeProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** The two, পাইকারি first, each with its icon and what it means: the pop-up's choices and Home's sections. */
+export function useBazarTypeOptions(): { wholesale: boolean; icon: LucideIcon; hint: string }[] {
+  const { t, digits } = useLang()
+  return [
+    { wholesale: true, icon: Warehouse, hint: t(`সর্বনিম্ন ${digits(MIN_WHOLESALE_KG)} কেজি, দাম আমরা জানাব`, `At least ${MIN_WHOLESALE_KG} kg, we send you the price`) },
+    { wholesale: false, icon: ShoppingBasket, hint: t('যতটুকু দরকার, ততটুকুই', 'As little as you need') },
+  ]
+}
+
 function BazarTypeDialog({ current, onChoose, onClose }: { current: boolean | null; onChoose: (wholesale: boolean) => void; onClose: () => void }) {
-  const { t, text, digits } = useLang()
+  const { t, text } = useLang()
+  const options = useBazarTypeOptions()
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   useModal(dialogRef, onClose)
 
-  const options: { wholesale: boolean; icon: LucideIcon; hint: string }[] = [
-    { wholesale: true, icon: Warehouse, hint: t(`সর্বনিম্ন ${digits(MIN_WHOLESALE_KG)} কেজি, দাম আমরা জানাব`, `At least ${MIN_WHOLESALE_KG} kg, we send you the price`) },
-    { wholesale: false, icon: ShoppingBasket, hint: t('যতটুকু দরকার, ততটুকুই', 'As little as you need') },
-  ]
   return createPortal(
     <div
       className="sheet-layer mode-web bazar-type-layer svc-bazar"

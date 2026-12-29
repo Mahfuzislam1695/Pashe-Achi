@@ -134,23 +134,6 @@ export function LpgScreen() {
       }
     >
       <DeliveryHoursNotice service="lpg" windows={catalog.deliveryHours.lpg} />
-      <LpgTable
-        {...table}
-        cylinderRow={draft.cylinder}
-        accessoryRows={draft.accessories}
-        onGasRows={next => update({ gas: next })}
-        onCylinderRow={next => update({ cylinder: next })}
-        onAccessoryRows={next => update({ accessories: next })}
-      />
-      {gas.length > 0 && (
-        <p className="lpg-note">
-          <Info size={16} aria-hidden="true" />
-          <span>
-            {t('গ্যাসের দাম রিফিলের: ডেলিভারির সময় খালি সিলিন্ডার ফেরত দিতে হবে।', 'Gas prices are for a refill: hand back an empty cylinder at delivery.')}
-            {cylinders.length > 0 && ` ${t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডার নিন, দাম গ্যাসসহ।', 'No empty cylinder? Take a new one; its price includes the gas.')}`}
-          </span>
-        </p>
-      )}
       <div className="field-pair">
         <AddressField label={t('ডেলিভারি ঠিকানা', 'Delivery address')} value={draft.place} onChange={place => update({ place })} />
         <Field label={t('গ্রহীতার মোবাইল', "Receiver's mobile")}>
@@ -163,6 +146,23 @@ export function LpgScreen() {
         onOption={deliveryOptionId => update({ deliveryOptionId })}
         schedule={draft.schedule}
         onSchedule={schedule => update({ schedule })}
+      />
+      {gas.length > 0 && (
+        <p className="lpg-note">
+          <Info size={16} aria-hidden="true" />
+          <span>
+            {t('গ্যাসের দাম রিফিলের: ডেলিভারির সময় খালি সিলিন্ডার ফেরত দিতে হবে।', 'Gas prices are for a refill: hand back an empty cylinder at delivery.')}
+            {cylinders.length > 0 && ` ${t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডার নিন, দাম গ্যাসসহ।', 'No empty cylinder? Take a new one; its price includes the gas.')}`}
+          </span>
+        </p>
+      )}
+      <LpgTable
+        {...table}
+        cylinderRow={draft.cylinder}
+        accessoryRows={draft.accessories}
+        onGasRows={next => update({ gas: next })}
+        onCylinderRow={next => update({ cylinder: next })}
+        onAccessoryRows={next => update({ accessories: next })}
       />
     </ServiceCard>
   )

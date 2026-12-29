@@ -1,7 +1,7 @@
 'use client'
 
 import { isApiError } from '@/api-client'
-import { pickVariant, unpriced } from '@/shared'
+import { orderServiceLabel, pickVariant, unpriced } from '@/shared'
 import { ArrowLeft, Check, ChevronRight, Plus, Search, ShoppingBasket } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
@@ -22,8 +22,9 @@ const FILTER_FROM = 7
  * under the tile on /admin/products, each added to (or taken off) the bazar list with its usual
  * quantity, and the way to the list. A product with varieties lists them with their prices (owner's
  * request: show the varieties); the chosen one goes on the list, and choosing another while it is on
- * the list changes that row. For a পাইকারি list no prices show (they are retail ones). Staff still
- * price the list; the customer can write anything else on it.
+ * the list changes that row. For a পাইকারি list no prices show (they are retail ones); once the customer
+ * has chosen পাইকারি or খুচরা, the head says which, since Home opens this page from both of its bazar
+ * sections. Staff still price the list; the customer can write anything else on it.
  * The bar replaces the Chat/Call dock here.
  */
 export function CategoryScreen({ id }: { id: string }) {
@@ -31,7 +32,7 @@ export function CategoryScreen({ id }: { id: string }) {
   const paths = usePaths()
   const page = useCategoryProducts(id)
   const picks = useBazarPicks()
-  const { wholesale } = useBazarType()
+  const { wholesale, chosen: typeChosen } = useBazarType()
   const [filter, setFilter] = useState('')
   /** The variety chosen on each card not yet on the list, by product id; the first until one is. */
   const [chosen, setChosen] = useState<Record<string, string>>({})
@@ -73,6 +74,7 @@ export function CategoryScreen({ id }: { id: string }) {
       <header className="category-head">
         {category.imageUrl ? <img src={category.imageUrl} alt="" /> : <span className="product-blank" aria-hidden="true" />}
         <div>
+          {typeChosen && <p className="svc-bazar">{text(orderServiceLabel({ service: 'bazar', wholesale }))}</p>}
           <h1 id="category-title">{text(category.name)}</h1>
           <small>
             {wholesale

@@ -1,13 +1,13 @@
 'use client'
 
-import { type HomeBannerDto, type HomeBannerTarget, type HomeCategoryDto, SERVICE_IDS, SERVICE_KEYWORDS, SERVICE_LABELS, shortArea, type Text, unpriced } from '@/shared'
+import { type HomeBannerDto, type HomeBannerTarget, type HomeCategoryDto, SERVICE_IDS, SERVICE_KEYWORDS, SERVICE_LABELS, shortArea, type Text, unpriced, withBazarType } from '@/shared'
 import { ChevronDown, ChevronRight, MapPin, Plus, Search } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
 
 import { Carousel, type Slide, useServiceCharges } from '@/customer/components/banner'
-import { useBazarType } from '@/customer/components/bazar-type'
+import { useBazarType, useBazarTypeOptions } from '@/customer/components/bazar-type'
 import { LocationSheet, locationInput } from '@/customer/components/location-sheet'
 import { DEBOUNCE_MS, productDetails, ProductThumb, useDebounced, varietiesOf, varietyLabel, varietyPrice } from '@/customer/components/product-suggest'
 import { type BazarItem, productItem, useAddToBazar } from '@/customer/lib/drafts'
@@ -20,10 +20,11 @@ import { SERVICE_ICONS } from './orders'
 /**
  * Home, where a signed-in customer lands: their location, a search that writes the bazar list, then
  * what staff set on /admin/home: the banners, the bazar's categories, the service pictures and each
- * section's heading and visibility. আজকের অফার comes from the Offers page. A category with products
- * opens its page (features/category.tsx: মাছ → রুই, ইলিশ …); one without, and the searches, become
- * bazar list rows. There is no cart and no price: staff price the list as usual. If the content can't
- * load, the location, the search and the services still work.
+ * section's heading and visibility. আজকের অফার comes from the Offers page. The categories show twice
+ * (owner's markup): under "কাঁচা বাজার - পাইকারি" and under "কাঁচা বাজার - খুচরা", and a tap makes the
+ * list that kind. A category with products opens its page (features/category.tsx: মাছ → রুই, ইলিশ …);
+ * one without, and the searches, become bazar list rows. There is no cart and no price: staff price the
+ * list as usual. If the content can't load, the location, the search and the services still work.
  */
 export function HomeScreen() {
   const { text } = useLang()
@@ -49,27 +50,54 @@ export function HomeScreen() {
 
       {!!home?.banners.length && <HomeBanners banners={home.banners} />}
 
-      {!!categories.length && home?.sections.categories.visible && (
-        <section className="home-section" aria-labelledby="home-categories">
-          <div className="home-section-head">
-            <h2 id="home-categories">{text(home.sections.categories.heading)}</h2>
-          </div>
-          <div className="home-categories">
-            {categories.map(category => (
-              <button key={category.id} type="button" className={`home-category tone-${category.tone}`} onClick={() => openCategory(category)}>
-                <CategoryImage category={category} />
-                <span>{text(category.name)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      {!!categories.length && home?.sections.categories.visible && <BazarSections heading={home.sections.categories.heading} categories={categories} onCategory={openCategory} />}
 
       {home?.sections.services.visible !== false && <HomeServices heading={home?.sections.services.heading} images={home?.serviceImages} />}
 
       {offers.length > 0 && home?.sections.offers.visible && <HomeOffers heading={home.sections.offers.heading} />}
     </div>
   )
+}
+
+/**
+ * The bazar's categories, once to buy পাইকারি and once খুচরা (owner's markup). Both have the same tiles;
+ * the one tapped in decides the kind of the whole list, as the form's own switch does.
+ */
+function BazarSections({ heading, categories, onCategory }: { heading: Text; categories: HomeCategoryDto[]; onCategory: (category: HomeCategoryDto) => void }) {
+  const { text } = useLang()
+  const { choose } = useBazarType()
+  return useBazarTypeOptions().map(({ wholesale, icon: Icon, hint }) => {
+    const id = wholesale ? 'home-wholesale' : 'home-retail'
+    return (
+      <section key={id} className="home-section home-bazar svc-bazar" aria-labelledby={id} aria-describedby={`${id}-hint`}>
+        <div className="home-bazar-head">
+          <i className="menu-tile">
+            <Icon size={20} aria-hidden="true" />
+          </i>
+          <div>
+            <h2 id={id}>{text(withBazarType(heading, wholesale))}</h2>
+            <p id={`${id}-hint`}>{hint}</p>
+          </div>
+        </div>
+        <div className="home-categories">
+          {categories.map(category => (
+            <button
+              key={category.id}
+              type="button"
+              className={`home-category tone-${category.tone}`}
+              onClick={() => {
+                choose(wholesale)
+                onCategory(category)
+              }}
+            >
+              <CategoryImage category={category} />
+              <span>{text(category.name)}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    )
+  })
 }
 
 /** A category's picture; the label below it already names it, so the alt text stays empty. */

@@ -21,6 +21,7 @@ import {
   SERVICE_LABELS,
   type ServiceId,
   validateForm,
+  withBazarType,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Eye, EyeOff, ImagePlus, Package, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
@@ -524,6 +525,8 @@ function Sections({ sections, canEdit }: { sections: AdminHomeDto['sections']; c
     services: t('সেবা অংশ', 'Services section'),
     offers: t('অফার অংশ', 'Offers section'),
   }
+  /** The bazar's heading as Home shows it, once for পাইকারি and once for খুচরা. */
+  const bazarHeading = (wholesale: boolean) => withBazarType({ bn: draft.categories.headingBn, en: draft.categories.headingEn.trim() || draft.categories.headingBn }, wholesale)
   const edit = (id: HomeSectionId, patch: Partial<(typeof draft)[HomeSectionId]>) => {
     setDraft(current => ({ ...current, [id]: { ...current[id], ...patch } }))
     setError(null)
@@ -561,6 +564,14 @@ function Sections({ sections, canEdit }: { sections: AdminHomeDto['sections']; c
               <input type="checkbox" className="size-4 accent-brand-600" checked={draft[id].visible} onChange={e => edit(id, { visible: e.target.checked })} />
               {t('দেখান', 'Show')}
             </label>
+            {id === 'categories' && (
+              <p className="text-xs text-muted sm:col-span-3">
+                {t(
+                  `গ্রাহকরা এই অংশ দুবার দেখেন: “${bazarHeading(true).bn}” ও “${bazarHeading(false).bn}”।`,
+                  `Customers see this section twice: “${bazarHeading(true).en}” and “${bazarHeading(false).en}”.`,
+                )}
+              </p>
+            )}
           </fieldset>
         ))}
         <ErrorNote code={error} />
