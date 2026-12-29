@@ -479,7 +479,7 @@ model Product {
 }
 
 /// A bazar product's variety (পুকুরের, নদীর) and its price (৳) for the product's `quantity`; null
-/// leaves it to staff. For LPG, a cylinder size (12 kg) and the price of one. Rows are rewritten together with the product; the first is the default.
+/// leaves it to staff. For LPG, a size (12 kg) and the exact price of one. Rows are rewritten together with the product; the first is the default.
 model ProductVariant {
   id        String  @id @default(cuid())
   productId String
@@ -487,6 +487,8 @@ model ProductVariant {
   position  Int
   variety   String?
   price     Int?
+  /// LPG gas: `price` is the refill's, and this a new cylinder's, full of gas; null when it isn't sold.
+  cylinderPrice Int?
 
   @@index([productId, position])
 }

@@ -110,20 +110,26 @@ void main() {
     if (products.gas.isEmpty) return;
     final catalog = await api.catalog();
     final size = products.gas.first.variants.first;
+    final cylinder = size.cylinderPrice;
     final delivery = defaultDeliveryOption(catalog.deliveryOptionsOf(ServiceId.lpg));
-    final total = calcLpg(catalog.pricing, [(unitPrice: size.price!, count: 2)], deliveryFee: delivery?.fee).total;
+    final total = calcLpg(catalog.pricing, [(unitPrice: size.price!, count: 2), if (cylinder != null) (unitPrice: cylinder, count: 1)], deliveryFee: delivery?.fee).total;
     Future<OrderDetail> send(int total) => api.createLpg(
       place: place,
       contactMobile: mobile,
       deliveryOptionId: delivery?.id,
       schedule: tomorrow,
-      items: [(productId: products.gas.first.id, variety: size.variety, count: 2)],
+      items: [
+        (productId: products.gas.first.id, variety: size.variety, count: 2, newCylinder: false),
+        if (cylinder != null) (productId: products.gas.first.id, variety: size.variety, count: 1, newCylinder: true),
+      ],
       total: total,
     );
     await expectLater(send(total - 1), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'lpg.price_changed')));
     final order = await send(total);
     expect([order.service, order.status, order.total], [ServiceId.lpg, OrderStatus.pending, total]);
-    expect([order.items.single.variety, order.items.single.count, order.items.single.unitPrice, order.items.single.price], [size.variety, 2, size.price, size.price! * 2]);
+    final refill = order.items.first;
+    expect([refill.variety, refill.count, refill.unitPrice, refill.price], [size.variety, 2, size.price, size.price! * 2]);
+    expect([for (final item in order.items.skip(1)) (item.name, item.unitPrice)], [if (cylinder != null) (newCylinderLabel.bn, cylinder)]);
     expect((await api.cancelOrder(order.id)).status, OrderStatus.cancelled);
   });
 

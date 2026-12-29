@@ -43,9 +43,12 @@ export const SERVICE_KEYWORDS: Partial<Record<ServiceId, Text[]>> = {
 }
 
 export const LPG_KIND_LABELS: Record<LpgKind, Text> = {
-  GAS: { bn: 'গ্যাস (রিফিল)', en: 'Gas (refill)' },
+  GAS: { bn: 'গ্যাস কোম্পানি', en: 'Gas company' },
   ACCESSORY: { bn: 'সরঞ্জাম', en: 'Accessory' },
 }
+
+/** The sketch's name for an LPG line that is a new cylinder, not a refill of the customer's own. */
+export const NEW_CYLINDER_LABEL: Text = { bn: 'নতুন সিলিন্ডার', en: 'New cylinder' }
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, Text> = {
   PENDING: { bn: 'অপেক্ষমাণ', en: 'Pending' },

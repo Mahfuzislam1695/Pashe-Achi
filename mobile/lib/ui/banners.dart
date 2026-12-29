@@ -19,7 +19,7 @@ Bilingual serviceBlurb(ServiceId service) => switch (service) {
   ServiceId.bazar => const Bilingual('বাজারের লিস্ট লিখে দিন, আমরা বাজার করে বাসায় পৌঁছে দেব।', 'Write your list; we do the shopping and bring it home.'),
   ServiceId.shifting => const Bilingual('গাড়ী, লেবার আর ফ্লোর বেছে নিন; দূরত্ব দেখে গাড়ী ভাড়া জানিয়ে দেব।', 'Pick a vehicle, labourers and floors; we price the vehicle by distance.'),
   ServiceId.medicine => const Bilingual('প্রেসক্রিপশন আপলোড করুন, ঔষুধ পৌঁছে যাবে আপনার ঠিকানায়।', 'Upload your prescription and we deliver the medicine.'),
-  ServiceId.lpg => const Bilingual('সিলিন্ডার রিফিল, রেগুলেটর ও পাইপ, নির্দিষ্ট দামে বাসায় পৌঁছে দিই।', 'Cylinder refills, regulators and pipes at fixed prices, brought to your home.'),
+  ServiceId.lpg => const Bilingual('গ্যাস রিফিল, নতুন সিলিন্ডার, রেগুলেটর ও পাইপ, নির্দিষ্ট দামে বাসায় পৌঁছে দিই।', 'Gas refills, new cylinders, regulators and pipes at fixed prices, brought to your home.'),
   ServiceId.parcel => const Bilingual('পণ্য এক ঠিকানা থেকে নিয়ে আরেক ঠিকানায় পৌঁছে দিই।', 'We collect a parcel from one address and deliver it to another.'),
 };
 

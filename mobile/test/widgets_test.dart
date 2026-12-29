@@ -92,18 +92,22 @@ class LpgApi extends Api {
   int price;
   final totals = <int>[];
 
+  /// The new cylinders of the last order.
+  List<(String, int)> cylinders = const [];
+
   @override
   Future<LpgProducts> lpgProducts() async => LpgProducts.fromJson({
     'gas': price == 0
         ? const []
         : [
-            {'id': 'igas', 'name': {'bn': 'আই গ্যাস', 'en': 'iGas'}, 'variants': [{'variety': '12 kg', 'price': price}]},
-            {'id': 'jamuna', 'name': {'bn': 'যমুনা গ্যাস', 'en': 'Jamuna Gas'}, 'variants': [{'variety': '15 kg', 'price': 1780}]},
+            {'id': 'igas', 'name': {'bn': 'আই গ্যাস', 'en': 'iGas'}, 'variants': [{'variety': '12 kg', 'price': price, 'cylinderPrice': price + 1400}]},
+            {'id': 'jamuna', 'name': {'bn': 'যমুনা গ্যাস', 'en': 'Jamuna Gas'}, 'variants': [{'variety': '15 kg', 'price': 1780, 'cylinderPrice': 3380}]},
           ],
     'accessories': price == 0
         ? const []
         : [
             {'id': 'regulator', 'name': {'bn': 'রেগুলেটর', 'en': 'Regulator'}, 'variants': [{'variety': null, 'price': 350}]},
+            {'id': 'pipe', 'name': {'bn': 'পাইপ', 'en': 'Pipe'}, 'variants': [{'variety': '5 ft', 'price': 107}, {'variety': '10 ft', 'price': 128}]},
           ],
   });
 
@@ -113,10 +117,14 @@ class LpgApi extends Api {
     required String contactMobile,
     String? deliveryOptionId,
     Schedule? schedule,
-    required List<({String productId, String? variety, int count})> items,
+    required List<({String productId, String? variety, int count, bool newCylinder})> items,
     required int total,
   }) async {
     totals.add(total);
+    cylinders = [
+      for (final item in items)
+        if (item.newCylinder) ('${item.productId} ${item.variety}', item.count),
+    ];
     price = 1500;
     throw ApiError(409, 'lpg.price_changed');
   }
@@ -524,7 +532,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Choose a gas'), findsNWidgets(2));
+    // Two gas rows and the new cylinder's; the fixed names are always there.
+    expect(find.text('Company or kg'), findsNWidgets(3));
+    for (final name in ['Regulator', 'New cylinder', 'Pipe']) {
+      expect(find.text(name), findsOneWidget);
+    }
     expect(find.text('Tk 80'), findsWidgets);
 
     Future<void> pick(Finder box, String choice) async {
@@ -534,18 +546,36 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await pick(find.text('Choose a gas').first, 'iGas = 12 kg');
+    await pick(find.text('Company or kg').first, 'iGas = 12 kg');
     await pick(find.text('1 pcs').first, '2 pcs');
     expect(find.text('৳2900'), findsOneWidget);
     expect(find.text('Tk 2980'), findsOneWidget);
     // The gas of the first row can't be chosen again in the second.
-    await tester.tap(find.text('Choose a gas'));
+    await tester.tap(find.text('Company or kg').first);
     await tester.pumpAndSettle();
-    expect(tester.widget<ListTile>(find.widgetWithText(ListTile, 'iGas = 12 kg')).enabled, isFalse);
-    await tester.tap(find.widgetWithText(ListTile, 'Jamuna Gas = 15 kg'));
+    expect(find.widgetWithText(ListTile, 'iGas = 12 kg'), findsNothing);
+    // Typing finds a gas, and the keyboard's button takes the only one left.
+    await tester.enterText(find.byType(TextField).last, 'xyz');
     await tester.pumpAndSettle();
-    await pick(find.text('0 pcs'), '1 pcs');
+    expect(find.text('Nothing with this name or kg'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'যমুনা ১৫');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('৳1780'), findsOneWidget);
+    // The regulator's price counts as soon as there is one.
+    await pick(find.text('0 pcs').first, '1 pcs');
     expect(find.text('Tk 5110'), findsOneWidget);
+    // A new cylinder: choosing the company and size fills 1 pcs and its price; Remove empties the row.
+    await pick(find.text('Company or kg'), 'Jamuna Gas = 15 kg');
+    expect(find.text('৳3380'), findsOneWidget);
+    expect(find.text('Tk 8490'), findsOneWidget);
+    await tester.tap(find.textContaining('Jamuna Gas = 15').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tk 5110'), findsOneWidget);
+    await pick(find.text('Company or kg'), 'iGas = 12 kg');
+    expect(find.text('Tk 7960'), findsOneWidget);
 
     await tester.tap(find.text('Confirm order'));
     await tester.pumpAndSettle();
@@ -556,13 +586,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm order'));
     await tester.pumpAndSettle();
-    expect(api.totals, [5230]);
+    expect(api.totals, [8080]);
+    expect(api.cylinders, [('igas 12 kg', 1)]);
     expect(find.text('The price has changed. Check the new bill, then order again.'), findsOneWidget);
     expect(find.text('৳3000'), findsOneWidget);
-    expect(find.text('Tk 5330'), findsOneWidget);
+    // Both of the changed prices: 2 × 50 more for the refills, 50 for the cylinder.
+    expect(find.text('Tk 8230'), findsOneWidget);
     await tester.tap(find.text('Confirm order'));
     await tester.pumpAndSettle();
-    expect(api.totals, [5230, 5330]);
+    expect(api.totals, [8080, 8230]);
   });
 
   testWidgets('LPG without prices yet says the list is coming', (tester) async {

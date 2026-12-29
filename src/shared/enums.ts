@@ -16,7 +16,7 @@ export const LIST_SERVICES = ['bazar', 'medicine', 'lpg'] as const satisfies rea
 export type ListService = (typeof LIST_SERVICES)[number]
 export const isListService = (service: ServiceId): service is ListService => (LIST_SERVICES as readonly ServiceId[]).includes(service)
 
-/** An LPG product: a gas refill (picked by brand and cylinder size) or an accessory (রেগুলেটর, নতুন সিলিন্ডার, পাইপ). */
+/** An LPG product: a gas refill (picked by brand and cylinder size) or an accessory (রেগুলেটর, পাইপ). A new cylinder is a gas's size at its other price, not a product. */
 export const LPG_KINDS = ['GAS', 'ACCESSORY'] as const
 export type LpgKind = (typeof LPG_KINDS)[number]
 

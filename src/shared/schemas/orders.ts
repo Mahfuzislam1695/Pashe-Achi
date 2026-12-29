@@ -110,10 +110,14 @@ export type CreateParcelOrderInput = z.infer<typeof createParcelOrderSchema>
 /** At most this many of one LPG item in a line. */
 export const MAX_LPG_COUNT = 20
 
-/** LPG: a product, its size when it has several (a ProductVariant's variety), and how many. */
+/**
+ * LPG: a product, its size when it has several (a ProductVariant's variety), and how many. A gas is a
+ * refill, or with `newCylinder` a new cylinder full of it (app 1.0.3 sends none).
+ */
 export const lpgItemSchema = z.object({
   productId: z.string({ error: 'lpg.items' }).min(1, { error: 'lpg.items' }).max(64, { error: 'lpg.items' }),
   variety: optionalText(80),
+  newCylinder: z.boolean({ error: 'lpg.items' }).optional(),
   count: z.number({ error: 'lpg.items' }).int({ error: 'lpg.items' }).min(1, { error: 'lpg.items' }).max(MAX_LPG_COUNT, { error: 'lpg.items' }),
 })
 

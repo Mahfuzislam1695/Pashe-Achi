@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
 import { ServiceBanner } from '@/customer/components/banner'
 import { DeliveryHoursNotice, EMPTY_SCHEDULE, ListDelivery } from '@/customer/components/delivery-schedule'
-import { type AccessoryRows, EMPTY_GAS, type GasRow, LpgTable, useLpgChoices } from '@/customer/components/lpg-table'
+import { type AccessoryRows, EMPTY_CYLINDER, EMPTY_GAS, type GasRow, LpgTable, useLpgChoices } from '@/customer/components/lpg-table'
 import { BillSummary, ConfirmButton, Field, FormError, LoadingNote, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft } from '@/customer/lib/drafts'
@@ -21,12 +21,13 @@ type LpgDraft = {
   deliveryOptionId: string | null
   schedule: ScheduleInput
   gas: GasRow[]
+  cylinder: GasRow
   accessories: AccessoryRows
 }
 const PRIORITY = FORM_ERROR_PRIORITY.lpg
 
 /**
- * LPG: gas refills and accessories at their exact prices, so the bill on the screen is the bill of
+ * LPG: gas refills, new cylinders and accessories at their exact prices, so the bill on the screen is the bill of
  * the order (no quote to wait for). The order carries that total; if staff changed a price meanwhile
  * the API refuses it, and usePlaceOrder loads the new prices for the customer to check.
  */
@@ -40,6 +41,7 @@ export function LpgScreen() {
     deliveryOptionId: null,
     schedule: EMPTY_SCHEDULE,
     gas: EMPTY_GAS,
+    cylinder: EMPTY_CYLINDER,
     accessories: {},
   }))
   const [showError, setShowError] = useState(false)
@@ -50,7 +52,8 @@ export function LpgScreen() {
     if (placeOrder.isError) placeOrder.reset()
   }
 
-  const { gas, accessories, rows, picks } = useLpgChoices(products.data, draft.gas, draft.accessories)
+  const { picks, ...table } = useLpgChoices(products.data, draft.gas, draft.cylinder, draft.accessories)
+  const { gas, cylinders, accessories } = table
   const deliveryOptions = catalog.deliveryOptions.lpg
   const delivery = pickDeliveryOption(deliveryOptions, draft.deliveryOptionId)
   const bill = calcLpg(
@@ -67,7 +70,7 @@ export function LpgScreen() {
       deliveryOptionId: delivery?.id,
       // An এখনই type needs no date or time: the order is for today, now.
       schedule: delivery?.asap ? undefined : draft.schedule,
-      items: picks.map(({ choice, count }) => ({ productId: choice.productId, variety: choice.variety ?? undefined, count })),
+      items: picks.map(({ choice, count }) => ({ productId: choice.productId, variety: choice.variety ?? undefined, count, ...(choice.newCylinder ? { newCylinder: true } : {}) })),
       total: bill.total,
     },
     PRIORITY,
@@ -78,7 +81,7 @@ export function LpgScreen() {
     if (!check.success) return setShowError(true)
     placeOrder.mutate(check.data, {
       onSuccess: () => {
-        setDraft(current => ({ ...current, place: fromMyLocation(user.location), deliveryOptionId: null, schedule: EMPTY_SCHEDULE, gas: EMPTY_GAS, accessories: {} }))
+        setDraft(current => ({ ...current, place: fromMyLocation(user.location), deliveryOptionId: null, schedule: EMPTY_SCHEDULE, gas: EMPTY_GAS, cylinder: EMPTY_CYLINDER, accessories: {} }))
         setShowError(false)
       },
     })
@@ -132,11 +135,11 @@ export function LpgScreen() {
     >
       <DeliveryHoursNotice service="lpg" windows={catalog.deliveryHours.lpg} />
       <LpgTable
-        gas={gas}
-        accessories={accessories}
-        rows={rows}
+        {...table}
+        cylinderRow={draft.cylinder}
         accessoryRows={draft.accessories}
         onGasRows={next => update({ gas: next })}
+        onCylinderRow={next => update({ cylinder: next })}
         onAccessoryRows={next => update({ accessories: next })}
       />
       {gas.length > 0 && (
@@ -144,7 +147,7 @@ export function LpgScreen() {
           <Info size={16} aria-hidden="true" />
           <span>
             {t('গ্যাসের দাম রিফিলের: ডেলিভারির সময় খালি সিলিন্ডার ফেরত দিতে হবে।', 'Gas prices are for a refill: hand back an empty cylinder at delivery.')}
-            {accessories.length > 0 && ` ${t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডারও নিন।', 'No empty cylinder? Add a new one too.')}`}
+            {cylinders.length > 0 && ` ${t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডার নিন, দাম গ্যাসসহ।', 'No empty cylinder? Take a new one; its price includes the gas.')}`}
           </span>
         </p>
       )}

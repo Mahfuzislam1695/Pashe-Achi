@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/i18n.dart';
+import '../../core/lpg.dart';
 import '../../core/models.dart';
 import '../../core/product_rows.dart';
 import '../../core/session.dart';
@@ -126,7 +127,7 @@ class ParcelDraft {
   );
 }
 
-/// A gas row of the LPG form: the choice's key (LpgChoice.key; '' before anything is chosen) and how many.
+/// A gas row of the LPG form, or the new-cylinder one: the choice's key (LpgChoice.key; '' before anything is chosen) and how many.
 typedef GasRow = ({String choice, int count});
 
 /// An accessory's row: the size chosen (null is the first one) and how many (0: not needed).
@@ -140,6 +141,7 @@ class LpgDraft {
     this.schedule = const Schedule(),
     // The sketch's first two gas rows.
     this.gas = const [(choice: '', count: 1), (choice: '', count: 1)],
+    this.cylinder = const (choice: '', count: 0),
     this.accessories = const {},
   });
 
@@ -151,22 +153,27 @@ class LpgDraft {
   final Schedule schedule;
   final List<GasRow> gas;
 
+  /// The sketch's fourth row, নতুন সিলিন্ডার: a company and size, at its own price.
+  final GasRow cylinder;
+
   /// By product id.
   final Map<String, AccessoryRow> accessories;
 
-  LpgDraft copyWith({Place? place, String? mobile, String? deliveryOptionId, Schedule? schedule, List<GasRow>? gas, Map<String, AccessoryRow>? accessories}) => LpgDraft(
+  LpgDraft copyWith({Place? place, String? mobile, String? deliveryOptionId, Schedule? schedule, List<GasRow>? gas, GasRow? cylinder, Map<String, AccessoryRow>? accessories}) => LpgDraft(
     place: place ?? this.place,
     mobile: mobile ?? this.mobile,
     deliveryOptionId: deliveryOptionId ?? this.deliveryOptionId,
     schedule: schedule ?? this.schedule,
     gas: gas ?? this.gas,
+    cylinder: cylinder ?? this.cylinder,
     accessories: accessories ?? this.accessories,
   );
 }
 
-/// One thing LPG sells: a product in one size, at its exact price.
+/// One thing LPG sells: a product in one size, at its exact price. A gas is a refill, or with
+/// [newCylinder] a new cylinder full of it.
 class LpgChoice {
-  const LpgChoice({required this.productId, required this.name, this.variety, required this.unitPrice});
+  const LpgChoice({required this.productId, required this.name, this.variety, required this.unitPrice, this.newCylinder = false, this.keywords});
 
   final String productId;
   final Bilingual name;
@@ -174,6 +181,11 @@ class LpgChoice {
   /// The size ("12 kg"); null for a product without sizes.
   final String? variety;
   final int unitPrice;
+  final bool newCylinder;
+  final String? keywords;
+
+  /// What the search reads (core/lpg.dart).
+  LpgSearchable get searchable => (names: [name.bn, name.en], keywords: keywords, size: variety);
 
   String get key => '$productId|${variety ?? ''}';
 
@@ -190,14 +202,21 @@ typedef LpgPick = ({LpgChoice choice, int count});
 /// What the LPG form sells now, and the lines the customer chose from it, at today's prices (the
 /// website's useLpgChoices). A choice staff took away counts as nothing.
 class LpgForm {
-  LpgForm._({required this.gas, required this.accessories, required this.rows, required this.picks});
+  LpgForm._({required this.gas, required this.cylinders, required this.cylinder, required this.cylinderCount, required this.accessories, required this.rows, required this.picks});
 
   factory LpgForm.of(LpgProducts products, LpgDraft draft) {
     List<LpgChoice> choicesOf(Product product) => [
       for (final size in product.variants)
-        if ((size.price ?? 0) > 0) LpgChoice(productId: product.id, name: product.name, variety: size.variety, unitPrice: size.price!),
+        if ((size.price ?? 0) > 0) LpgChoice(productId: product.id, name: product.name, variety: size.variety, unitPrice: size.price!, keywords: product.keywords),
     ];
     final gas = [for (final product in products.gas) ...choicesOf(product)];
+    final cylinders = [
+      for (final product in products.gas)
+        for (final size in product.variants)
+          if ((size.cylinderPrice ?? 0) > 0)
+            LpgChoice(productId: product.id, name: product.name, variety: size.variety, unitPrice: size.cylinderPrice!, newCylinder: true, keywords: product.keywords),
+    ];
+    final cylinder = cylinders.where((choice) => choice.key == draft.cylinder.choice).firstOrNull;
     final accessories = [
       for (final product in products.accessories)
         if (choicesOf(product) case final choices when choices.isNotEmpty)
@@ -213,19 +232,28 @@ class LpgForm {
     final rows = draft.gas.length > gas.length ? [...draft.gas.where(known), ...draft.gas.where((row) => !known(row))].take(gas.length).toList() : draft.gas;
     return LpgForm._(
       gas: gas,
+      cylinders: cylinders,
+      cylinder: cylinder,
+      cylinderCount: draft.cylinder.count,
       accessories: accessories,
       rows: rows,
       picks: [
         for (final row in rows)
           for (final choice in gas.where((choice) => choice.key == row.choice).take(1)) (choice: choice, count: row.count),
+        if (cylinder != null && draft.cylinder.count > 0) (choice: cylinder, count: draft.cylinder.count),
         for (final accessory in accessories)
           if (accessory.count > 0) (choice: accessory.chosen, count: accessory.count),
       ],
     );
   }
 
-  /// The gas rows' choices: every brand in every size.
+  /// The gas rows' choices: every company in every size.
   final List<LpgChoice> gas;
+
+  /// The new-cylinder row's: every size that is sold as one, the one chosen (null before that) and how many.
+  final List<LpgChoice> cylinders;
+  final LpgChoice? cylinder;
+  final int cylinderCount;
 
   /// One fixed row each: its sizes, the one chosen, and how many.
   final List<({List<LpgChoice> choices, LpgChoice chosen, int count})> accessories;

@@ -1,0 +1,49 @@
+{
+  "options": [
+    { "id": "igas-12", "names": ["আই গ্যাস", "iGas"], "keywords": "i gas, aygas, আইগ্যাস", "size": "12 kg" },
+    { "id": "igas-25", "names": ["আই গ্যাস", "iGas"], "keywords": "i gas, aygas, আইগ্যাস", "size": "25 kg" },
+    { "id": "jamuna-5.5", "names": ["যমুনা গ্যাস", "Jamuna Gas"], "keywords": "jomuna", "size": "5.5 kg" },
+    { "id": "jamuna-12", "names": ["যমুনা গ্যাস", "Jamuna Gas"], "keywords": "jomuna", "size": "12 kg" },
+    { "id": "jmi-12", "names": ["জেএমআই", "JMI"], "keywords": null, "size": "12 kg" },
+    { "id": "navana-33", "names": ["নাভানা", "Navana"], "keywords": "navana lpg", "size": "33 kg" },
+    { "id": "g-12", "names": ["জি গ্যাস", "G Gas"], "keywords": "energypac", "size": "12 kg" },
+    { "id": "green-12", "names": ["গ্রিন", "Green"], "keywords": null, "size": "12 kg" },
+    { "id": "euro-12", "names": ["ইউরো গ্যাস", "Euro Gas"], "keywords": null, "size": null }
+  ],
+  "search": [
+    { "query": "", "ids": ["igas-12", "igas-25", "jamuna-5.5", "jamuna-12", "jmi-12", "navana-33", "g-12", "green-12", "euro-12"] },
+    { "query": "আই", "ids": ["igas-12", "igas-25"] },
+    { "query": "আই গ্যাস", "ids": ["igas-12", "igas-25"] },
+    { "query": "আইগ্যাস", "ids": ["igas-12", "igas-25"] },
+    { "query": "IGAS", "ids": ["igas-12", "igas-25"] },
+    { "query": "i gas", "ids": ["igas-12", "igas-25"] },
+    { "query": "আই গ্যাস-১২ কেজি", "ids": ["igas-12"] },
+    { "query": "যমুনা", "ids": ["jamuna-5.5", "jamuna-12"] },
+    { "query": "jam", "ids": ["jamuna-5.5", "jamuna-12"] },
+    { "query": "jomuna 12", "ids": ["jamuna-12"] },
+    { "query": "যমুনা ৫.৫", "ids": ["jamuna-5.5"] },
+    { "query": "৩৩", "ids": ["navana-33"] },
+    { "query": "১২ কেজি", "ids": ["igas-12", "jamuna-12", "jmi-12", "g-12", "green-12"] },
+    { "query": "2", "ids": ["igas-25"] },
+    { "query": "জি গ্যাস", "ids": ["g-12"] },
+    { "query": "জে এম আই ১২", "ids": ["jmi-12"] },
+    { "query": "nav ana", "ids": ["navana-33"] },
+    { "query": "energypac", "ids": ["g-12"] },
+    { "query": "g gas", "ids": ["g-12", "green-12", "igas-12", "igas-25", "jamuna-5.5", "jamuna-12", "jmi-12", "navana-33", "euro-12"] },
+    { "query": "euro 12", "ids": [] },
+    { "query": "আলু", "ids": [] }
+  ],
+  "exact": [
+    { "query": "আই গ্যাস = 12 kg", "id": "igas-12" },
+    { "query": "আই গ্যাস-২৫কেজি", "id": "igas-25" },
+    { "query": "আই ১২", "id": "igas-12" },
+    { "query": "jamuna 5.5 KG", "id": "jamuna-5.5" },
+    { "query": "jomuna 12", "id": "jamuna-12" },
+    { "query": "যমুনা গ্যাস", "id": null },
+    { "query": "যমুনা 1", "id": null },
+    { "query": "12 kg", "id": null },
+    { "query": "euro gas", "id": "euro-12" },
+    { "query": "j m i 12kg", "id": "jmi-12" },
+    { "query": "", "id": null }
+  ]
+}

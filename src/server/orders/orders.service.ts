@@ -23,8 +23,10 @@ import {
   type ListService,
   type ListMyOrdersQuery,
   type ListOrdersQuery,
+  lpgCylinder,
   lpgLinePrice,
   lpgSize,
+  NEW_CYLINDER_LABEL,
   type OrderDetail,
   type OrderStatsDto,
   type OrderStatsQuery,
@@ -259,18 +261,28 @@ export class OrdersService {
     return this.placed(order)
   }
 
-  /** The LPG lines with their products' names, sizes and prices now, the products locked until the order is written. */
+  /**
+   * The LPG lines with their products' names, sizes and prices now, the products locked until the order
+   * is written. A new cylinder is a gas company's size at its cylinder price, saved under the sketch's
+   * name: "নতুন সিলিন্ডার", "আই গ্যাস 12 kg".
+   */
   private async lpgLines(tx: Prisma.TransactionClient, items: CreateLpgOrderInput['items']) {
     const ids = [...new Set(items.map(item => item.productId))]
     // By id, so two orders locking the same products never wait for each other in a circle.
     await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ANY(${ids}) ORDER BY id FOR SHARE`
     const products = await tx.product.findMany({
       where: { id: { in: ids }, service: 'lpg', isActive: true },
-      select: { id: true, nameBn: true, variants: { select: { variety: true, price: true } } },
+      select: { id: true, nameBn: true, lpgKind: true, variants: { select: { variety: true, price: true, cylinderPrice: true } } },
     })
     const byId = new Map(products.map(product => [product.id, product]))
     return items.map(item => {
       const product = byId.get(item.productId)
+      if (item.newCylinder) {
+        const cylinder = product?.lpgKind === 'GAS' ? lpgCylinder(product.variants, item.variety) : null
+        if (!product || !cylinder) throw AppException.conflict('lpg.unavailable')
+        const variety = [product.nameBn, cylinder.variety].filter(Boolean).join(' ')
+        return { productId: product.id, name: NEW_CYLINDER_LABEL.bn, variety, unitPrice: cylinder.cylinderPrice, count: item.count }
+      }
       const size = product && lpgSize(product.variants, item.variety)
       if (!size) throw AppException.conflict('lpg.unavailable')
       return { productId: product.id, name: product.nameBn, variety: size.variety, unitPrice: size.price, count: item.count }

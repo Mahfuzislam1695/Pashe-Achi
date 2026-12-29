@@ -320,7 +320,7 @@ class Api {
     required String contactMobile,
     String? deliveryOptionId,
     Schedule? schedule,
-    required List<({String productId, String? variety, int count})> items,
+    required List<({String productId, String? variety, int count, bool newCylinder})> items,
     required int total,
   }) => _send(
     'POST',
@@ -331,7 +331,7 @@ class Api {
       'contactMobile': contactMobile,
       'deliveryOptionId': ?deliveryOptionId,
       'schedule': ?schedule?.toJson(),
-      'items': [for (final item in items) {'productId': item.productId, 'variety': ?item.variety, 'count': item.count}],
+      'items': [for (final item in items) {'productId': item.productId, 'variety': ?item.variety, 'count': item.count, if (item.newCylinder) 'newCylinder': true}],
       'total': total,
     },
     parse: (d) => OrderDetail.fromJson(d as Json),

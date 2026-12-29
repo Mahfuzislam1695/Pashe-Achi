@@ -51,6 +51,7 @@ The project has one `package.json`, one `node_modules` and one `.env`, all in th
    npm run db:migrate
    npm run db:seed                # pricing, vehicles, support line, super admin
    npm run db:seed:demo           # optional demo customer 01811111111 / demo1234 with three orders
+   npm run db:seed:lpg            # the real LPG price list only; safe on the live site, never changes a price staff typed
    ```
 
 5. Start the server:

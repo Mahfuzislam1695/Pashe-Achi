@@ -162,7 +162,7 @@ void main() {
     final schedule = Schedule(date: isoDateInBd(), time: '09:30');
     final products = LpgProducts.fromJson({
       'gas': [
-        {'id': 'igas', 'service': 'lpg', 'lpgKind': 'GAS', 'name': {'bn': 'আই গ্যাস', 'en': 'iGas'}, 'variants': [{'variety': '12 kg', 'price': 1450}, {'variety': '35 kg', 'price': 4100}]},
+        {'id': 'igas', 'service': 'lpg', 'lpgKind': 'GAS', 'name': {'bn': 'আই গ্যাস', 'en': 'iGas'}, 'keywords': 'i gas', 'variants': [{'variety': '12 kg', 'price': 1450, 'cylinderPrice': 2850}, {'variety': '35 kg', 'price': 4100, 'cylinderPrice': null}]},
         {'id': 'jamuna', 'service': 'lpg', 'lpgKind': 'GAS', 'name': {'bn': 'যমুনা গ্যাস', 'en': 'Jamuna Gas'}, 'variants': [{'variety': '15 kg', 'price': 1780}]},
       ],
       'accessories': [
@@ -195,6 +195,19 @@ void main() {
       expect([for (final accessory in form.accessories) accessory.chosen.label(const L10n(Lang.en))], ['Regulator', 'Pipe = 3 m']);
       expect(lines(form), [('igas', '12 kg', 2), ('regulator', null, 1), ('pipe', '3 m', 2)]);
       expect(LpgForm.of(products, const LpgDraft()).picks, isEmpty);
+    });
+
+    test('a new cylinder is a company in a size at its own price, beside the same gas as a refill', () {
+      final form = LpgForm.of(products, const LpgDraft(gas: [(choice: 'igas|12 kg', count: 1)], cylinder: (choice: 'igas|12 kg', count: 2), accessories: {'regulator': (choice: null, count: 1)}));
+      // Only the sizes that have a new cylinder's price.
+      expect([for (final choice in form.cylinders) (choice.label(const L10n(Lang.bn)), choice.unitPrice)], [('আই গ্যাস = 12 kg', 2850)]);
+      expect([for (final pick in form.picks) (pick.choice.productId, pick.choice.unitPrice, pick.choice.newCylinder, pick.count)], [('igas', 1450, false, 1), ('igas', 2850, true, 2), ('regulator', 350, false, 1)]);
+      final (:names, :keywords, :size) = form.cylinders.single.searchable;
+      expect([...names, keywords, size], ['আই গ্যাস', 'iGas', 'i gas', '12 kg']);
+      // Not chosen, none wanted, or no longer sold: no line.
+      for (final row in const [(choice: '', count: 0), (choice: 'igas|12 kg', count: 0), (choice: 'igas|35 kg', count: 1)]) {
+        expect(LpgForm.of(products, LpgDraft(cylinder: row)).picks, isEmpty);
+      }
     });
 
     test('a gas staff took away leaves the bill, and what is billed stays on the screen', () {

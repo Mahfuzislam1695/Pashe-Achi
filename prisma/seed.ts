@@ -8,6 +8,7 @@
  * Everything it creates is also written to the history log, as done by the system.
  *
  * `npm run db:seed:demo` (or SEED_DEMO=true) also adds a realistic month of demo data: see seed-demo.ts.
+ * `npm run db:seed:lpg` does only one thing, for the live site too: the real LPG price list (seed-lpg.ts).
  */
 import 'dotenv/config'
 
@@ -30,6 +31,7 @@ import type { AuditActor } from '../src/server/audit/actor'
 import { type AuditEntry, toAuditRow } from '../src/server/audit/audit.mapper'
 import { PrismaClient } from '../src/server/generated/prisma/client'
 import { seedDemo } from './seed-demo'
+import { seedLpg } from './seed-lpg'
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) })
 
@@ -154,7 +156,13 @@ async function seedSuperAdmin() {
   console.log(`✔ super admin ${mobile}`)
 }
 
+async function seedLpgPrices() {
+  const { created, updated, untouched } = await prisma.$transaction(tx => seedLpg(tx, entry => tx.auditLog.create({ data: toAuditRow(entry) })), { timeout: 60_000 })
+  console.log(`✔ LPG price list: ${created} products added, ${updated} filled in, ${untouched} left as they are`)
+}
+
 async function main() {
+  if (process.argv.includes('--lpg')) return seedLpgPrices()
   await seedCatalog()
   await seedRoles()
   await seedSuperAdmin()

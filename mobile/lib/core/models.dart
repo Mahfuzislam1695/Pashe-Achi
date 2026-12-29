@@ -614,8 +614,9 @@ class CategoryProducts {
   final List<Product> products;
 }
 
-/// What the LPG form sells: gas refills by brand, each with its cylinder sizes, and the accessories
-/// (GET /products/lpg). Only products that are on, and only their sizes with a price.
+/// What the LPG form sells (GET /products/lpg): the gas companies with their sizes, each as a refill and,
+/// with a [ProductVariant.cylinderPrice], as a new cylinder; and the accessories. Only products that are
+/// on, and only their sizes with a price.
 class LpgProducts {
   const LpgProducts({required this.gas, required this.accessories});
 
@@ -669,12 +670,16 @@ class CursorPage<T> {
 /// One of a bazar product's varieties and its price (৳) for the product's quantity; null leaves it
 /// to staff. For LPG, one of its sizes and the exact price of one (src/shared/types.ts ProductVariantDto).
 class ProductVariant {
-  const ProductVariant({this.variety, this.price});
+  const ProductVariant({this.variety, this.price, this.cylinderPrice});
 
-  factory ProductVariant.fromJson(Json json) => ProductVariant(variety: _strOrNull(json['variety']), price: _intOrNull(json['price']));
+  factory ProductVariant.fromJson(Json json) =>
+      ProductVariant(variety: _strOrNull(json['variety']), price: _intOrNull(json['price']), cylinderPrice: _intOrNull(json['cylinderPrice']));
 
   final String? variety;
   final int? price;
+
+  /// An LPG gas: [price] is the refill's, and this a new cylinder's, full of gas; null when it isn't sold.
+  final int? cylinderPrice;
 
   /// Without its price, as a পাইকারি list shows it.
   ProductVariant get unpriced => ProductVariant(variety: variety);
@@ -686,7 +691,7 @@ class ProductVariant {
 /// (src/shared/types.ts ProductDto). A bazar product has varieties, each with an optional price for
 /// its usual quantity; the দর box shows the picked one's price times the amount (bazar_price.dart).
 class Product {
-  const Product({required this.id, required this.name, this.quantity, this.company, this.category, this.variants = const [], this.imageUrl});
+  const Product({required this.id, required this.name, this.quantity, this.company, this.category, this.variants = const [], this.imageUrl, this.keywords});
 
   factory Product.fromJson(Json json) {
     final variety = _strOrNull(json['variety']);
@@ -702,6 +707,7 @@ class Product {
           // A server from before varieties sends one variety and one price.
           : [if (variety != null || price != null) ProductVariant(variety: variety, price: price)],
       imageUrl: _strOrNull(json['imageUrl']),
+      keywords: _strOrNull(json['keywords']),
     );
   }
 
@@ -720,6 +726,9 @@ class Product {
 
   /// The picture staff uploaded: a path on the site, or null.
   final String? imageUrl;
+
+  /// LPG: other spellings its search also matches (never shown).
+  final String? keywords;
 
   /// The product as a পাইকারি list shows it: its prices are retail ones, so they are left out (staff
   /// send the price). Only for showing: the row a pick adds keeps the prices, for a খুচরা list.

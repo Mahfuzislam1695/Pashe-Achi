@@ -38,7 +38,7 @@ export function useServiceBlurbs(): Record<ServiceId, string> {
     shifting: t('গাড়ী, লেবার আর ফ্লোর বেছে নিন; দূরত্ব দেখে গাড়ী ভাড়া জানিয়ে দেব।', 'Pick a vehicle, labourers and floors; we price the vehicle by distance.'),
     medicine: t('প্রেসক্রিপশন আপলোড করুন, ঔষুধ পৌঁছে যাবে আপনার ঠিকানায়।', 'Upload your prescription and we deliver the medicine.'),
     parcel: t('পণ্য এক ঠিকানা থেকে নিয়ে আরেক ঠিকানায় পৌঁছে দিই।', 'We collect a parcel from one address and deliver it to another.'),
-    lpg: t('সিলিন্ডার রিফিল, রেগুলেটর ও পাইপ, নির্দিষ্ট দামে বাসায় পৌঁছে দিই।', 'Cylinder refills, regulators and pipes at fixed prices, brought to your home.'),
+    lpg: t('গ্যাস রিফিল, নতুন সিলিন্ডার, রেগুলেটর ও পাইপ, নির্দিষ্ট দামে বাসায় পৌঁছে দিই।', 'Gas refills, new cylinders, regulators and pipes at fixed prices, brought to your home.'),
   }
 }
 

@@ -429,10 +429,12 @@ export interface StaffStatsDto {
   byRole: { id: string; name: Text; isSystem: boolean; count: number }[]
 }
 
-/** One of a bazar product's varieties and its price (৳) for the product's `quantity`; null leaves it to staff. For LPG, a cylinder size and the exact price of one. */
+/** One of a bazar product's varieties and its price (৳) for the product's `quantity`; null leaves it to staff. For LPG, a size and the exact price of one. */
 export interface ProductVariantDto {
   variety: string | null
   price: number | null
+  /** LPG only. A gas's `price` is its refill's, and this a new cylinder's, full of gas; null when it isn't sold. */
+  cylinderPrice?: number | null
 }
 
 /**
@@ -485,12 +487,17 @@ export interface CategoryProductsDto {
   products: ProductDto[]
 }
 
+/** An LPG product, with the other spellings the form's own search also matches (never shown). */
+export interface LpgProductDto extends ProductDto {
+  keywords: string | null
+}
+
 /** GET /products/lpg: everything the LPG form sells, in staff's order; every variant has a price. */
 export interface LpgProductsDto {
-  /** Refills, picked by brand and cylinder size. */
-  gas: ProductDto[]
-  /** রেগুলেটর, নতুন সিলিন্ডার, পাইপ …, each with its own row. */
-  accessories: ProductDto[]
+  /** Gas companies and their sizes: refills, and new cylinders for the sizes with a `cylinderPrice`. */
+  gas: LpgProductDto[]
+  /** রেগুলেটর, পাইপ …, each with its own row. */
+  accessories: LpgProductDto[]
 }
 
 /** GET /admin/products/categories: the Home category tiles, for the product form and the list filter. */

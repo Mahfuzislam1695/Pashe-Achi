@@ -23,7 +23,9 @@ import { Client } from 'pg'
 import { io, type Socket } from 'socket.io-client'
 import request from 'supertest'
 
+import { seedLpg } from '../prisma/seed-lpg'
 import { AppModule } from '../src/server/app.module'
+import { toAuditRow } from '../src/server/audit/audit.mapper'
 import { configureApp } from '../src/server/bootstrap'
 import { ENV, type Env } from '../src/server/config/env'
 import { FCM_SENDER, FcmError, type FcmMessage, type FcmSender } from '../src/server/notifications/fcm.sender'
@@ -1507,6 +1509,46 @@ describe('Pashe Achi API (e2e)', () => {
       expect(await prisma.auditLog.count({ where: { userId: body.user.id, action: 'ORDER_CREATED' } })).toBe(0)
     })
 
+    it('sells a new cylinder of a gas company’s size at its own price, gas included', async () => {
+      const SIZES = [{ variety: '12 kg', price: 1450, cylinderPrice: 2850 }, { variety: '35 kg', price: 4100 }]
+      // Only a gas has new cylinders, and never for nothing.
+      await setPrice(regulator, [{ price: 350, cylinderPrice: 900 }]).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      await setPrice(igas, [{ variety: '12 kg', price: 1450, cylinderPrice: 0 }]).expect(400)
+      await admin.post(api('/admin/products')).send({ service: 'bazar', nameBn: 'সিলিন্ডারসহ', variants: [{ price: 10, cylinderPrice: 20 }] }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      await admin.patch(api(`/admin/products/${igas.id}`)).send({ keywords: 'i gas', variants: SIZES }).expect(200)
+      expect((await prisma.auditLog.findFirstOrThrow({ where: { entityId: igas.id, action: 'PRODUCT_UPDATED' }, orderBy: { createdAt: 'desc' } })).changes).toContainEqual({ field: 'variants', from: '12 kg ৳1450, 35 kg ৳4100', to: '12 kg ৳1450 (new cylinder ৳2850), 35 kg ৳4100' })
+
+      const { agent, body } = await signup('01712000205')
+      const form = (await agent.get(api('/products/lpg')).expect(200)).body as { gas: ProductDto[]; accessories: ProductDto[] }
+      expect(form.gas.find(product => product.id === igas.id)).toMatchObject({ keywords: 'i gas', variants: [SIZES[0], { variety: '35 kg', price: 4100, cylinderPrice: null }] })
+      expect(form.accessories.flatMap(product => product.variants).some(variant => 'cylinderPrice' in variant)).toBe(false)
+
+      // The same company and size, once as a refill (no flag, as app 1.0.3 sends it) and once new.
+      const refill = { productId: igas.id, variety: '12 kg', count: 1 }
+      const total = 1450 + 2 * 2850 + 80
+      const order = (await agent.post(api('/orders/lpg')).send(orderOf('01712000205', total, [refill, { ...refill, count: 2, newCylinder: true }])).expect(201)).body as OrderDetail
+      expect(order).toMatchObject({
+        summary: 'আই গ্যাস 12 kg × 1, নতুন সিলিন্ডার আই গ্যাস 12 kg × 2',
+        itemsTotal: 7150,
+        total,
+        items: [
+          { name: 'আই গ্যাস', variety: '12 kg', count: 1, unitPrice: 1450, price: 1450 },
+          { name: 'নতুন সিলিন্ডার', variety: 'আই গ্যাস 12 kg', count: 2, unitPrice: 2850, price: 5700 },
+        ],
+      })
+      expect(await prisma.orderItem.count({ where: { orderId: order.id, productId: igas.id } })).toBe(2)
+
+      // Refused, with nothing written: a price that has changed, a size not sold new, and what never is.
+      const refused = (items: object[], sum: number, code: string) => agent.post(api('/orders/lpg')).send(orderOf('01712000205', sum, items)).expect(409).expect(res => expect(res.body.code).toBe(code))
+      await setPrice(igas, [{ ...SIZES[0], cylinderPrice: 2900 }, SIZES[1]!]).expect(200)
+      await refused([{ ...refill, newCylinder: true }], 2930, 'lpg.price_changed')
+      await refused([{ ...refill, variety: '35 kg', newCylinder: true }], 4180, 'lpg.unavailable')
+      await refused([{ productId: regulator.id, count: 1, newCylinder: true }], 430, 'lpg.unavailable')
+      expect(await prisma.order.count({ where: { userId: body.user.id } })).toBe(1)
+      await expect(prisma.productVariant.updateMany({ where: { productId: igas.id }, data: { cylinderPrice: 0 } })).rejects.toThrow()
+      await setPrice(igas, [{ variety: '12 kg', price: 1450 }, { variety: '35 kg', price: 4100 }]).expect(200)
+    })
+
     it('holds the prices still while an order is written, and takes many orders at once', async () => {
       // A price change waits for an order that has read the price.
       const done: string[] = []
@@ -1553,6 +1595,41 @@ describe('Pashe Achi API (e2e)', () => {
       await expect(prisma.orderItem.update({ where: { id: line.id }, data: { unitPrice: null } })).rejects.toThrow()
       await expect(prisma.product.create({ data: { service: 'lpg', nameBn: 'ধরন নেই' } })).rejects.toThrow()
       await expect(prisma.product.create({ data: { service: 'bazar', nameBn: 'ধরন আছে', lpgKind: 'GAS' } })).rejects.toThrow()
+    })
+
+    it('fills the live price list once (db:seed:lpg), keeping every price staff typed', async () => {
+      await prisma.product.deleteMany()
+      const seed = () => prisma.$transaction(tx => seedLpg(tx, entry => tx.auditLog.create({ data: toAuditRow(entry) })))
+      const sizesOf = async (nameBn: string) =>
+        (await prisma.product.findFirstOrThrow({ where: { nameBn }, include: { variants: { orderBy: { position: 'asc' } } } })).variants.map(size => [size.variety, size.price, size.cylinderPrice])
+      // As the migrations leave it: on sale only once priced. And a company staff made and priced themselves, one they switched off, and their own regulator.
+      await prisma.product.create({ data: { id: 'lpg_jamuna', service: 'lpg', lpgKind: 'GAS', nameBn: 'যমুনা গ্যাস', isActive: false, variants: { create: [{ position: 0, variety: '15 kg' }] } } })
+      await addProduct({ nameBn: 'ওমেরা গ্যাস', lpgKind: 'GAS', variants: [{ variety: '45 kg', price: 8100 }, { variety: '12 KG', price: 2199, cylinderPrice: 3333 }] })
+      await addProduct({ nameBn: 'সান', lpgKind: 'GAS', isActive: false, variants: [{ variety: '12 kg', price: 2100 }] })
+      await addProduct({ nameBn: 'রেগুলেটর', lpgKind: 'ACCESSORY', variants: [{ price: 350 }] })
+
+      expect(await seed()).toEqual({ created: 20, updated: 3, untouched: 1 })
+      // The client's own prices, and BERC's for the rest; a new cylinder is the refill and Omera's extra.
+      expect(await sizesOf('আই গ্যাস')).toEqual([['12 kg', 2250, 3650], ['25 kg', 4600, 6900]])
+      expect(await sizesOf('যমুনা গ্যাস')).toEqual([['5.5 kg', 979, 1979], ['12 kg', 2320, 3720], ['15 kg', 2669, 4269], ['35 kg', 6227, 8727], ['45 kg', 8006, 11306]])
+      expect(await sizesOf('ওমেরা গ্যাস')).toEqual([['45 kg', 8100, 11400], ['12 KG', 2199, 3333], ['5.5 kg', 979, 1979], ['25 kg', 4448, 6748], ['35 kg', 6227, 8727]])
+      expect(await sizesOf('রেগুলেটর')).toEqual([[null, 350, null]])
+      expect(await sizesOf('পাইপ')).toEqual([['5 ft', 107, null], ['10 ft', 128, null]])
+      expect((await prisma.product.findMany({ where: { isActive: false } })).map(product => product.nameBn)).toEqual(['সান'])
+      expect(await prisma.product.count()).toBe(24)
+      expect(await prisma.auditLog.count({ where: { actorType: 'SYSTEM', entityType: 'PRODUCT' } })).toBe(23)
+
+      // Again, after staff changed a price, stopped selling a new cylinder and deleted a company: nothing comes back.
+      const igasId = (await prisma.product.findFirstOrThrow({ where: { nameBn: 'আই গ্যাস' } })).id
+      await admin.patch(api(`/admin/products/${igasId}`)).send({ variants: [{ variety: '12 kg', price: 2300 }] }).expect(200)
+      await admin.delete(api('/admin/products/lpg_teer')).expect(204)
+      expect(await seed()).toEqual({ created: 0, updated: 0, untouched: 24 })
+      expect(await sizesOf('আই গ্যাস')).toEqual([['12 kg', 2300, null]])
+      expect(await prisma.product.count()).toBe(23)
+      // And the form sells it.
+      const { agent } = await signup('01712000206')
+      const form = (await agent.get(api('/products/lpg')).expect(200)).body as { gas: ProductDto[]; accessories: ProductDto[] }
+      expect([form.gas.length, form.accessories.length]).toEqual([20, 2])
     })
   })
 

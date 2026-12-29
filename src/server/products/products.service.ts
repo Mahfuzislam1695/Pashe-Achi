@@ -33,6 +33,7 @@ import { toHomeCategoryDto } from '../home/home.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { checkImage } from '../uploads/image-file'
 import { StorageService } from '../uploads/storage.service'
+import { variantsText } from './variants-text'
 
 const FIELDS = ['nameBn', 'nameEn', 'lpgKind', 'quantity', 'company', 'category', 'keywords', 'isActive', 'sortOrder'] as const satisfies readonly (keyof Product)[]
 
@@ -55,10 +56,12 @@ const blankToNull = (value: string | null | undefined) => value?.trim() || null
 /** The picture's path on this origin, versioned so a replaced one is never cached. */
 const productImage = (product: Product) => (product.imageKey ? `/${API_PREFIX}/products/${product.id}/image?v=${product.imageUpdatedAt?.getTime() ?? 0}` : null)
 
-const toVariantDto = (variant: Pick<ProductVariant, 'variety' | 'price'>): ProductVariantDto => ({ variety: variant.variety, price: variant.price })
+const toVariantDto = (variant: ProductVariant): ProductVariantDto => ({ variety: variant.variety, price: variant.price })
+/** An LPG gas's size, with the price of a new cylinder of it. */
+const toGasSizeDto = (variant: ProductVariant): ProductVariantDto => ({ ...toVariantDto(variant), cylinderPrice: variant.cylinderPrice })
 
 export const toProductDto = (product: ProductWithVariants): ProductDto => {
-  const variants = product.variants.map(toVariantDto)
+  const variants = product.variants.map(product.lpgKind === 'GAS' ? toGasSizeDto : toVariantDto)
   return {
     id: product.id,
     service: product.service as ListService,
@@ -91,10 +94,6 @@ const toAdminProductDto = (product: ProductRow): AdminProductDto => ({
 
 /** "Fresh market: আলু": the history log's name for a product. */
 const productLabel = (product: Pick<Product, 'service' | 'nameBn'>) => `${SERVICE_LABELS[product.service].en}: ${product.nameBn}`
-
-/** "পুকুরের ৳345, নদীর ৳480": the varieties as the history log shows them; null for none. */
-const variantsText = (variants: readonly Pick<ProductVariant, 'variety' | 'price'>[]) =>
-  variants.map(variant => [variant.variety, variant.price === null ? null : `৳${variant.price}`].filter(Boolean).join(' ')).join(', ') || null
 
 /** The varieties' change, as one history field, when the list (names, prices or order) changed. */
 function variantsChange(before: ProductWithVariants | null, after: ProductWithVariants): AuditChange[] {
@@ -159,7 +158,7 @@ const productData = (input: UpdateProductInput) => ({
 
 /** The varieties a write sends, in the order sent; a blank variety is stored as null. */
 const variantRows = (variants: NonNullable<UpdateProductInput['variants']>) =>
-  variants.map((variant, position) => ({ position, variety: blankToNull(variant.variety), price: variant.price ?? null }))
+  variants.map((variant, position) => ({ position, variety: blankToNull(variant.variety), price: variant.price ?? null, cylinderPrice: variant.cylinderPrice ?? null }))
 
 /** A second product with the same Bangla name in the service (the unique index). */
 const isNameTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
@@ -218,7 +217,7 @@ export class ProductsService {
   /** Everything the LPG form sells, in staff's order: one indexed query for the products and one for all their sizes. */
   async lpg(): Promise<LpgProductsDto> {
     const rows = await this.prisma.product.findMany({ where: { service: 'lpg', isActive: true }, include: WITH_VARIANTS, orderBy: [...IN_ORDER], take: CATEGORY_LIMIT })
-    const products = rows.map(toProductDto)
+    const products = rows.map(row => ({ ...toProductDto(row), keywords: row.keywords }))
     return { gas: products.filter(product => product.lpgKind === 'GAS'), accessories: products.filter(product => product.lpgKind === 'ACCESSORY') }
   }
 
@@ -256,7 +255,7 @@ export class ProductsService {
       checkLpgKind(input.service, input.lpgKind, true)
       await checkCategory(tx, input.service, input.homeCategoryId)
       const created = await tx.product.create({ data: { service: input.service, nameBn: input.nameBn, ...productData(input), ...(input.variants ? { variants: { create: variantRows(input.variants) } } : {}) }, include: WITH_CATEGORY })
-      checkPriced(created)
+      checkSizes(created)
       await this.audit.record({
         action: 'PRODUCT_CREATED',
         actor,
@@ -286,7 +285,7 @@ export class ProductsService {
         },
         include: WITH_CATEGORY,
       })
-      checkPriced(updated)
+      checkSizes(updated)
       const changes = [...diffChanges(before, updated, FIELDS), ...variantsChange(before, updated), ...categoryChange(before, updated)]
       if (changes.length) {
         await this.audit.record({ action: 'PRODUCT_UPDATED', actor, entity: { type: 'PRODUCT', id, label: productLabel(updated) }, changes, meta: { service: updated.service } }, tx)
@@ -395,8 +394,12 @@ function checkLpgKind(service: ServiceId, lpgKind: UpdateProductInput['lpgKind']
   if (service === 'lpg' ? creating && !lpgKind : lpgKind !== undefined) throw AppException.badRequest('field.invalid')
 }
 
-/** LPG is billed at these prices with no quote, so a product can be on only while every size has one. */
-function checkPriced(product: ProductWithVariants) {
+/**
+ * Only an LPG gas's sizes come as a new cylinder too. LPG is billed at these prices with no quote, so a
+ * product can be on only while every size has one (a new cylinder's may be missing: it isn't sold then).
+ */
+function checkSizes(product: ProductWithVariants) {
+  if (product.lpgKind !== 'GAS' && product.variants.some(variant => variant.cylinderPrice !== null)) throw AppException.badRequest('field.invalid')
   if (product.service !== 'lpg' || !product.isActive) return
   if (!product.variants.length || product.variants.some(variant => !variant.price)) throw AppException.badRequest('product.price_required')
 }

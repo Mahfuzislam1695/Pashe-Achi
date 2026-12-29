@@ -9,14 +9,15 @@ import { amount, optionalText, pageQuery, requiredText } from './common'
 // with an optional price for its usual quantity: the দর box shows the picked variety's price times
 // the amount (bazar-price.ts), and the order line starts from it. Staff still confirm every line in
 // the quote. Medicine products have no varieties. LPG products are what the LPG form sells: their
-// varieties are the cylinder sizes, and those prices are exact, so staff confirm nothing.
+// varieties are the sizes, and those prices are exact, so staff confirm nothing. A gas company's size
+// has a refill price and, when it sells one, a new cylinder's.
 
 /** At most this many varieties per product. */
 export const MAX_PRODUCT_VARIANTS = 12
 
-/** A variety and its price (৳) for the product's quantity; one of the two is needed. */
+/** A variety and its price (৳) for the product's quantity; one of the two is needed. An LPG gas's size may also have the price of a new cylinder with gas (any other product with one is `field.invalid`). */
 export const productVariantSchema = z
-  .object({ variety: optionalText(80), price: amount().nullable().optional() })
+  .object({ variety: optionalText(80), price: amount().nullable().optional(), cylinderPrice: amount().min(1, { error: 'field.invalid' }).nullable().optional() })
   .refine(variant => !!variant.variety || (variant.price !== undefined && variant.price !== null), { error: 'field.invalid' })
 
 const productVariants = z

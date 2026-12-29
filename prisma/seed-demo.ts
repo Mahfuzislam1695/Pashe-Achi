@@ -10,8 +10,8 @@
  * - Bazar, medicine and shifting orders follow the quote flow: placed without prices, priced by
  *   staff (QUOTED, sometimes with a higher delivery charge for a far address; shifting gets its
  *   vehicle rent by distance), then confirmed by the customer (BOOKED); some still wait for a price
- *   or a confirm. LPG orders are placed at exact prices: the LPG products that still have none get
- *   demo prices and are switched on, so the LPG form works too.
+ *   or a confirm. LPG orders are placed at exact prices, from the real price list (seed-lpg.ts), which
+ *   is set up first where it is missing.
  * - Admin sign-ins (and two failed ones), points, a blocked customer, a profile change, the demo
  *   customer's two saved map locations (with pins on his orders), an announcement and two running
  *   offers (আজকের অফার), all in the history log.
@@ -34,6 +34,7 @@ import {
   LIST_SERVICES,
   type ListService,
   lpgLinePrice,
+  NEW_CYLINDER_LABEL,
   type OrderStatus,
   type Pricing,
   type ServiceId,
@@ -45,6 +46,7 @@ import { type AuditEntry, toAuditRow } from '../src/server/audit/audit.mapper'
 import type { Admin, Prisma, PrismaClient, Vehicle } from '../src/server/generated/prisma/client'
 import { customerCancelledContent, customerConfirmedContent, offerContent, orderCreatedContent, quotedContent, statusChangedContent } from '../src/server/notifications/notification.content'
 import { type NotificationContent, toNotificationRow } from '../src/server/notifications/notification.mapper'
+import { seedLpg } from './seed-lpg'
 
 const DEMO_PASSWORD = 'demo1234'
 const DEMO_CUSTOMER_MOBILE = '01811111111'
@@ -172,9 +174,7 @@ const MEDICINES = [
   { name: 'Calbo-D', company: 'Square', category: 'ক্যালসিয়াম', price: 110 },
 ]
 
-/** Demo prices for the LPG products the lpg_orders migration makes (they start switched off, without one). */
-const LPG_DEMO_PRICES: Record<string, number> = { lpg_igas: 1450, lpg_jamuna: 1780, lpg_regulator: 350, lpg_new_cylinder: 2600, lpg_pipe: 180 }
-/** What the demo's LPG orders choose from: the priced sizes of the products that are on (set in seedDemo). */
+/** What the demo's LPG orders choose from: the priced sizes of the products that are on, and new cylinders of the first company (set in seedDemo). */
 type LpgStock = { productId: string; name: string; variety: string | null; unitPrice: number; gas: boolean }
 let lpgStock: LpgStock[] = []
 
@@ -646,27 +646,16 @@ export async function seedDemo(prisma: PrismaClient) {
         at: bdAt(dayAgo(rahim.joined - 1), 21, 5),
       })
 
-      // LPG: the products that still have no price get a demo one and go on sale, then the stock is read.
-      for (const product of await tx.product.findMany({ where: { id: { in: Object.keys(LPG_DEMO_PRICES) }, service: 'lpg', isActive: false }, include: { variants: { orderBy: { position: 'asc' } } } })) {
-        if (product.variants.some(variant => variant.price)) continue
-        const variety = product.variants[0]?.variety ?? null
-        const price = LPG_DEMO_PRICES[product.id]!
-        await tx.product.update({ where: { id: product.id }, data: { isActive: true, variants: { deleteMany: {}, create: [{ position: 0, variety, price }] } } })
-        audit.push({
-          action: 'PRODUCT_UPDATED',
-          actor: staff.manager,
-          entity: { type: 'PRODUCT', id: product.id, label: product.nameBn },
-          changes: [
-            { field: 'isActive', from: false, to: true },
-            { field: 'variants', from: variety, to: [variety, `৳${price}`].filter(Boolean).join(' ') },
-          ],
-          at: later(opened, 120, 180),
-        })
-      }
+      // LPG: the real price list where it is missing, then the stock is read.
+      await seedLpg(tx, entry => audit.push({ ...entry, at: later(opened, 120, 180) }))
       const lpgProducts = await tx.product.findMany({ where: { service: 'lpg', isActive: true }, include: { variants: { orderBy: { position: 'asc' } } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] })
       lpgStock = lpgProducts.flatMap(product =>
         product.variants.flatMap(({ variety, price }) => (price ? [{ productId: product.id, name: product.nameBn, variety, unitPrice: price, gas: product.lpgKind === 'GAS' }] : [])),
       )
+      const firstGas = lpgProducts.find(product => product.lpgKind === 'GAS')
+      for (const { variety, cylinderPrice } of firstGas?.variants ?? []) {
+        if (cylinderPrice) lpgStock.push({ productId: firstGas!.id, name: NEW_CYLINDER_LABEL.bn, variety: [firstGas!.nameBn, variety].filter(Boolean).join(' '), unitPrice: cylinderPrice, gas: false })
+      }
 
       // A month of orders, placed in time order so the order numbers rise with the dates.
       const regulars = (daysAgo: number) => customers.filter(customer => customer.weight > 0 && (customer.mobile !== '01411000007' || daysAgo > BLOCKED_DAYS_AGO))

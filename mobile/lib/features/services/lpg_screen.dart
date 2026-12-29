@@ -7,6 +7,7 @@ import '../../core/data.dart';
 import '../../core/domain.dart';
 import '../../core/format.dart';
 import '../../core/i18n.dart';
+import '../../core/lpg.dart';
 import '../../core/messages.dart';
 import '../../core/models.dart';
 import '../../core/pricing.dart';
@@ -20,7 +21,7 @@ import '../../ui/widgets.dart';
 import 'drafts.dart';
 import 'service_frame.dart';
 
-/// LPG (the website's features/lpg.tsx): gas refills and accessories at their exact prices, so the
+/// LPG (the website's features/lpg.tsx): gas refills, new cylinders and accessories at their exact prices, so the
 /// bill on the screen is the bill of the order (no quote to wait for). The order carries that total;
 /// if staff changed a price meanwhile the server refuses it, and the new prices load for the customer
 /// to check.
@@ -76,7 +77,7 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
             deliveryOptionId: delivery?.id,
             // An এখনই type takes no date or time: the order is for today, now.
             schedule: (delivery?.asap ?? false) ? null : draft.schedule,
-            items: [for (final pick in form.picks) (productId: pick.choice.productId, variety: pick.choice.variety, count: pick.count)],
+            items: [for (final pick in form.picks) (productId: pick.choice.productId, variety: pick.choice.variety, count: pick.count, newCylinder: pick.choice.newCylinder)],
             total: _bill(catalog, form, delivery).total,
           );
       // A fresh list; the mobile number stays.
@@ -153,6 +154,7 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
         LpgTable(
           form: form,
           onGas: (rows) => _update(draft.copyWith(gas: rows)),
+          onCylinder: (row) => _update(draft.copyWith(cylinder: row)),
           onAccessory: (id, row) => _update(draft.copyWith(accessories: {...draft.accessories, id: row})),
         ),
         if (form.gas.isNotEmpty) ...[
@@ -162,7 +164,7 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
             tone: NoteTone.green,
             text: [
               l.t('গ্যাসের দাম রিফিলের: ডেলিভারির সময় খালি সিলিন্ডার ফেরত দিতে হবে।', 'Gas prices are for a refill: hand back an empty cylinder at delivery.'),
-              if (form.accessories.isNotEmpty) l.t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডারও নিন।', 'No empty cylinder? Add a new one too.'),
+              if (form.cylinders.isNotEmpty) l.t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডার নিন, দাম গ্যাসসহ।', 'No empty cylinder? Take a new one; its price includes the gas.'),
             ].join(' '),
           ),
         ],
@@ -213,15 +215,18 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
 /// "2 pcs" in Bangla too, as the owner's sketch has it.
 String _pieces(int count) => '$count pcs';
 
-/// The LPG order as the owner sketched it (the website's components/lpg-table.tsx): LPG নির্বাচন করুন ·
-/// সংখ্যা · গ্যাসের মূল্য, numbered in one list. First the gas rows (a brand and size, each at most
-/// once; "add more" for the next), then one fixed row per accessory. Prices are the products' own and
-/// are never typed: a row shows its price for the count, or the price of one while the count is 0.
+/// The LPG order as the owner sketched it (the website's components/lpg-table.tsx): LPG নির্বাচন ·
+/// সংখ্যা · গ্যাসের মূল্য, numbered in one list. First the gas rows (a company and size from the search
+/// sheet, each at most once; "add more" for the next), then the fixed rows, their names always printed:
+/// the first accessory (রেগুলেটর), নতুন সিলিন্ডার (a company and size too, at its own price) and the
+/// other accessories (পাইপ). Prices are the products' own and are never typed: a row shows its price for
+/// the count, or the price of one while the count is 0.
 class LpgTable extends ConsumerWidget {
-  const LpgTable({super.key, required this.form, required this.onGas, required this.onAccessory});
+  const LpgTable({super.key, required this.form, required this.onGas, required this.onCylinder, required this.onAccessory});
 
   final LpgForm form;
   final ValueChanged<List<GasRow>> onGas;
+  final ValueChanged<GasRow> onCylinder;
   final void Function(String productId, AccessoryRow row) onAccessory;
 
   static const _numberWidth = 22.0;
@@ -234,7 +239,8 @@ class LpgTable extends ConsumerWidget {
     final tone = ServiceTone.of(ServiceId.lpg);
     final rows = form.rows;
     final countLabel = l.t('সংখ্যা', 'Quantity');
-    final chooseLabel = l.t('LPG নির্বাচন করুন', 'Choose LPG');
+    final chooseLabel = l.t('LPG নির্বাচন', 'Choose LPG');
+    final placeholder = l.t('কোম্পানি বা কেজি', 'Company or kg');
 
     Widget line({required Widget number, required Widget item, required Widget count, required Widget price}) => Row(
       children: [
@@ -259,16 +265,16 @@ class LpgTable extends ConsumerWidget {
 
     Future<void> chooseGas(int index) async {
       final taken = {for (final (i, row) in rows.indexed) if (i != index) row.choice};
-      final picked = await _pick<String>(
-        context,
-        title: chooseLabel,
-        current: form.chosenIn(rows[index])?.key,
-        options: [
-          // One row per gas: the count is there for more of the same.
-          for (final choice in form.gas) (value: choice.key, label: choice.label(l), hint: '৳${choice.unitPrice}', enabled: !taken.contains(choice.key)),
-        ],
-      );
-      if (picked != null) onGas([for (final (i, row) in rows.indexed) i == index ? (choice: picked, count: row.count) : row]);
+      // One row per gas: the count is there for more of the same.
+      final picked = await _pickGas(context, title: chooseLabel, current: form.chosenIn(rows[index]), options: [for (final choice in form.gas) if (!taken.contains(choice.key)) choice]);
+      if (picked != null) onGas([for (final (i, row) in rows.indexed) i == index ? (choice: picked, count: picked.isEmpty ? 1 : row.count) : row]);
+    }
+
+    Future<void> chooseCylinder() async {
+      final picked = await _pickGas(context, title: l.text(newCylinderLabel), current: form.cylinder, options: form.cylinders);
+      if (picked == null) return;
+      // Choosing one means one is wanted: its price shows at once.
+      onCylinder((choice: picked, count: picked.isEmpty ? 0 : (form.cylinderCount > 0 ? form.cylinderCount : 1)));
     }
 
     Future<int?> chooseCount(LpgChoice choice, int current, {required int from}) => _pick<int>(
@@ -287,7 +293,7 @@ class LpgTable extends ConsumerWidget {
         index,
         item: _PickBox(
           label: '$chooseLabel ${l.rowNumber(index)}',
-          text: choice?.boxLabel(l) ?? l.t('গ্যাস বাছুন', 'Choose a gas'),
+          text: choice?.boxLabel(l) ?? placeholder,
           muted: choice == null,
           onTap: () => chooseGas(index),
         ),
@@ -306,31 +312,55 @@ class LpgTable extends ConsumerWidget {
       );
     }
 
-    Widget accessoryRow(int index) {
-      final (:choices, :chosen, :count) = form.accessories[index];
-      final number = rows.length + index;
-      final name = chosen.boxLabel(l);
+    Widget cylinderRow(int number) {
+      final choice = form.cylinder;
+      final name = l.text(newCylinderLabel);
+      final count = form.cylinderCount;
       return numbered(
         number,
-        item: choices.length > 1
-            ? _PickBox(
-                label: '${l.t('সাইজ', 'Size')} ${l.rowNumber(number)}',
-                text: name,
-                onTap: () async {
-                  final picked = await _pick<String>(
-                    context,
-                    title: l.text(chosen.name),
-                    current: chosen.key,
-                    options: [for (final choice in choices) (value: choice.key, label: choice.label(l), hint: '৳${choice.unitPrice}', enabled: true)],
-                  );
-                  if (picked != null) onAccessory(chosen.productId, (choice: picked, count: count));
+        item: _FixedBox(
+          name: name,
+          child: _PickBox(label: name, text: choice?.boxLabel(l) ?? placeholder, muted: choice == null, onTap: chooseCylinder),
+        ),
+        count: _PickBox(
+          label: '$name, $countLabel',
+          text: choice == null ? 'pcs' : _pieces(count),
+          muted: choice == null || count == 0,
+          onTap: choice == null
+              ? null
+              : () async {
+                  final picked = await chooseCount(choice, count, from: 0);
+                  if (picked != null) onCylinder((choice: choice.key, count: picked));
                 },
-              )
-            : _Box(
-                color: Kf.surface2,
-                border: Kf.line,
-                child: Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Kf.navy, height: 1.3)),
-              ),
+        ),
+        price: _PriceBox(unitPrice: choice?.unitPrice, count: count),
+      );
+    }
+
+    Widget accessoryRow(int index, int number) {
+      final (:choices, :chosen, :count) = form.accessories[index];
+      final name = l.text(chosen.name);
+      return numbered(
+        number,
+        item: _FixedBox(
+          name: name,
+          detail: choices.length > 1 ? null : chosen.variety,
+          child: choices.length > 1
+              ? _PickBox(
+                  label: '$name, ${l.t('সাইজ', 'size')}',
+                  text: '${chosen.variety ?? name} · ৳${chosen.unitPrice}',
+                  onTap: () async {
+                    final picked = await _pick<String>(
+                      context,
+                      title: name,
+                      current: chosen.key,
+                      options: [for (final choice in choices) (value: choice.key, label: choice.variety ?? name, hint: '৳${choice.unitPrice}', enabled: true)],
+                    );
+                    if (picked != null) onAccessory(chosen.productId, (choice: picked, count: count));
+                  },
+                )
+              : null,
+        ),
         count: _PickBox(
           label: '$name, $countLabel',
           text: _pieces(count),
@@ -364,7 +394,10 @@ class LpgTable extends ConsumerWidget {
               label: Text(l.t('আরো এড করুন', 'Add more')),
             ),
           ),
-        for (var i = 0; i < form.accessories.length; i++) accessoryRow(i),
+        // The sketch's order: রেগুলেটর, নতুন সিলিন্ডার, পাইপ.
+        if (form.accessories.isNotEmpty) accessoryRow(0, rows.length),
+        if (form.cylinders.isNotEmpty) cylinderRow(rows.length + (form.accessories.isEmpty ? 0 : 1)),
+        for (var i = 1; i < form.accessories.length; i++) accessoryRow(i, rows.length + i + (form.cylinders.isEmpty ? 0 : 1)),
       ],
     );
   }
@@ -388,6 +421,48 @@ class _Box extends StatelessWidget {
     decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(10), border: Border.all(color: border)),
     child: child,
   );
+}
+
+/// A fixed row's box: its name is always printed (owner's request), with its one size beside it or a
+/// choice under it.
+class _FixedBox extends StatelessWidget {
+  const _FixedBox({required this.name, this.detail, this.child});
+
+  final String name;
+  final String? detail;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = Text.rich(
+      TextSpan(
+        text: name,
+        children: [
+          if (detail != null)
+            TextSpan(
+              text: '  ${detail!.replaceAll(' ', '\u00A0')}',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Kf.muted),
+            ),
+        ],
+      ),
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Kf.navy, height: 1.3),
+    );
+    return _Box(
+      color: Kf.surface2,
+      border: Kf.line,
+      padding: child == null ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6) : const EdgeInsets.all(5),
+      child: child == null
+          ? title
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 4), child: title),
+                child!,
+              ],
+            ),
+    );
+  }
 }
 
 /// A box that opens a sheet of choices.
@@ -462,6 +537,117 @@ class _PriceBox extends ConsumerWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(text, style: TextStyle(fontSize: 13, fontWeight: chosen ? FontWeight.w700 : FontWeight.w500, color: chosen ? tone.ink : Kf.muted)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The search sheet of the gas and new-cylinder rows (owner's request: like রুই মাছ, writing it brings
+/// the price): type a company or the kg in either language, and tap one of the list, each with its price.
+/// The choice's key; '' to empty the row; null when it is closed without choosing.
+Future<String?> _pickGas(BuildContext context, {required String title, required LpgChoice? current, required List<LpgChoice> options}) => showModalBottomSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  builder: (context) => _GasSheet(title: title, current: current, options: options),
+);
+
+class _GasSheet extends ConsumerStatefulWidget {
+  const _GasSheet({required this.title, required this.current, required this.options});
+
+  final String title;
+  final LpgChoice? current;
+  final List<LpgChoice> options;
+
+  @override
+  ConsumerState<_GasSheet> createState() => _GasSheetState();
+}
+
+class _GasSheetState extends ConsumerState<_GasSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final l = ref.watch(l10nProvider);
+    List<LpgChoice> search(String query) => searchLpg(widget.options, query, (choice) => choice.searchable);
+    final found = search(_query);
+    final media = MediaQuery.of(context);
+    return Padding(
+      // Above the keyboard.
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: SafeArea(
+        child: SizedBox(
+          // The same height while the list gets shorter, so nothing jumps under the finger.
+          height: (media.size.height - media.viewInsets.bottom) * 0.75,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Kf.navy)),
+                    ),
+                    if (widget.current != null) TextButton(onPressed: () => Navigator.of(context).pop(''), child: Text(l.t('বাদ দিন', 'Remove'))),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: TextField(
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: l.t('কোম্পানি বা কেজি লিখুন', 'Type a company or kg'),
+                    prefixIcon: const Icon(LucideIcons.search, size: 18),
+                  ),
+                  onChanged: (value) => setState(() => _query = value),
+                  // "যমুনা ১২" and the keyboard's button: the one it names.
+                  onSubmitted: (value) {
+                    if (search(value) case [final only]) Navigator.of(context).pop(only.key);
+                  },
+                ),
+              ),
+              Expanded(
+                child: found.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          l.t('এই নামে বা কেজিতে কিছু নেই', 'Nothing with this name or kg'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 14, color: Kf.muted),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: found.length,
+                        itemBuilder: (context, index) {
+                          final choice = found[index];
+                          final selected = choice.key == widget.current?.key;
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                            selected: selected,
+                            title: Text(
+                              choice.label(l),
+                              style: TextStyle(fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? Kf.navy : Kf.ink),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '৳${choice.unitPrice}',
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: ServiceTone.of(ServiceId.lpg).ink),
+                                ),
+                                if (selected) ...[const SizedBox(width: 10), const Icon(LucideIcons.check, size: 18, color: Kf.navy)],
+                              ],
+                            ),
+                            onTap: () => Navigator.of(context).pop(choice.key),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
