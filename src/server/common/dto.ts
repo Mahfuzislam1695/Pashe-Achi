@@ -2,6 +2,7 @@ import {
   apkUploadSchema,
   backupQuerySchema,
   broadcastSchema,
+  categoryProductsQuerySchema,
   changePasswordSchema,
   confirmOrderSchema,
   createAdminSchema,
@@ -114,6 +115,7 @@ export class UpdateDeliveryOptionDto extends createZodDto(updateDeliveryOptionSc
 export class ProductBodyDto extends createZodDto(productSchema) {}
 export class UpdateProductDto extends createZodDto(updateProductSchema) {}
 export class ProductSearchQueryDto extends createZodDto(productSearchQuerySchema) {}
+export class CategoryProductsQueryDto extends createZodDto(categoryProductsQuerySchema) {}
 export class ListProductsQueryDto extends createZodDto(listProductsQuerySchema) {}
 export class ProductStatsQueryDto extends createZodDto(productStatsQuerySchema) {}
 

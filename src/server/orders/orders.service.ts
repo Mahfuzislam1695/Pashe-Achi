@@ -95,6 +95,7 @@ export class OrdersService {
       user: { connect: { id: userId } },
       service: 'bazar',
       wholesale,
+      placeName: wholesale ? (input.placeName ?? null) : null,
       summary: clip(input.items.map(item => item.name).join(', ')),
       contactMobile: input.contactMobile,
       address: input.address,

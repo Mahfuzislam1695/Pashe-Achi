@@ -118,9 +118,9 @@ void main() {
       expect(validateBazar(place: place, contactMobile: '01712345678', schedule: schedule, rows: const [{'name': 'চাল', 'quantity': '1'}, {}]), isNull);
     });
 
-    test('a পাইকারি list needs 10 kg in all', () {
-      String? check(List<Map<String, String>> rows, {bool wholesale = true, Place? at = place, String mobile = '01712345678'}) =>
-          validateBazar(place: at, contactMobile: mobile, schedule: schedule, wholesale: wholesale, rows: rows);
+    test('a পাইকারি list needs 10 kg in all and the name of the shop or house', () {
+      String? check(List<Map<String, String>> rows, {bool wholesale = true, String placeName = 'মায়ের দোয়া স্টোর', Place? at = place, String mobile = '01712345678'}) =>
+          validateBazar(place: at, contactMobile: mobile, schedule: schedule, wholesale: wholesale, placeName: placeName, rows: rows);
       const nine = [{'name': 'আলু', 'quantity': '6 কেজি'}, {'name': 'পেঁয়াজ', 'quantity': '3 কেজি'}, <String, String>{}];
       expect(check(nine), 'bazar.wholesale_min');
       expect(check(nine, wholesale: false), isNull);
@@ -133,6 +133,21 @@ void main() {
       expect(check(const [{'name': 'আলু'}]), 'bazar.rows');
       expect(check(nine, at: null), 'bazar.details');
       expect(check(nine, mobile: '017'), 'bazar.wholesale_min');
+      // The name comes before the weight; a খুচরা list has none.
+      expect([check(nine, placeName: ' '), check(nine, placeName: '', wholesale: false)], ['bazar.place_name', null]);
+      expect(check(const [{'name': 'আলু', 'quantity': '১ মণ'}], placeName: 'ক' * 121), 'field.invalid');
+    });
+
+    test('পাইকারি and খুচরা are two lists: the switch brings out the other one and erases neither', () {
+      // What was added before the first choice goes on the list chosen.
+      final first = const BazarDraft(rows: [{'name': 'চাল'}]).copyWith(wholesale: true);
+      expect([bazarNames(first), first.otherRows], [{'চাল'}, [<String, String>{}]]);
+      final retail = first.copyWith(wholesale: false);
+      expect([bazarNames(retail), retail.copyWith(wholesale: false).rows], [<String>{}, [<String, String>{}]]);
+      // Everything that changes the list changes the one in use.
+      final both = retail.copyWith(rows: const [{'name': 'ডিম'}], placeName: 'দোকান');
+      expect([bazarNames(both), bazarNames(both.copyWith(wholesale: true)), bazarNames(both.copyWith(wholesale: true).copyWith(wholesale: false))], [{'ডিম'}, {'চাল'}, {'ডিম'}]);
+      expect(both.copyWith(wholesale: true).placeName, 'দোকান');
     });
 
     test('medicine needs a prescription or a full row', () {
@@ -377,7 +392,8 @@ void main() {
 
       // An order says পাইকারি or খুচরা; one from a server before the two is খুচরা.
       expect(summary.serviceLabel.bn, 'কাঁচা বাজার - খুচরা');
-      expect(OrderDetail.fromJson({'id': 'o', 'service': 'bazar', 'status': 'PENDING', 'wholesale': true}).serviceLabel.bn, 'কাঁচা বাজার - পাইকারি');
+      final bulk = OrderDetail.fromJson({'id': 'o', 'service': 'bazar', 'status': 'PENDING', 'wholesale': true, 'placeName': 'মায়ের দোয়া স্টোর'});
+      expect([bulk.serviceLabel.bn, bulk.placeName], ['কাঁচা বাজার - পাইকারি', 'মায়ের দোয়া স্টোর']);
       expect(OrderSummary.fromJson({'id': 'o', 'service': 'lpg', 'status': 'PENDING', 'wholesale': false}).serviceLabel.en, 'LPG');
 
       final napa = Product.fromJson({'id': 'p', 'service': 'medicine', 'name': {'bn': 'নাপা', 'en': 'Napa'}, 'quantity': '1 পাতা', 'variety': null, 'company': 'Beximco', 'category': 'জ্বর'});
@@ -397,7 +413,9 @@ void main() {
       expect([page.category.id, page.category.productCount, page.products.length], ['home_cat_fish', 2, 2]);
       expect([page.products.first.imageUrl, page.products.last.imageUrl], ['/api/v1/products/p1/image?v=1', null]);
       // A server from before categories sends no count: the tile keeps its old tap.
-      expect(HomeCategory.fromJson({'id': 'c', 'name': {'bn': 'আরও', 'en': 'More'}, 'tone': 'neutral', 'addsItem': false}).productCount, 0);
+      final old = HomeCategory.fromJson({'id': 'c', 'name': {'bn': 'আরও', 'en': 'More'}, 'tone': 'neutral', 'addsItem': false});
+      expect([old.productCount, old.wholesaleCount], [0, 0]);
+      expect(HomeCategory.fromJson({'id': 'c', 'name': {'bn': 'মাছ', 'en': 'Fish'}, 'tone': 'blue', 'productCount': 5, 'wholesaleCount': 2}).wholesaleCount, 2);
 
       // With what its price needs (a server from before varieties: its one variety, no price).
       expect(productRow(page.products.first, 'রুই'), {

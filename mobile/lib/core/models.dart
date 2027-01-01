@@ -418,6 +418,7 @@ class OrderDetail extends OrderSummary {
     super.delivery,
     super.wholesale,
     required this.contactMobile,
+    this.placeName,
     this.address,
     this.addressPin,
     this.note,
@@ -449,6 +450,7 @@ class OrderDetail extends OrderSummary {
       delivery: summary.delivery,
       wholesale: summary.wholesale,
       contactMobile: _str(json['contactMobile']),
+      placeName: _strOrNull(json['placeName']),
       address: _strOrNull(json['address']),
       addressPin: GeoPoint.tryParse(json['addressPin']),
       note: _strOrNull(json['note']),
@@ -467,6 +469,9 @@ class OrderDetail extends OrderSummary {
   }
 
   final String contactMobile;
+
+  /// A পাইকারি order's shop, organisation or house; null otherwise, and on orders from before it was asked.
+  final String? placeName;
   final String? address;
   final GeoPoint? addressPin;
   final String? note;
@@ -575,7 +580,7 @@ class HomeBanner {
 
 /// A category tile on the home page.
 class HomeCategory {
-  const HomeCategory({required this.id, required this.name, required this.tone, required this.addsItem, this.imageUrl, this.productCount = 0});
+  const HomeCategory({required this.id, required this.name, required this.tone, required this.addsItem, this.imageUrl, this.productCount = 0, this.wholesaleCount = 0});
 
   factory HomeCategory.fromJson(Json json) => HomeCategory(
     id: _str(json['id']),
@@ -584,6 +589,7 @@ class HomeCategory {
     addsItem: json['addsItem'] != false,
     imageUrl: _strOrNull(json['imageUrl']),
     productCount: _int(json['productCount']),
+    wholesaleCount: _int(json['wholesaleCount']),
   );
 
   final String id;
@@ -598,6 +604,9 @@ class HomeCategory {
 
   /// Its active bazar products. With any, a tap opens the category's page (CategoryScreen).
   final int productCount;
+
+  /// Those of them also sold পাইকারি. With none, the tile isn't under Home's পাইকারি heading.
+  final int wholesaleCount;
 }
 
 /// A Home category's page: the tile and its active bazar products in staff's order

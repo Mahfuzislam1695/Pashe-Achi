@@ -10,24 +10,35 @@ import { DeliveryHoursNotice, EMPTY_SCHEDULE, ListDelivery } from '@/customer/co
 import { type Column, isRowStarted, LineTable, type Row } from '@/customer/components/line-table'
 import { BillSummary, ConfirmButton, Field, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
-import { useDraft, useTakeBazarItems } from '@/customer/lib/drafts'
+import { bazarListKey, type BazarLists, useDraft, useTakeBazarItems } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
 import { rowPrice } from '@/customer/lib/product-rows'
 import { errorCode, usePlaceOrder, useSession } from '@/customer/lib/queries'
 import { BazarCategories } from './category'
 
-/** `deliveryOptionId`: the delivery type chosen; null (or one no longer offered) is the default type. */
-type BazarDraft = { place: AddressValue; mobile: string; deliveryOptionId: string | null; schedule: ScheduleInput; rows: Row[] }
+type BazarDraft = {
+  /** পাইকারি: the shop, organisation or house the goods go to (owner's request: groceries and restaurants buy most of them). */
+  placeName: string
+  place: AddressValue
+  mobile: string
+  /** The delivery type chosen; null (or one no longer offered) is the default type. */
+  deliveryOptionId: string | null
+  schedule: ScheduleInput
+  /** The পাইকারি list and the খুচরা one; the switch shows one and keeps the other. */
+  lists: BazarLists
+}
 const PRIORITY = FORM_ERROR_PRIORITY.bazar
 
 export function BazarScreen() {
   const { t, taka } = useLang()
   const { user, catalog } = useSession()
-  const [draft, setDraft] = useDraft<BazarDraft>('bazar', () => ({ place: fromMyLocation(user.location), mobile: user.mobile, deliveryOptionId: null, schedule: EMPTY_SCHEDULE, rows: [{}] }))
+  const [draft, setDraft] = useDraft<BazarDraft>('bazar', () => ({ place: fromMyLocation(user.location), mobile: user.mobile, deliveryOptionId: null, schedule: EMPTY_SCHEDULE, placeName: '', lists: { wholesale: [{}], retail: [{}] } }))
   const [showError, setShowError] = useState(false)
   const placeOrder = usePlaceOrder(api.orders.createBazar)
   const takeItems = useTakeBazarItems()
   const { wholesale, chosen, ask } = useBazarType()
+  const list = bazarListKey(wholesale)
+  const rows = draft.lists[list]
 
   // Opened some other way than the menu (a banner, Home, a category) before choosing পাইকারি or খুচরা.
   useEffect(() => {
@@ -35,16 +46,24 @@ export function BazarScreen() {
   }, [])
 
   // Items picked on Home or a category page (a category, a search, a product with its usual quantity)
-  // join the list as new rows, after the filled ones.
+  // join their list as new rows, after the filled ones, once the customer has chosen one.
   useEffect(() => {
-    const items = takeItems()
-    if (items.length) setDraft(current => ({ ...current, rows: [...current.rows.filter(isRowStarted), ...items.map((item): Row => ({ ...item }))] }))
-  }, [])
+    if (!chosen) return
+    const items = takeItems(wholesale)
+    if (items.length) setDraft(current => ({ ...current, lists: { ...current.lists, [list]: [...current.lists[list].filter(isRowStarted), ...items.map((item): Row => ({ ...item }))] } }))
+  }, [chosen, wholesale])
+
+  // The other list starts without this one's message.
+  useEffect(() => {
+    setShowError(false)
+    if (placeOrder.isError) placeOrder.reset()
+  }, [wholesale])
 
   const update = (patch: Partial<BazarDraft>) => {
     setDraft(current => ({ ...current, ...patch }))
     if (placeOrder.isError) placeOrder.reset()
   }
+  const setRows = (next: Row[]) => update({ lists: { ...draft.lists, [list]: next } })
 
   const columns: Column[] = [
     { key: 'name', label: t('কাঁচা বাজারের লিস্ট লিখুন', 'Bazar list item'), placeholder: t('আলু', 'Potatoes') },
@@ -58,7 +77,7 @@ export function BazarScreen() {
   // price (the variety's price times the amount), so the bill adds those up as an estimate, and the
   // rest comes with the staff's price. The products' prices are retail ones, so a পাইকারি list shows
   // none: staff price all of it. The delivery charge is the chosen type's.
-  const started = draft.rows.filter(isRowStarted)
+  const started = rows.filter(isRowStarted)
   const known = started.flatMap(row => {
     const price = wholesale ? null : rowPrice(row)
     return price === null ? [] : [price]
@@ -69,6 +88,7 @@ export function BazarScreen() {
     createBazarOrderSchema,
     {
       wholesale,
+      placeName: wholesale ? draft.placeName : undefined,
       address: addressText(draft.place),
       addressPin: addressPin(draft.place),
       contactMobile: draft.mobile,
@@ -89,8 +109,9 @@ export function BazarScreen() {
   const confirm = () => {
     if (!check.success) return setShowError(true)
     placeOrder.mutate(check.data, {
+      // The list that was sent is empty again; the other list, the shop's name and the mobile stay.
       onSuccess: () => {
-        setDraft(current => ({ ...current, place: fromMyLocation(user.location), deliveryOptionId: null, schedule: EMPTY_SCHEDULE, rows: [{}] }))
+        setDraft(current => ({ ...current, place: fromMyLocation(user.location), deliveryOptionId: null, schedule: EMPTY_SCHEDULE, lists: { ...current.lists, [list]: [{}] } }))
         setShowError(false)
       },
     })
@@ -132,6 +153,11 @@ export function BazarScreen() {
         }}
       />
       <DeliveryHoursNotice service="bazar" windows={catalog.deliveryHours.bazar} />
+      {wholesale && (
+        <Field label={t('দোকান / প্রতিষ্ঠান / বাসার নাম', 'Name of the shop, organisation or house')}>
+          <input type="text" autoComplete="organization" maxLength={120} value={draft.placeName} onChange={e => update({ placeName: e.target.value })} placeholder={t('যেমন: মায়ের দোয়া স্টোর', 'e.g. Mayer Doa Store')} />
+        </Field>
+      )}
       <div className="field-pair">
         <AddressField
           label={t('পার্সেল ডেলিভারি ঠিকানা', 'Parcel delivery address')}
@@ -154,8 +180,10 @@ export function BazarScreen() {
         // A পাইকারি list has no prices, so its larger amounts ("10 কেজি") get the room.
         template={wholesale ? '1.5fr 1.15fr .9fr .6fr' : '1.7fr .8fr .9fr .8fr'}
         columns={columns}
-        rows={draft.rows}
-        onChange={rows => update({ rows })}
+        // A new table for the other list, so no open suggestion carries over.
+        key={list}
+        rows={rows}
+        onChange={setRows}
         addLabel={t('আরো যোগ করতে ক্লিক করুন', 'Click to add more')}
         suggest="bazar"
         wholesale={wholesale}

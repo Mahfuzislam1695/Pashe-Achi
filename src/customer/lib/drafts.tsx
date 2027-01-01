@@ -38,66 +38,81 @@ export function productItem(product: ProductDto, name: string, variety?: string)
   }
 }
 
+/** The bazar has two lists (owner's request): what is on the পাইকারি one never shows on the খুচরা one. */
+export type BazarLists = Record<'wholesale' | 'retail', Record<string, string>[]>
+export const bazarListKey = (wholesale: boolean): keyof BazarLists => (wholesale ? 'wholesale' : 'retail')
+
+/** An item waiting for the form, and its list; null when it was added before the customer chose one. */
+type QueuedItem = { wholesale: boolean | null; item: BazarItem }
 const PENDING_BAZAR_ITEMS = 'bazar:pending'
-/** The bazar form's draft (useDraft('bazar') in features/bazar.tsx); only its rows matter here. */
+/** The bazar form's draft (useDraft('bazar') in features/bazar.tsx); only its lists matter here. */
 const BAZAR_DRAFT = 'bazar'
 
 const asItem = (item: string | BazarItem): BazarItem => (typeof item === 'string' ? { name: item } : item)
+const queueOf = (store: Map<string, unknown> | null) => (store?.get(PENDING_BAZAR_ITEMS) as QueuedItem[] | undefined) ?? []
 
-/** Queues an item (a Home category, search or product) for the bazar form, which adds it as a row when it opens. */
-export function useAddToBazar(): (item: string | BazarItem) => void {
+/**
+ * Queues an item (a Home category, search or product) for the bazar form, which adds it as a row of its
+ * list when it opens. With `wholesale` null it goes on the list the customer then chooses.
+ */
+export function useAddToBazar(): (item: string | BazarItem, wholesale: boolean | null) => void {
   const store = useContext(DraftsContext)
-  return item => store?.set(PENDING_BAZAR_ITEMS, [...((store.get(PENDING_BAZAR_ITEMS) as BazarItem[] | undefined) ?? []), asItem(item)])
+  return (item, wholesale) => store?.set(PENDING_BAZAR_ITEMS, [...queueOf(store), { wholesale, item: asItem(item) }])
 }
 
-/** Hands the queued bazar items over once and empties the queue. */
-export function useTakeBazarItems(): () => BazarItem[] {
+/** Hands over, once, the items queued for this list and those queued before a list was chosen. */
+export function useTakeBazarItems(): (wholesale: boolean) => BazarItem[] {
   const store = useContext(DraftsContext)
-  return () => {
-    const items = (store?.get(PENDING_BAZAR_ITEMS) as BazarItem[] | undefined) ?? []
-    store?.delete(PENDING_BAZAR_ITEMS)
-    return items
+  return wholesale => {
+    const queue = queueOf(store)
+    store?.set(PENDING_BAZAR_ITEMS, queue.filter(row => row.wholesale === !wholesale))
+    return queue.filter(row => row.wholesale !== !wholesale).map(row => row.item)
   }
 }
 
 /**
- * The bazar list as a category page sees it: the items on it, queued for the form or already in its
- * draft, adding or removing one, and the variety of one on it. The form is not open meanwhile, so the
- * store holds the one copy.
+ * One of the two bazar lists as a category page sees it: the items on it, queued for the form or already
+ * in its draft, adding or removing one, and the variety of one on it. The form is not open meanwhile, so
+ * the store holds the one copy.
  */
-export function useBazarPicks() {
+export function useBazarPicks(wholesale: boolean) {
   const store = useContext(DraftsContext)
   const [, refresh] = useReducer((count: number) => count + 1, 0)
-  const queued = () => (store?.get(PENDING_BAZAR_ITEMS) as BazarItem[] | undefined) ?? []
-  const draft = () => store?.get(BAZAR_DRAFT) as { rows: Record<string, string>[] } | undefined
-  const names = new Set([...queued(), ...(draft()?.rows ?? [])].map(row => row.name?.trim()).filter((name): name is string => !!name))
+  const key = bazarListKey(wholesale)
+  const queued = () => queueOf(store).filter(row => row.wholesale === wholesale).map(row => row.item)
+  const setQueued = (items: BazarItem[]) => store?.set(PENDING_BAZAR_ITEMS, [...queueOf(store).filter(row => row.wholesale !== wholesale), ...items.map((item): QueuedItem => ({ wholesale, item }))])
+  const draft = () => store?.get(BAZAR_DRAFT) as { lists: BazarLists } | undefined
+  const rows = () => draft()?.lists[key] ?? []
+  const setRows = (next: BazarLists['retail']) => {
+    const current = draft()
+    if (current) store?.set(BAZAR_DRAFT, { ...current, lists: { ...current.lists, [key]: next } })
+  }
+  const names = new Set([...queued(), ...rows()].map(row => row.name?.trim()).filter((name): name is string => !!name))
   const named = (name: string) => (row: { name?: string | undefined }) => row.name?.trim() === name.trim()
   return {
     /** How many items the list has. */
     count: names.size,
     has: (name: string) => names.has(name.trim()),
     add: (item: BazarItem) => {
-      store?.set(PENDING_BAZAR_ITEMS, [...queued(), item])
+      setQueued([...queued(), item])
       refresh()
     },
     remove: (name: string) => {
       const same = named(name)
-      store?.set(PENDING_BAZAR_ITEMS, queued().filter(item => !same(item)))
-      const current = draft()
-      if (current) store?.set(BAZAR_DRAFT, { ...current, rows: current.rows.filter(row => !same(row)) })
+      setQueued(queued().filter(item => !same(item)))
+      setRows(rows().filter(row => !same(row)))
       refresh()
     },
     /** The variety of the list's row with this name ('' for none); undefined when it isn't on the list. */
     variety: (name: string): string | undefined => {
-      const row = [...(draft()?.rows ?? []), ...queued()].find(named(name))
+      const row = [...rows(), ...queued()].find(named(name))
       return row ? (row.variety ?? '') : undefined
     },
     /** Changes the variety of the list's rows with this name (a category card's choice), never adding one. */
     setVariety: (name: string, variety: string) => {
       const same = named(name)
-      store?.set(PENDING_BAZAR_ITEMS, queued().map(item => (same(item) ? { ...item, variety } : item)))
-      const current = draft()
-      if (current) store?.set(BAZAR_DRAFT, { ...current, rows: current.rows.map(row => (same(row) ? { ...row, variety } : row)) })
+      setQueued(queued().map(item => (same(item) ? { ...item, variety } : item)))
+      setRows(rows().map(row => (same(row) ? { ...row, variety } : row)))
       refresh()
     },
   }

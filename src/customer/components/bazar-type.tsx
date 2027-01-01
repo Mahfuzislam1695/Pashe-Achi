@@ -11,9 +11,10 @@ import { usePaths } from '@/customer/lib/paths'
 import { useModal } from '@/customer/lib/use-modal'
 
 // কাঁচা বাজার's two ways to buy (owner's request). পাইকারি (wholesale) needs 10 kg in all and shows no
-// prices, since the products' prices are retail ones; খুচরা (retail) is the form as it always was. The
-// menu's কাঁচা বাজার asks which one each time, Home has a section for each, and the form has the same
-// choice in large letters.
+// prices, since the products' prices are retail ones; খুচরা (retail) is the form as it always was. They
+// are apart: every product is sold খুচরা and only the ones staff choose পাইকারি, and each has its own
+// list. The menu's কাঁচা বাজার asks which one each time, Home has a section for each, and the form has the
+// same choice in large letters.
 
 type BazarType = {
   /** The list is a পাইকারি one. False until the customer chooses. */

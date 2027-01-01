@@ -35,8 +35,8 @@ class LineColumn {
 /// bazar row picked from them, a tap on the quantity or variety box offers quick picks with their
 /// prices ([_ChoiceField]), and the price box shows the row's price (the variety's price times the
 /// amount), or the variety's rate while the amount can't be read. A [wholesale] (পাইকারি) bazar list
-/// shows no prices anywhere (the rows keep them, so they are back on a retail list), offers larger
-/// amounts and gives them the room.
+/// suggests only what is also sold so, shows no prices anywhere, offers larger amounts and gives them
+/// the room.
 class LineTable extends StatefulWidget {
   const LineTable({
     super.key,
@@ -160,7 +160,7 @@ class _LineTableState extends State<LineTable> {
       if (widget.suggest != null && column.key == 'name') {
         return _ProductField(
           service: widget.suggest!,
-          hidePrices: wholesale,
+          wholesale: wholesale,
           controller: _controllers[i][j],
           decoration: _boxDecoration(column.hint),
           onChanged: (value) => _edit(i, 'name', value),
@@ -437,12 +437,12 @@ typedef _Suggestion = ({Product product, String? variety});
 /// The item box of the bazar and medicine lists: as the customer types, the products staff set up
 /// (GET /products) show under it; picking one fills the row. A product with varieties shows once,
 /// with each variety its own line and price (owner's request: show the varieties), so picking one
-/// fills the variety too. Typing anything else still works. [hidePrices] (a পাইকারি list) leaves the
-/// prices out of what is shown; the product picked still has them.
+/// fills the variety too. Typing anything else still works. On a [wholesale] (পাইকারি) list only what is
+/// also sold so is suggested, without the prices (they are retail ones).
 class _ProductField extends ConsumerStatefulWidget {
   const _ProductField({
     required this.service,
-    this.hidePrices = false,
+    this.wholesale = false,
     required this.controller,
     required this.decoration,
     required this.onChanged,
@@ -450,7 +450,7 @@ class _ProductField extends ConsumerStatefulWidget {
   });
 
   final ServiceId service;
-  final bool hidePrices;
+  final bool wholesale;
   final TextEditingController controller;
   final InputDecoration decoration;
   final ValueChanged<String> onChanged;
@@ -481,7 +481,7 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     if (!mounted || asked != _asked) return const [];
     try {
-      final products = await ref.read(apiProvider).products(widget.service, query);
+      final products = await ref.read(apiProvider).products(widget.service, query, wholesale: widget.wholesale);
       if (!mounted || asked != _asked) return const [];
       final l = ref.read(l10nProvider);
       // What the customer already typed, with nothing to add, isn't worth suggesting.
@@ -500,7 +500,7 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
   @override
   Widget build(BuildContext context) {
     final l = ref.watch(l10nProvider);
-    String detailsOf(Product product) => (widget.hidePrices ? product.unpriced : product).details;
+    String detailsOf(Product product) => (widget.wholesale ? product.unpriced : product).details;
     return RawAutocomplete<_Suggestion>(
       textEditingController: widget.controller,
       focusNode: _focus,
@@ -534,7 +534,7 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
                   for (final (i, option) in options.indexed)
                     if (option.variety != null) ...[
                       // A product with varieties: its name once, above its first variety.
-                      if (i == 0 || options.elementAt(i - 1).product.id != option.product.id) _SuggestionHead(product: option.product, hidePrices: widget.hidePrices),
+                      if (i == 0 || options.elementAt(i - 1).product.id != option.product.id) _SuggestionHead(product: option.product, hidePrices: widget.wholesale),
                       _variantLine(l, option, () => onSelected(option)),
                     ] else
                     InkWell(
@@ -576,7 +576,7 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
   Widget _variantLine(L10n l, _Suggestion option, VoidCallback onTap) {
     final variant = option.product.choices.firstWhere((v) => (v.variety ?? '') == option.variety, orElse: () => const ProductVariant());
     final label = varietyLabel(l, option.variety);
-    final price = widget.hidePrices ? null : varietyPrice(l, variant);
+    final price = widget.wholesale ? null : varietyPrice(l, variant);
     return Semantics(
       button: true,
       label: [l.text(option.product.name), label, ?price].join(', '),

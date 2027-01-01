@@ -135,6 +135,12 @@ function OrderView({ order }: { order: OrderDetail }) {
                   </span>
                 )}
               </dd>
+              {order.placeName && (
+                <>
+                  <dt className="text-muted">{t('প্রতিষ্ঠান', 'Shop / place')}</dt>
+                  <dd className="font-semibold">{order.placeName}</dd>
+                </>
+              )}
               {order.address && (
                 <>
                   <dt className="text-muted">{t('ঠিকানা', 'Address')}</dt>

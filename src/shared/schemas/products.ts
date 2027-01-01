@@ -43,6 +43,8 @@ const productFields = {
   variants: productVariants.optional(),
   /** Bazar: the Home category tile it is listed under; null takes it out of every category. */
   homeCategoryId: z.string({ error: 'field.invalid' }).min(1, { error: 'field.invalid' }).max(64, { error: 'field.invalid' }).nullable().optional(),
+  /** Bazar: also sold পাইকারি; every bazar product is sold খুচরা. Left out of a new product, it isn't. Any other service with `true` is `field.invalid`. */
+  wholesale: z.boolean({ error: 'field.invalid' }).optional(),
   isActive: z.boolean({ error: 'field.invalid' }),
   sortOrder: z.number({ error: 'field.invalid' }).int({ error: 'field.invalid' }).min(0, { error: 'field.invalid' }).max(100_000, { error: 'field.invalid' }),
 }
@@ -59,17 +61,27 @@ export type ProductInput = z.infer<typeof productSchema>
 export const updateProductSchema = z.object(productFields).partial()
 export type UpdateProductInput = z.infer<typeof updateProductSchema>
 
+/** `true`: only what is sold পাইকারি. Left out or `false`, everything: all bazar products are sold খুচরা. */
+const wholesaleOnly = z.enum(['true', 'false']).optional()
+
 /** GET /products: what the customer has typed in an item box. */
 export const productSearchQuerySchema = z.object({
   service: z.enum(LIST_SERVICES),
   q: z.string().trim().min(1).max(80),
+  wholesale: wholesaleOnly,
 })
 export type ProductSearchQuery = z.infer<typeof productSearchQuerySchema>
+
+/** GET /products/categories/:id. */
+export const categoryProductsQuerySchema = z.object({ wholesale: wholesaleOnly })
+export type CategoryProductsQuery = z.infer<typeof categoryProductsQuerySchema>
 
 const productFilters = {
   /** Either name or the other spellings. */
   q: z.string().trim().max(80).optional(),
   active: z.enum(['true', 'false']).optional(),
+  /** Bazar products also sold পাইকারি (`true`), or sold only খুচরা (`false`). */
+  wholesale: z.enum(['true', 'false']).optional(),
 }
 
 /** GET /admin/products. `category`: a Home category's id, or `none` for the bazar products in none. */

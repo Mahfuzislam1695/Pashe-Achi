@@ -90,17 +90,20 @@ void main() {
     expect((await api.cancelOrder(order.id)).status, OrderStatus.cancelled);
     // পাইকারি needs 10 kg in all, whatever the form checked.
     Future<OrderDetail> wholesale(String quantity) =>
-        api.createBazar(wholesale: true, place: place, contactMobile: mobile, deliveryOptionId: asap.id, items: [{'name': 'আলু', 'quantity': quantity}]);
+        api.createBazar(wholesale: true, placeName: 'মায়ের দোয়া স্টোর', place: place, contactMobile: mobile, deliveryOptionId: asap.id, items: [{'name': 'আলু', 'quantity': quantity}]);
     await expectLater(wholesale('9 কেজি'), throwsA(isA<ApiError>().having((e) => errorCode(e, formErrorPriority['bazar']!), 'code', 'bazar.wholesale_min')));
     final bulk = await wholesale('10 কেজি');
     expect([order.wholesale, bulk.wholesale, bulk.items.single.price], [false, true, null]);
+    expect([order.placeName, bulk.placeName], [null, 'মায়ের দোয়া স্টোর']);
     expect((await api.cancelOrder(bulk.id)).status, OrderStatus.cancelled);
     // Parses, whatever products the server has.
     await api.products(ServiceId.bazar, 'আলু');
+    await api.products(ServiceId.bazar, 'আলু', wholesale: true);
     // A Home category with products opens its page (the migration's starting list fills মাছ, মাংস …).
     final category = (await api.home()).categories.where((category) => category.productCount > 0).firstOrNull;
     if (category == null) return;
     final page = await api.categoryProducts(category.id);
+    expect((await api.categoryProducts(category.id, wholesale: true)).products.length, lessThanOrEqualTo(page.products.length));
     expect([page.category.id, page.products.length], [category.id, category.productCount]);
   });
 

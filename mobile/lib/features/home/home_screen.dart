@@ -26,9 +26,10 @@ import '../shell/main_shell.dart';
 /// Home, where the app opens (the website's features/home.tsx): the customer's location and a search
 /// that writes the bazar list, then what staff set on /admin/home: the banners, the bazar's categories,
 /// the service pictures and each section's heading and visibility. আজকের অফার comes from the Offers page.
-/// The categories show twice (owner's markup): under "কাঁচা বাজার - পাইকারি" and under "কাঁচা বাজার -
-/// খুচরা", and a tap makes the list that kind. A category with products opens its page (CategoryScreen: মাছ → রুই, ইলিশ …); one without, and the
-/// searches, become bazar list rows. No cart and no prices: staff price the list. If the content can't
+/// The bazar has two sections (owner's markup): "কাঁচা বাজার - পাইকারি", with only the categories that
+/// have something sold so, and "কাঁচা বাজার - খুচরা", with all of them; a tap opens that list. A category
+/// with products opens its page (CategoryScreen: মাছ → রুই, ইলিশ …); one without, and the searches, become
+/// bazar list rows. No cart and no prices: staff price the list. If the content can't
 /// load, the location, the search and the services still work.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -55,7 +56,7 @@ class HomeScreen extends ConsumerWidget {
 
     // A category with products opens its page; otherwise the form, with a row named after it unless it is আরও.
     void openCategory(HomeCategory category) {
-      if (category.productCount > 0) {
+      if ((ref.read(bazarDraftProvider).isWholesale ? category.wholesaleCount : category.productCount) > 0) {
         context.push('/category/${category.id}');
       } else if (category.addsItem) {
         openBazar(l.text(category.name));
@@ -97,31 +98,42 @@ class HomeScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                     HomeBanners(banners: home.banners, onOpenOffers: () => context.push('/offers'), onOpenService: openService),
                   ],
-                  // The same tiles twice, পাইকারি first: the section tapped in decides the kind of the whole list.
+                  // পাইকারি first, with only the tiles that have something sold so and the way to write the list
+                  // oneself; then খুচরা with every tile. The section tapped in decides which list is used.
                   if (categories.isNotEmpty && categorySection != null && categorySection.visible)
                     for (final wholesale in const [true, false]) ...[
                       const SizedBox(height: 22),
                       _BazarHeading(title: l.text(withBazarType(categorySection.heading, wholesale: wholesale)), wholesale: wholesale),
                       const SizedBox(height: 10),
-                      GridView.count(
-                        crossAxisCount: wide ? 6 : 3,
-                        shrinkWrap: true,
-                        padding: EdgeInsets.zero,
-                        physics: const NeverScrollableScrollPhysics(),
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 0.92,
-                        children: [
-                          for (final category in categories)
-                            _CategoryTile(
-                              category: category,
-                              onTap: () {
-                                setBazarType(ref, wholesale: wholesale);
-                                openCategory(category);
-                              },
-                            ),
-                        ],
-                      ),
+                      if (categories.where((category) => !wholesale || category.wholesaleCount > 0).toList() case final tiles when tiles.isNotEmpty)
+                        GridView.count(
+                          crossAxisCount: wide ? 6 : 3,
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          physics: const NeverScrollableScrollPhysics(),
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                          childAspectRatio: 0.92,
+                          children: [
+                            for (final category in tiles)
+                              _CategoryTile(
+                                category: category,
+                                onTap: () {
+                                  setBazarType(ref, wholesale: wholesale);
+                                  openCategory(category);
+                                },
+                              ),
+                          ],
+                        ),
+                      if (wholesale) ...[
+                        if (categories.any((category) => category.wholesaleCount > 0)) const SizedBox(height: 10),
+                        _WriteListButton(
+                          onTap: () {
+                            setBazarType(ref, wholesale: true);
+                            openBazar();
+                          },
+                        ),
+                      ],
                     ],
                   if (serviceSection == null || serviceSection.visible) ...[
                     const SizedBox(height: 22),
@@ -187,7 +199,52 @@ class _Heading extends StatelessWidget {
   }
 }
 
-/// The head of the bazar's two sections: they have the same tiles, so each has its kind's icon and hint.
+/// Opens the পাইকারি list to write it oneself (the website's .home-bazar-write). Until staff choose what is
+/// sold পাইকারি it is all that section has.
+class _WriteListButton extends ConsumerWidget {
+  const _WriteListButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    final tone = ServiceTone.of(ServiceId.bazar);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: tone.soft,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: tone.line)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(LucideIcons.pencilLine, size: 17, color: tone.ink),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      l.t('পাইকারি লিস্ট নিজে লিখুন', 'Write your wholesale list'),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: tone.ink, height: 1.35),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Icon(LucideIcons.chevronRight, size: 17, color: tone.ink),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The head of one of the bazar's two sections, with its kind's icon and hint.
 class _BazarHeading extends ConsumerWidget {
   const _BazarHeading({required this.title, required this.wholesale});
 
@@ -273,7 +330,8 @@ class _LocationRow extends ConsumerWidget {
 
 /// "কী খুঁজছেন?": suggests the services, categories and bazar products that match (a product goes on
 /// the list with its usual quantity), and always offers to put the words on the bazar list (the
-/// keyboard's Go does that too).
+/// keyboard's Go does that too). While the পাইকারি list is in use it finds only what is also sold so,
+/// without prices.
 class _HomeSearch extends ConsumerStatefulWidget {
   const _HomeSearch({required this.categories, required this.onAdd, required this.onService, required this.onCategory, required this.onProduct});
 
@@ -295,6 +353,9 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
   int _asked = 0;
   List<Product> _products = const [];
 
+  /// The list (পাইকারি or not) [_products] were found for.
+  bool _foundWholesale = false;
+
   @override
   void dispose() {
     _wait?.cancel();
@@ -313,8 +374,13 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
     if (query.isEmpty) return;
     _wait = Timer(const Duration(milliseconds: 250), () async {
       try {
-        final found = await ref.read(apiProvider).products(ServiceId.bazar, query);
-        if (mounted && asked == _asked) setState(() => _products = found.take(5).toList());
+        final wholesale = ref.read(bazarDraftProvider).isWholesale;
+        final found = await ref.read(apiProvider).products(ServiceId.bazar, query, wholesale: wholesale);
+        if (!mounted || asked != _asked) return;
+        setState(() {
+          _products = found.take(5).toList();
+          _foundWholesale = wholesale;
+        });
       } catch (_) {
         if (mounted && asked == _asked) setState(() => _products = const []);
       }
@@ -342,10 +408,11 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
     final needle = words.toLowerCase();
     bool matches(Bilingual label) => needle.isNotEmpty && (label.bn.contains(words) || label.en.toLowerCase().contains(needle));
     final services = ServiceId.values.where((service) => matches(service.label) || service.keywords.any(matches));
-    final categories = widget.categories.where((category) => matches(category.name));
-    // A পাইকারি list shows no prices.
-    final hidePrices = ref.watch(bazarDraftProvider.select((draft) => draft.isWholesale));
-    String detailsOf(Product product) => (hidePrices ? product.unpriced : product).details;
+    final wholesale = ref.watch(bazarDraftProvider.select((draft) => draft.isWholesale));
+    // The other list has other products, so what was found for it no longer shows.
+    final products = _foundWholesale == wholesale ? _products : const <Product>[];
+    final categories = widget.categories.where((category) => matches(category.name) && (!wholesale || category.wholesaleCount > 0));
+    String detailsOf(Product product) => (wholesale ? product.unpriced : product).details;
 
     Widget suggestion({required IconData icon, required Color color, required String label, required VoidCallback onTap}) => InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -405,12 +472,12 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
                       widget.onCategory(category);
                     },
                   ),
-                for (final product in _products)
+                for (final product in products)
                   if (product.choices.isNotEmpty)
                     // The product once, then a line per variety with its price, to add that one.
                     _VarietyLines(
                       product: product,
-                      hidePrices: hidePrices,
+                      hidePrices: wholesale,
                       onPick: (variety) {
                         _close();
                         widget.onProduct(product, variety);

@@ -7,6 +7,7 @@ const messages = <String, Bilingual>{
   'schedule.past': Bilingual('আজ বা পরের কোনো তারিখ দিন।', 'Choose today or a later date.'),
   'bazar.rows': Bilingual('প্রতিটি লাইনে বাজারের নাম ও পরিমাণ লিখুন।', 'Fill in the item and quantity in each row.'),
   'bazar.details': Bilingual('ঠিকানা, মোবাইল নম্বর ও অন্তত একটি বাজারের লাইন দিন।', 'Add your address, mobile number and at least one item.'),
+  'bazar.place_name': Bilingual('দোকান, প্রতিষ্ঠান বা বাসার নাম দিন।', 'Enter the name of the shop, organisation or house.'),
   'bazar.wholesale_min': Bilingual('পাইকারিতে মোট অন্তত ১০ কেজি লাগবে। পরিমাণ কেজিতে লিখুন (যেমন 10 কেজি)।', 'A wholesale order needs at least 10 kg in all. Write the amounts in kg (like 10 kg).'),
   'shifting.areas': Bilingual('Loading Area ও Unloading Area দিন।', 'Add the loading and unloading areas.'),
   'shifting.vehicle': Bilingual('একটি গাড়ী বেছে নিন।', 'Choose a vehicle.'),
@@ -74,7 +75,7 @@ Bilingual messageText(String? code) => messages[code] ?? messages['server']!;
 /// Each form shows one message: the first of these that applies, in the order of the original
 /// screens (src/shared/schemas/orders.ts FORM_ERROR_PRIORITY).
 const formErrorPriority = <String, List<String>>{
-  'bazar': ['bazar.rows', 'bazar.details', 'bazar.wholesale_min', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  'bazar': ['bazar.rows', 'bazar.details', 'bazar.place_name', 'bazar.wholesale_min', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   'shifting': ['shifting.areas', 'schedule.required', 'schedule.past', 'shifting.vehicle', 'shifting.numbers'],
   'medicine': ['medicine.rows', 'medicine.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   'parcel': ['parcel.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],

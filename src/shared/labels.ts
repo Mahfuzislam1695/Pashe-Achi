@@ -287,6 +287,7 @@ export const AUDIT_FIELD_LABELS: Record<string, Text> = {
   price: { bn: 'দর', en: 'Price' },
   variants: { bn: 'জাত ও দর', en: 'Varieties and prices' },
   homeCategory: { bn: 'বাজারের ক্যাটাগরি', en: 'Bazar category' },
+  wholesale: { bn: 'পাইকারিতে বিক্রি', en: 'Sold wholesale' },
 }
 
 /** Each category tile colour's name, for the admin panel. */

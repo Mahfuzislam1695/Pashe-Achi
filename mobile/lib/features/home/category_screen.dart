@@ -17,6 +17,7 @@ import '../../ui/lucide.dart';
 import '../../ui/product_thumb.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../services/bazar_type.dart';
 import '../services/drafts.dart';
 
 /// The filter box shows once a page has more products than fit on a phone screen.
@@ -27,7 +28,8 @@ const _filterFrom = 7;
 /// off) the bazar list with its usual quantity, and the way to the list. A product with varieties
 /// lists them with their prices (owner's request: show the varieties); the chosen one goes on the list,
 /// and choosing another while it is on the list changes that row. Staff still price the list; the
-/// customer can write anything else on it. For a পাইকারি list the cards show no prices.
+/// customer can write anything else on it. For the পাইকারি list only what is also sold so shows, without
+/// prices; before the customer has chosen it shows the খুচরা products, so adding one chooses খুচরা.
 class CategoryScreen extends ConsumerStatefulWidget {
   const CategoryScreen({super.key, required this.id});
 
@@ -49,11 +51,14 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     super.dispose();
   }
 
+  ({String id, bool wholesale}) _page(BazarDraft draft) => (id: widget.id, wholesale: draft.isWholesale);
+
   void _toggle(Product product, String name, bool added, String? variety) {
     HapticFeedback.selectionClick();
     if (added) {
       removeBazarItem(ref, name);
     } else {
+      if (ref.read(bazarDraftProvider).wholesale == null) setBazarType(ref, wholesale: false);
       addBazarRow(ref, productRow(product, name, variety: variety));
     }
   }
@@ -71,8 +76,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
   @override
   Widget build(BuildContext context) {
     final l = ref.watch(l10nProvider);
-    final page = ref.watch(categoryProductsProvider(widget.id));
     final draft = ref.watch(bazarDraftProvider);
+    final page = ref.watch(categoryProductsProvider(_page(draft)));
     final names = bazarNames(draft);
     final value = page.value;
     final tone = value == null ? ServiceTone.of(ServiceId.bazar) : ServiceTone.tile(value.category.tone);
@@ -90,7 +95,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                 if (gone)
                   EmptyNote(l.t('এই ক্যাটাগরিটি আর নেই।', 'This category is no longer available.'), icon: LucideIcons.shoppingBag)
                 else if (error != null)
-                  ErrorRetry(code: errorCode(error), onRetry: () => ref.invalidate(categoryProductsProvider(widget.id)))
+                  ErrorRetry(code: errorCode(error), onRetry: () => ref.invalidate(categoryProductsProvider(_page(draft))))
                 else
                   const LoadingNote(),
               ],
@@ -139,7 +144,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
     final side = width > 760 ? (width - 720) / 2 : gutter;
 
     return RefreshIndicator(
-      onRefresh: () => ref.refresh(categoryProductsProvider(widget.id).future).then((_) {}, onError: (_) {}),
+      onRefresh: () => ref.refresh(categoryProductsProvider(_page(draft)).future).then((_) {}, onError: (_) {}),
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
@@ -161,7 +166,11 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                   ),
                 ],
                 const SizedBox(height: 14),
-                if (products.isEmpty) EmptyNote(l.t('এখানে এখনো কোনো পণ্য নেই।', 'Nothing here yet.'), icon: LucideIcons.shoppingBag),
+                if (products.isEmpty)
+                  EmptyNote(
+                    draft.isWholesale ? l.t('এখানে এখনো কোনো পাইকারি পণ্য নেই।', 'Nothing sold wholesale here yet.') : l.t('এখানে এখনো কোনো পণ্য নেই।', 'Nothing here yet.'),
+                    icon: LucideIcons.shoppingBag,
+                  ),
                 if (words.isNotEmpty && shown.isEmpty)
                   EmptyNote(l.t('“$words” পাওয়া যায়নি। বাজারের লিস্টে নিজে লিখে দিন।', 'No “$words” here. Write it on the bazar list yourself.'), icon: LucideIcons.search),
               ],
@@ -441,15 +450,18 @@ class _VarietyRow extends StatelessWidget {
   }
 }
 
-/// The bazar form's row of categories with products (the website's BazarCategories): each opens the
-/// same page as Home's tile.
+/// The bazar form's row of categories with products of its kind (the website's BazarCategories): each
+/// opens the same page as Home's tile.
 class BazarCategories extends ConsumerWidget {
   const BazarCategories({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
-    final categories = (ref.watch(homeProvider).value?.categories ?? const <HomeCategory>[]).where((category) => category.productCount > 0).toList();
+    final wholesale = ref.watch(bazarDraftProvider.select((draft) => draft.isWholesale));
+    final categories = (ref.watch(homeProvider).value?.categories ?? const <HomeCategory>[])
+        .where((category) => (wholesale ? category.wholesaleCount : category.productCount) > 0)
+        .toList();
     if (categories.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),

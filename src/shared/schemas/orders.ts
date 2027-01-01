@@ -33,6 +33,12 @@ export const createBazarOrderSchema = z
   .object({
     /** পাইকারি; false or left out (app 1.0.2 and older) is খুচরা. */
     wholesale: z.boolean().optional(),
+    /**
+     * পাইকারি: the shop, organisation or house the goods go to. The forms always send what is in the box,
+     * so a blank one is refused; an app without the box (1.0.5 and older) sends none and still orders.
+     * The API ignores it on a খুচরা order.
+     */
+    placeName: requiredText('bazar.place_name', 120).optional(),
     address: requiredText('bazar.details', 300),
     addressPin: optionalPin,
     contactMobile: mobile('bazar.details'),
@@ -140,7 +146,7 @@ export type CreateLpgOrderInput = z.infer<typeof createLpgOrderSchema>
 
 /** The order each form reports its problems in (matches the original screens). */
 export const FORM_ERROR_PRIORITY = {
-  bazar: ['bazar.rows', 'bazar.details', 'bazar.wholesale_min', 'mobile.invalid', 'schedule.required', 'schedule.past'],
+  bazar: ['bazar.rows', 'bazar.details', 'bazar.place_name', 'bazar.wholesale_min', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   shifting: ['shifting.areas', 'schedule.required', 'schedule.past', 'shifting.vehicle', 'shifting.numbers'],
   medicine: ['medicine.rows', 'medicine.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   parcel: ['parcel.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],

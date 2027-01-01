@@ -119,7 +119,7 @@ export class UsersService {
    * still in motion. The row stays so past bills still add up, but without the person: the name and
    * mobile are replaced (the number can sign up again), and the location, sessions, browsers, phones,
    * notifications and prescriptions are deleted. Their orders stay as sales records (number, service,
-   * lines, bill, timeline) with the addresses, pins, phone numbers and notes cleared.
+   * lines, bill, timeline) with the place names, addresses, pins, phone numbers and notes cleared.
    */
   async deleteAccount(userId: string, actor: AuditActor) {
     const unusableHash = await hashPassword(randomBytes(32).toString('base64url'))
@@ -147,7 +147,7 @@ export class UsersService {
       await tx.notification.deleteMany({ where: { userId } })
       await tx.upload.deleteMany({ where: { ownerId: userId } })
 
-      await tx.order.updateMany({ where: { userId }, data: { address: null, addressLat: null, addressLng: null, contactMobile: '', note: null } })
+      await tx.order.updateMany({ where: { userId }, data: { placeName: null, address: null, addressLat: null, addressLng: null, contactMobile: '', note: null } })
       // A shifting or parcel order's one-line summary names its two addresses.
       await tx.order.updateMany({ where: { userId, service: { in: ['shifting', 'parcel'] } }, data: { summary: '—' } })
       await tx.shiftingDetail.updateMany({

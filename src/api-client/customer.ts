@@ -63,10 +63,10 @@ export function createCustomerApi(options: Omit<HttpClientOptions, 'audience'>) 
       get: () => http.get<CatalogDto>('/catalog'),
     },
     products: {
-      /** What the bazar or medicine item box suggests for what the customer typed (up to 8, best first). */
-      search: (service: ListService, q: string, signal?: AbortSignal) => http.get<ProductDto[]>('/products', { service, q }, signal),
-      /** A Home category's page: the tile and its active bazar products (404 once the tile is gone or off). */
-      category: (categoryId: string) => http.get<CategoryProductsDto>(`/products/categories/${encodeURIComponent(categoryId)}`),
+      /** What the bazar or medicine item box suggests for what the customer typed (up to 8, best first); with `wholesale`, only what is also sold পাইকারি. */
+      search: (service: ListService, q: string, wholesale = false, signal?: AbortSignal) => http.get<ProductDto[]>('/products', { service, q, ...(wholesale ? { wholesale } : {}) }, signal),
+      /** A Home category's page: the tile and its active bazar products, or with `wholesale` those also sold পাইকারি (404 once the tile is gone or off). */
+      category: (categoryId: string, wholesale = false) => http.get<CategoryProductsDto>(`/products/categories/${encodeURIComponent(categoryId)}`, wholesale ? { wholesale } : undefined),
       /** What the LPG form sells, with exact prices: gas refills, then accessories. */
       lpg: () => http.get<LpgProductsDto>('/products/lpg'),
     },

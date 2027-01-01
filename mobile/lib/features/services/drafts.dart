@@ -28,15 +28,28 @@ class DraftController<T> extends Notifier<T> {
 
 typedef Rows = List<Map<String, String>>;
 
+/// The bazar form's draft. It has two lists (owner's request: পাইকারি and খুচরা are apart): [rows] is the
+/// one for the kind chosen and [otherRows] the other kind's, which waits until the customer switches.
 class BazarDraft {
-  const BazarDraft({this.wholesale, this.place, this.mobile = '', this.deliveryOptionId, this.schedule = const Schedule(), this.rows = const [{}]});
+  const BazarDraft({
+    this.wholesale,
+    this.placeName = '',
+    this.place,
+    this.mobile = '',
+    this.deliveryOptionId,
+    this.schedule = const Schedule(),
+    this.rows = const [{}],
+    this.otherRows = const [{}],
+  });
 
   /// পাইকারি (true) or খুচরা (false); null until the customer chooses.
   final bool? wholesale;
 
-  /// A পাইকারি list: no prices, and 10 kg at least.
+  /// A পাইকারি list: no prices, 10 kg at least, and a [placeName].
   bool get isWholesale => wholesale ?? false;
 
+  /// The shop, organisation or house a পাইকারি order is for.
+  final String placeName;
   final Place? place;
   final String mobile;
 
@@ -44,15 +57,23 @@ class BazarDraft {
   final String? deliveryOptionId;
   final Schedule schedule;
   final Rows rows;
+  final Rows otherRows;
 
-  BazarDraft copyWith({bool? wholesale, Place? place, String? mobile, String? deliveryOptionId, Schedule? schedule, Rows? rows}) => BazarDraft(
-    wholesale: wholesale ?? this.wholesale,
-    place: place ?? this.place,
-    mobile: mobile ?? this.mobile,
-    deliveryOptionId: deliveryOptionId ?? this.deliveryOptionId,
-    schedule: schedule ?? this.schedule,
-    rows: rows ?? this.rows,
-  );
+  /// Changing [wholesale] brings out that kind's list; what was added before the first choice goes with
+  /// it. [rows] and [otherRows] are then the new kind's and the other's.
+  BazarDraft copyWith({bool? wholesale, String? placeName, Place? place, String? mobile, String? deliveryOptionId, Schedule? schedule, Rows? rows, Rows? otherRows}) {
+    final switched = wholesale != null && this.wholesale != null && wholesale != this.wholesale;
+    return BazarDraft(
+      wholesale: wholesale ?? this.wholesale,
+      placeName: placeName ?? this.placeName,
+      place: place ?? this.place,
+      mobile: mobile ?? this.mobile,
+      deliveryOptionId: deliveryOptionId ?? this.deliveryOptionId,
+      schedule: schedule ?? this.schedule,
+      rows: rows ?? (switched ? this.otherRows : this.rows),
+      otherRows: otherRows ?? (switched ? this.rows : this.otherRows),
+    );
+  }
 }
 
 class ShiftingDraft {
@@ -276,7 +297,7 @@ final bazarDraftProvider = NotifierProvider<DraftController<BazarDraft>, BazarDr
 /// (the website's useAddToBazar).
 void addBazarItem(WidgetRef ref, String name) => addBazarRow(ref, {'name': name});
 
-/// Puts a row on the bazar list after the filled ones: a product with its usual quantity and variety.
+/// Puts a row on the bazar list in use, after the filled ones: a product with its usual quantity and variety.
 void addBazarRow(WidgetRef ref, Map<String, String> row) {
   final draft = ref.read(bazarDraftProvider);
   ref.read(bazarDraftProvider.notifier).set(draft.copyWith(rows: [...draft.rows.where(isRowStarted), row]));

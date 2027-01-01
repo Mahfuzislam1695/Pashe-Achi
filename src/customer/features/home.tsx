@@ -1,7 +1,7 @@
 'use client'
 
 import { type HomeBannerDto, type HomeBannerTarget, type HomeCategoryDto, SERVICE_IDS, SERVICE_KEYWORDS, SERVICE_LABELS, shortArea, type Text, unpriced, withBazarType } from '@/shared'
-import { ChevronDown, ChevronRight, MapPin, Plus, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, MapPin, PencilLine, Plus, Search } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
@@ -20,9 +20,9 @@ import { SERVICE_ICONS } from './orders'
 /**
  * Home, where a signed-in customer lands: their location, a search that writes the bazar list, then
  * what staff set on /admin/home: the banners, the bazar's categories, the service pictures and each
- * section's heading and visibility. আজকের অফার comes from the Offers page. The categories show twice
- * (owner's markup): under "কাঁচা বাজার - পাইকারি" and under "কাঁচা বাজার - খুচরা", and a tap makes the
- * list that kind. A category with products opens its page (features/category.tsx: মাছ → রুই, ইলিশ …);
+ * section's heading and visibility. আজকের অফার comes from the Offers page. The bazar has two sections
+ * (owner's markup): "কাঁচা বাজার - পাইকারি", with only the categories that have something sold so, and
+ * "কাঁচা বাজার - খুচরা", with all of them; a tap opens that list. A category with products opens its page (features/category.tsx: মাছ → রুই, ইলিশ …);
  * one without, and the searches, become bazar list rows. There is no cart and no price: staff price the
  * list as usual. If the content can't load, the location, the search and the services still work.
  */
@@ -34,23 +34,39 @@ export function HomeScreen() {
   const home = useHomeContent().data
   const offers = useOffers().data ?? []
   const categories = home?.categories ?? []
+  const { wholesale, chosen, choose } = useBazarType()
+  /** The list in use; null before the customer chooses one (the form then asks). */
+  const kind = chosen ? wholesale : null
 
-  const openBazar = (item?: string | BazarItem) => {
-    if (item) addToBazar(item)
+  const openBazar = (item?: string | BazarItem, list = kind) => {
+    if (item) addToBazar(item, list)
     router.push(paths.service('bazar'))
   }
   // A category with products opens its page; otherwise the form, with a row named after it unless it is আরও.
-  const openCategory = (category: HomeCategoryDto) =>
-    category.productCount > 0 ? router.push(paths.category(category.id)) : openBazar(category.addsItem ? text(category.name) : undefined)
+  const openCategory = (category: HomeCategoryDto, list = kind) =>
+    (list ? category.wholesaleCount : category.productCount) > 0 ? router.push(paths.category(category.id)) : openBazar(category.addsItem ? text(category.name) : undefined, list)
 
   return (
     <div className="home-screen">
       <LocationRow />
-      <HomeSearch categories={categories} onAdd={openBazar} onCategory={openCategory} />
+      <HomeSearch categories={categories} onAdd={item => openBazar(item)} onCategory={category => openCategory(category)} />
 
       {!!home?.banners.length && <HomeBanners banners={home.banners} />}
 
-      {!!categories.length && home?.sections.categories.visible && <BazarSections heading={home.sections.categories.heading} categories={categories} onCategory={openCategory} />}
+      {!!categories.length && home?.sections.categories.visible && (
+        <BazarSections
+          heading={home.sections.categories.heading}
+          categories={categories}
+          onCategory={(category, list) => {
+            choose(list)
+            openCategory(category, list)
+          }}
+          onWrite={list => {
+            choose(list)
+            openBazar(undefined, list)
+          }}
+        />
+      )}
 
       {home?.sections.services.visible !== false && <HomeServices heading={home?.sections.services.heading} images={home?.serviceImages} />}
 
@@ -60,14 +76,15 @@ export function HomeScreen() {
 }
 
 /**
- * The bazar's categories, once to buy পাইকারি and once খুচরা (owner's markup). Both have the same tiles;
- * the one tapped in decides the kind of the whole list, as the form's own switch does.
+ * The bazar's categories, once to buy পাইকারি and once খুচরা (owner's markup). খুচরা has every tile;
+ * পাইকারি only those with something sold so, since few goods are, and always the way to write the list
+ * oneself (the only thing there until staff choose what is sold পাইকারি).
  */
-function BazarSections({ heading, categories, onCategory }: { heading: Text; categories: HomeCategoryDto[]; onCategory: (category: HomeCategoryDto) => void }) {
-  const { text } = useLang()
-  const { choose } = useBazarType()
+function BazarSections({ heading, categories, onCategory, onWrite }: { heading: Text; categories: HomeCategoryDto[]; onCategory: (category: HomeCategoryDto, wholesale: boolean) => void; onWrite: (wholesale: boolean) => void }) {
+  const { t, text } = useLang()
   return useBazarTypeOptions().map(({ wholesale, icon: Icon, hint }) => {
     const id = wholesale ? 'home-wholesale' : 'home-retail'
+    const tiles = wholesale ? categories.filter(category => category.wholesaleCount > 0) : categories
     return (
       <section key={id} className="home-section home-bazar svc-bazar" aria-labelledby={id} aria-describedby={`${id}-hint`}>
         <div className="home-bazar-head">
@@ -79,22 +96,23 @@ function BazarSections({ heading, categories, onCategory }: { heading: Text; cat
             <p id={`${id}-hint`}>{hint}</p>
           </div>
         </div>
-        <div className="home-categories">
-          {categories.map(category => (
-            <button
-              key={category.id}
-              type="button"
-              className={`home-category tone-${category.tone}`}
-              onClick={() => {
-                choose(wholesale)
-                onCategory(category)
-              }}
-            >
-              <CategoryImage category={category} />
-              <span>{text(category.name)}</span>
-            </button>
-          ))}
-        </div>
+        {tiles.length > 0 && (
+          <div className="home-categories">
+            {tiles.map(category => (
+              <button key={category.id} type="button" className={`home-category tone-${category.tone}`} onClick={() => onCategory(category, wholesale)}>
+                <CategoryImage category={category} />
+                <span>{text(category.name)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {wholesale && (
+          <button type="button" className="home-bazar-write" onClick={() => onWrite(true)}>
+            <PencilLine size={17} aria-hidden="true" />
+            <span>{t('পাইকারি লিস্ট নিজে লিখুন', 'Write your wholesale list')}</span>
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
+        )}
       </section>
     )
   })
@@ -157,7 +175,7 @@ function LocationRow() {
  * "কী খুঁজছেন?": suggests the services, categories and bazar products that match (a product goes on
  * the list with its usual quantity; one with varieties shows each with its price, to add that one),
  * and always offers to put the words on the bazar list (Enter does that too). Once the customer has
- * chosen পাইকারি, the products' (retail) prices are left out, as on the list itself.
+ * chosen পাইকারি, it finds only what is also sold so, without the (retail) prices, as on the list itself.
  */
 function HomeSearch({
   categories,
@@ -177,9 +195,9 @@ function HomeSearch({
   const needle = words.toLocaleLowerCase()
   const matches = (label: Text) => !!needle && (label.bn.includes(words) || label.en.toLocaleLowerCase().includes(needle))
   const services = SERVICE_IDS.filter(service => matches(SERVICE_LABELS[service]) || (SERVICE_KEYWORDS[service] ?? []).some(matches))
-  const found = categories.filter(category => matches(category.name))
+  const found = categories.filter(category => matches(category.name) && (!wholesale || category.wholesaleCount > 0))
   const settled = useDebounced(words, DEBOUNCE_MS)
-  const products = useProductSuggestions('bazar', settled).data ?? []
+  const products = useProductSuggestions('bazar', settled, wholesale).data ?? []
   const shownProducts = words ? products.slice(0, 5) : []
 
   return (

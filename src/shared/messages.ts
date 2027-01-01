@@ -10,6 +10,7 @@ export const MESSAGES = {
   'schedule.past': { bn: 'আজ বা পরের কোনো তারিখ দিন।', en: 'Choose today or a later date.' },
   'bazar.rows': { bn: 'প্রতিটি লাইনে বাজারের নাম ও পরিমাণ লিখুন।', en: 'Fill in the item and quantity in each row.' },
   'bazar.details': { bn: 'ঠিকানা, মোবাইল নম্বর ও অন্তত একটি বাজারের লাইন দিন।', en: 'Add your address, mobile number and at least one item.' },
+  'bazar.place_name': { bn: 'দোকান, প্রতিষ্ঠান বা বাসার নাম দিন।', en: 'Enter the name of the shop, organisation or house.' },
   'bazar.wholesale_min': {
     bn: 'পাইকারিতে মোট অন্তত ১০ কেজি লাগবে। পরিমাণ কেজিতে লিখুন (যেমন 10 কেজি)।',
     en: 'A wholesale order needs at least 10 kg in all. Write the amounts in kg (like 10 kg).',

@@ -228,6 +228,12 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
               {order.delivery && <strong className="delivery-type">{text(order.delivery.name)}</strong>}
               {order.delivery?.asap ? text(ASAP_LABEL) : `${formatDate(order.scheduledDate)} · ${order.scheduledTime}`}
             </dd>
+            {order.placeName && (
+              <>
+                <dt>{t('প্রতিষ্ঠান', 'Shop / place')}</dt>
+                <dd>{order.placeName}</dd>
+              </>
+            )}
             {order.address && (
               <>
                 <dt>{t('ঠিকানা', 'Address')}</dt>

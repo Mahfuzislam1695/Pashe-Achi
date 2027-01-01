@@ -47,6 +47,7 @@ export function toOrderDetail(order: OrderWithRelations, withCustomer = false): 
   return {
     ...toOrderSummary(order, withCustomer),
     contactMobile: order.contactMobile,
+    placeName: order.placeName,
     address: order.address,
     addressPin: toGeoPoint(order.addressLat, order.addressLng),
     note: order.note,

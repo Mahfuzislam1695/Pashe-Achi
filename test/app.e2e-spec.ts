@@ -5,6 +5,7 @@ import type { Stream } from 'node:stream'
 import { Test } from '@nestjs/testing'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import {
+  type AdminProductDto,
   API_PREFIX,
   BUILT_IN_ROLES,
   DEFAULT_DELIVERY_HOURS,
@@ -825,6 +826,11 @@ describe('Pashe Achi API (e2e)', () => {
 
       await agent.delete(api('/me')).expect(409).expect(res => expect(res.body.code).toBe('account.active_orders'))
       await agent.post(api(`/orders/${medicine.id}/cancel`)).expect(200)
+      const bulk = (
+        await agent.post(api('/orders/bazar')).send({ wholesale: true, placeName: 'সাকিব স্টোর', address: 'বাসা ৫, উত্তরা', contactMobile: '01712000090', schedule, items: [{ name: 'চাল', quantity: '20 কেজি' }] }).expect(201)
+      ).body as OrderDetail
+      expect(bulk.placeName).toBe('সাকিব স্টোর')
+      await agent.post(api(`/orders/${bulk.id}/cancel`)).expect(200)
       await admin.patch(api(`/admin/orders/${parcel.id}/status`)).send({ status: 'BOOKED' }).expect(200)
       await agent.delete(api('/me')).expect(409)
       await admin.patch(api(`/admin/orders/${parcel.id}/status`)).send({ status: 'COMPLETED' }).expect(200)
@@ -851,16 +857,18 @@ describe('Pashe Achi API (e2e)', () => {
         expect(await count).toBe(0)
       }
       const orders = await prisma.order.findMany({ where: { userId: user.id }, include: { parcel: true }, orderBy: { number: 'asc' } })
-      expect(orders.map(order => [order.status, order.total, order.address, order.contactMobile, order.note])).toEqual([
-        ['CANCELLED', medicine.total, null, '', null],
-        ['COMPLETED', parcel.total, null, '', null],
+      expect(orders.map(order => [order.status, order.total, order.placeName, order.address, order.contactMobile, order.note])).toEqual([
+        ['CANCELLED', medicine.total, null, null, '', null],
+        ['COMPLETED', parcel.total, null, null, '', null],
+        ['CANCELLED', bulk.total, null, null, '', null],
       ])
+      expect(orders[2]!.wholesale).toBe(true)
       expect(orders[1]!.summary).toBe('—')
       expect(orders[1]!.parcel).toMatchObject({ product: 'বই', pickupAddress: '', dropoffAddress: '', pickupLat: null, receiverMobile: '' })
 
       // Staff see the orders under a deleted account, which they can no longer block or reward.
       const seen = await admin.get(api(`/admin/customers/${user.id}`)).expect(200)
-      expect(seen.body).toMatchObject({ name: 'Deleted customer', deleted: true, orderCount: 2 })
+      expect(seen.body).toMatchObject({ name: 'Deleted customer', deleted: true, orderCount: 3 })
       await admin.patch(api(`/admin/customers/${user.id}`)).send({ isBlocked: true }).expect(404)
       const list = await admin.get(api('/admin/customers?limit=100')).expect(200)
       expect(list.body.items.map((item: { id: string }) => item.id)).not.toContain(user.id)
@@ -1749,6 +1757,65 @@ describe('Pashe Achi API (e2e)', () => {
       expect((await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${taro.id}`)).expect(200)).body.items[0].action).toBe('PRODUCT_DELETED')
     })
 
+    it('sells every bazar product retail, and only the ones staff choose wholesale', async () => {
+      const admin = await adminAgent()
+      type Tile = { id: string; productCount: number; wholesaleCount: number }
+      const grains = (await admin.post(api('/admin/home/categories')).send({ nameBn: 'চাল-ডাল (পাইকারি)' }).expect(201)).body as Tile
+      expect(grains).toMatchObject({ productCount: 0, wholesaleCount: 0 })
+      const add = async (body: object) => (await admin.post(api('/admin/products')).send({ service: 'bazar', homeCategoryId: grains.id, ...body }).expect(201)).body as AdminProductDto
+      // Retail unless told otherwise.
+      const miniket = await add({ nameBn: 'মিনিকেট চাল (পাইকারি)', keywords: 'bulkrice', sortOrder: 1 })
+      const atash = await add({ nameBn: 'আটাশ চাল (পাইকারি)', keywords: 'bulkrice', sortOrder: 2, wholesale: true })
+      const hidden = await add({ nameBn: 'ময়দা (পাইকারি)', keywords: 'bulkrice', sortOrder: 3, wholesale: true, isActive: false })
+      expect([miniket.wholesale, atash.wholesale, hidden.wholesale]).toEqual([false, true, true])
+
+      const { agent } = await signup('01712000068')
+      const names = (rows: ProductDto[]) => rows.map(row => row.name.bn)
+      const search = async (wholesale?: string) => names((await agent.get(api('/products')).query({ service: 'bazar', q: 'bulkrice', ...(wholesale ? { wholesale } : {}) }).expect(200)).body)
+      const page = async (wholesale?: string) => (await agent.get(api(`/products/categories/${grains.id}`)).query(wholesale ? { wholesale } : {}).expect(200)).body as { category: Tile; products: ProductDto[] }
+      const both = ['মিনিকেট চাল (পাইকারি)', 'আটাশ চাল (পাইকারি)']
+      // Without the word (an app that doesn't know it) everything shows, as before.
+      for (const word of [undefined, 'false']) {
+        expect(await search(word)).toEqual(both)
+        expect(names((await page(word)).products)).toEqual(both)
+      }
+      expect(await search('true')).toEqual(['আটাশ চাল (পাইকারি)'])
+      expect(names((await page('true')).products)).toEqual(['আটাশ চাল (পাইকারি)'])
+      await agent.get(api('/products')).query({ service: 'bazar', q: 'bulkrice', wholesale: 'maybe' }).expect(400)
+      // Both counts stay the tile's, whichever list is asked for; Home and the panel have them too.
+      const tile = async () => ((await request(app.getHttpServer()).get(api('/home')).expect(200)).body.categories as Tile[]).find(row => row.id === grains.id)
+      for (const found of [(await page('true')).category, (await page()).category, await tile()]) expect(found).toMatchObject({ productCount: 2, wholesaleCount: 1 })
+
+      // Staff switch it with one field; an edit without it keeps it, and only a change is in the history.
+      expect((await admin.patch(api(`/admin/products/${miniket.id}`)).send({ wholesale: true }).expect(200)).body).toMatchObject({ wholesale: true, sortOrder: 1, keywords: 'bulkrice' })
+      expect((await admin.patch(api(`/admin/products/${miniket.id}`)).send({ sortOrder: 4 }).expect(200)).body.wholesale).toBe(true)
+      await admin.patch(api(`/admin/products/${miniket.id}`)).send({ wholesale: true }).expect(200)
+      expect(await search('true')).toEqual(['আটাশ চাল (পাইকারি)', 'মিনিকেট চাল (পাইকারি)'])
+      expect(await tile()).toMatchObject({ productCount: 2, wholesaleCount: 2 })
+      const changes = async (id: string) =>
+        ((await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${id}`)).expect(200)).body.items as { changes: { field: string }[] }[]).map(entry => entry.changes.filter(change => change.field === 'wholesale'))
+      expect(await changes(miniket.id)).toEqual([[], [{ field: 'wholesale', from: false, to: true }], []])
+      expect(await changes(atash.id)).toEqual([[{ field: 'wholesale', from: false, to: true }]])
+
+      // The panel's filter, in the list and in the tabs' counts.
+      await admin.patch(api(`/admin/products/${miniket.id}`)).send({ wholesale: false }).expect(200)
+      await admin.post(api('/admin/products')).send({ service: 'medicine', nameBn: 'ঔষুধ (পাইকারি)', keywords: 'bulkrice' }).expect(201)
+      const filtered = async (query: object) => {
+        const [list, stats] = await Promise.all([admin.get(api('/admin/products')).query({ q: 'bulkrice', ...query }).expect(200), admin.get(api('/admin/products/stats')).query({ q: 'bulkrice', ...query }).expect(200)])
+        return [list.body.total, stats.body.byService.bazar, stats.body.byService.medicine]
+      }
+      expect(await filtered({})).toEqual([4, 3, 1])
+      expect(await filtered({ wholesale: 'true' })).toEqual([2, 2, 0])
+      expect(await filtered({ wholesale: 'false' })).toEqual([1, 1, 0])
+
+      // Only bazar has the two kinds, in the API and in the database.
+      const medicine = { service: 'medicine', nameBn: 'নাপা (পাইকারি)' }
+      await admin.post(api('/admin/products')).send({ ...medicine, wholesale: true }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      const napa = (await admin.post(api('/admin/products')).send({ ...medicine, wholesale: false }).expect(201)).body as AdminProductDto
+      await admin.patch(api(`/admin/products/${napa.id}`)).send({ wholesale: true }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      await expect(prisma.product.update({ where: { id: napa.id }, data: { wholesale: true } })).rejects.toThrow()
+    })
+
     it('lists a Home category’s products on its page, with their pictures', async () => {
       const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000', 'hex')
       const pdf = Buffer.from('%PDF-1.4 not a picture', 'latin1')
@@ -1902,7 +1969,7 @@ describe('Pashe Achi API (e2e)', () => {
         await place({ wholesale: true, items }).expect(400).expect(res => expect(res.body.code).toBe('bazar.wholesale_min'))
         expect((await place({ wholesale: false, items }).expect(201)).body.wholesale).toBe(false)
       }
-      const before = await prisma.order.count({ where: { wholesale: true } })
+      const before = await prisma.order.count({ where: { wholesale: true, contactMobile: '01712000067' } })
       expect(before).toBe(0)
 
       // 6 + 4 kg is enough. The products' prices are retail ones, so no line starts with one.
@@ -1921,6 +1988,16 @@ describe('Pashe Achi API (e2e)', () => {
       expect((await place({ wholesale: true, items: [{ name: 'আলু', quantity: '১ মণ' }] }).expect(201)).body.wholesale).toBe(true)
       // An app that doesn't know the choice orders retail.
       expect(order.body.wholesale).toBe(false)
+
+      // The shop's name: blank is refused, an app without the box (as above) still orders, and a retail order has none.
+      const rice = { items: [{ name: 'চাল', quantity: '50 কেজি' }] }
+      await place({ wholesale: true, placeName: '  ', ...rice }).expect(400).expect(res => expect(res.body.code).toBe('bazar.place_name'))
+      await place({ wholesale: true, placeName: 'ক'.repeat(121), ...rice }).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      const shop = (await place({ wholesale: true, placeName: ' মায়ের দোয়া স্টোর ', ...rice }).expect(201)).body as OrderDetail
+      expect([shop.placeName, bulk.placeName]).toEqual(['মায়ের দোয়া স্টোর', null])
+      expect((await admin.get(api(`/admin/orders/${shop.id}`)).expect(200)).body.placeName).toBe('মায়ের দোয়া স্টোর')
+      expect((await place({ wholesale: false, placeName: 'মায়ের দোয়া স্টোর', ...rice }).expect(201)).body.placeName).toBeNull()
+      await expect(prisma.order.update({ where: { id: order.body.id }, data: { placeName: 'দোকান' } })).rejects.toThrow()
 
       // Staff see which kind it is, in the list, the history and the notification; the quote and the confirm are as before.
       const listed = (await admin.get(api('/admin/orders')).query({ q: bulk.code }).expect(200)).body.items as OrderSummary[]

@@ -23,6 +23,7 @@ import 'package:kingfisher/features/shell/main_shell.dart';
 import 'package:kingfisher/ui/forms.dart';
 import 'package:kingfisher/ui/page.dart';
 import 'package:kingfisher/ui/theme.dart';
+import 'package:kingfisher/ui/widgets.dart' show FormErrorBox, LabeledField;
 import 'package:material_ui/material_ui.dart';
 
 Catalog catalog({bool passwordOn = false}) => Catalog.fromJson({
@@ -71,15 +72,16 @@ class FakeApi extends Api {
   }
 }
 
-/// A Home category's page: মাছ with two fish, without pictures (no network in a test).
+/// A Home category's page: মাছ with two fish, one of them (ইলিশ) also sold পাইকারি, without pictures
+/// (no network in a test).
 class CategoryApi extends Api {
   CategoryApi() : super(TokenStore(), onSessionEnded: (_) {}, onCustomer: (_) {});
 
   @override
-  Future<CategoryProducts> categoryProducts(String id) async => CategoryProducts.fromJson({
-    'category': {'id': id, 'name': {'bn': 'মাছ', 'en': 'Fish'}, 'tone': 'blue', 'addsItem': true, 'imageUrl': null, 'productCount': 2},
+  Future<CategoryProducts> categoryProducts(String id, {bool wholesale = false}) async => CategoryProducts.fromJson({
+    'category': {'id': id, 'name': {'bn': 'মাছ', 'en': 'Fish'}, 'tone': 'blue', 'addsItem': true, 'imageUrl': null, 'productCount': 2, 'wholesaleCount': 1},
     'products': [
-      {'id': 'p1', 'service': 'bazar', 'name': {'bn': 'রুই', 'en': 'Rohu'}, 'quantity': '1 kg', 'variety': 'Local', 'imageUrl': null},
+      if (!wholesale) {'id': 'p1', 'service': 'bazar', 'name': {'bn': 'রুই', 'en': 'Rohu'}, 'quantity': '1 kg', 'variety': 'Local', 'imageUrl': null},
       {'id': 'p2', 'service': 'bazar', 'name': {'bn': 'ইলিশ', 'en': 'Hilsa'}, 'quantity': '1 kg', 'variety': null, 'imageUrl': null},
     ],
   });
@@ -133,7 +135,7 @@ class LpgApi extends Api {
 
 /// Records the bazar orders sent, and fails each so the form stays on the screen.
 class BazarApi extends CategoryApi {
-  final sent = <({bool wholesale, List<Map<String, String>> items})>[];
+  final sent = <({bool wholesale, String? placeName, List<Map<String, String>> items})>[];
 
   @override
   Future<HomeContent> home() async => HomeContent.fromJson(const {});
@@ -142,28 +144,34 @@ class BazarApi extends CategoryApi {
   Future<List<Offer>> offers() async => const [];
 
   @override
-  Future<List<Product>> products(ServiceId service, String query, {CancelToken? cancel}) async => const [];
+  Future<List<Product>> products(ServiceId service, String query, {bool wholesale = false, CancelToken? cancel}) async => const [];
 
   @override
   Future<OrderDetail> createBazar({
     bool wholesale = false,
+    String? placeName,
     required Place place,
     required String contactMobile,
     String? deliveryOptionId,
     Schedule? schedule,
     required List<Map<String, String>> items,
   }) async {
-    sent.add((wholesale: wholesale, items: items));
+    sent.add((wholesale: wholesale, placeName: placeName, items: items));
     throw ApiError(503, 'server');
   }
 }
 
-/// Home with staff's bazar categories: Fish has products, More has none. No banners or pictures.
+/// Home with staff's bazar categories: Fish has products ([wholesale] of them also sold পাইকারি), More
+/// has none. No banners or pictures.
 class HomeApi extends BazarApi {
+  HomeApi({this.wholesale = 1});
+
+  final int wholesale;
+
   @override
-  Future<HomeContent> home() async => HomeContent.fromJson(const {
+  Future<HomeContent> home() async => HomeContent.fromJson({
     'categories': [
-      {'id': 'home_cat_fish', 'name': {'bn': 'মাছ', 'en': 'Fish'}, 'tone': 'blue', 'addsItem': true, 'productCount': 2},
+      {'id': 'home_cat_fish', 'name': {'bn': 'মাছ', 'en': 'Fish'}, 'tone': 'blue', 'addsItem': true, 'productCount': 2, 'wholesaleCount': wholesale},
       {'id': 'home_cat_more', 'name': {'bn': 'আরও', 'en': 'More'}, 'tone': 'neutral', 'addsItem': false, 'productCount': 0},
     ],
     'sections': {
@@ -375,6 +383,8 @@ void main() {
     expect([row['name'], row['quantity'], row['variety'], row['productId']], ['Rohu', '1 kg', 'Local', 'p1']);
     expect(find.text('On the list'), findsOneWidget);
     expect(find.text('Go to the bazar list (1)'), findsOneWidget);
+    // Nothing was chosen yet and these are the খুচরা products, so the list is a খুচরা one.
+    expect(container.read(bazarDraftProvider).wholesale, isFalse);
 
     await tester.tap(find.text('On the list'));
     await tester.pump();
@@ -383,7 +393,7 @@ void main() {
     expect(find.text('Go to the bazar list (0)'), findsOneWidget);
   });
 
-  testWidgets('bazar: পাইকারি hides the prices and needs 10 kg in all; খুচরা brings the prices back', (tester) async {
+  testWidgets('bazar: পাইকারি hides the prices and needs 10 kg in all and a name; খুচরা is its own list, with prices', (tester) async {
     await tester.runAsync(realFonts);
     phone(tester, width: 360);
     final api = BazarApi();
@@ -410,6 +420,8 @@ void main() {
     expect(draft().wholesale, isTrue);
     expect(find.text('At least 10 kg, the whole list together'), findsOneWidget);
     expect(find.text('0 kg in all · 10 kg more needed'), findsOneWidget);
+    final placeName = find.descendant(of: find.widgetWithText(LabeledField, 'Name of the shop, organisation or house'), matching: find.byType(TextField));
+    expect(placeName, findsOneWidget);
 
     // A picked fish shows no price on a পাইকারি list, not even in the quick picks, which are larger.
     container.read(bazarDraftProvider.notifier).set(draft().copyWith(rows: [{...productRow(rohu, 'Rohu'), 'quantity': '6 kg'}], deliveryOptionId: 'emergency'));
@@ -430,7 +442,11 @@ void main() {
     await tester.enterText(boxes.at(4), '10 hali');
     await tester.pumpAndSettle();
     expect(find.text('Only amounts written in kg are counted, like 10 kg.'), findsOneWidget);
+    // Without the shop's, organisation's or house's name nothing is sent either.
     await tester.tap(find.text('Send order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the name of the shop, organisation or house.'), findsOneWidget);
+    await tester.enterText(placeName, ' Mayer Doa Store ');
     await tester.pumpAndSettle();
     expect(find.text('A wholesale order needs at least 10 kg in all. Write the amounts in kg (like 10 kg).'), findsOneWidget);
     expect(api.sent, isEmpty);
@@ -441,16 +457,27 @@ void main() {
     expect(find.text('10 kg in all'), findsOneWidget);
     await tester.tap(find.text('Send order'));
     await tester.pumpAndSettle();
-    expect([api.sent.single.wholesale, api.sent.single.items.length, api.sent.single.items.first['productId']], [true, 2, 'p1']);
+    expect([api.sent.single.wholesale, api.sent.single.placeName, api.sent.single.items.length, api.sent.single.items.first['productId']], [true, 'Mayer Doa Store', 2, 'p1']);
 
-    // The switch keeps the list; its prices are back, and there is no least weight.
+    // The switch brings out the খুচরা list: empty, with prices, and no least weight, name or message.
+    final failed = find.byType(FormErrorBox);
+    expect(failed, findsOneWidget);
     await tester.tap(find.text('Retail'));
     await tester.pumpAndSettle();
-    expect(find.text('৳2070'), findsOneWidget);
+    expect([bazarNames(draft()), placeName.evaluate().length, failed.evaluate().length], [<String>{}, 0, 0]);
     expect(find.textContaining('kg in all'), findsNothing);
+    container.read(bazarDraftProvider.notifier).set(draft().copyWith(rows: [{...productRow(rohu, 'Rohu'), 'quantity': '6 kg'}]));
+    await tester.pumpAndSettle();
+    expect(find.text('৳2070'), findsOneWidget);
     await tester.tap(find.text('Send order'));
     await tester.pumpAndSettle();
-    expect([api.sent.last.wholesale, api.sent.length], [false, 2]);
+    expect([api.sent.last.wholesale, api.sent.last.placeName, api.sent.last.items.length, api.sent.length], [false, null, 1, 2]);
+
+    // And back: the পাইকারি list and the name are as they were.
+    await tester.tap(find.text('Wholesale'));
+    await tester.pumpAndSettle();
+    expect([bazarNames(draft()), draft().placeName.trim(), draft().otherRows.length], [{'Rohu', 'Potatoes'}, 'Mayer Doa Store', 1]);
+    expect(find.text('10 kg in all'), findsOneWidget);
   });
 
   testWidgets('the menu\'s কাঁচা বাজার asks পাইকারি or খুচরা each time', (tester) async {
@@ -511,8 +538,7 @@ void main() {
     expect([find.byType(BazarScreen).evaluate().length, container.read(bazarDraftProvider).wholesale], [1, false]);
   });
 
-  testWidgets('Home shows the categories under পাইকারি and under খুচরা, and the section tapped in decides the kind', (tester) async {
-    phone(tester);
+  GoRouter homeRouter() {
     final router = GoRouter(
       initialLocation: '/home',
       routes: [
@@ -527,6 +553,12 @@ void main() {
       ],
     );
     addTearDown(router.dispose);
+    return router;
+  }
+
+  testWidgets('Home has a পাইকারি section with only what is sold so and a খুচরা one with everything, each with its own list', (tester) async {
+    phone(tester);
+    final router = homeRouter();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -542,16 +574,18 @@ void main() {
     final container = ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
     bool? kind() => container.read(bazarDraftProvider).wholesale;
 
-    // The same tiles under each heading, পাইকারি first.
-    final parts = [find.text('Fresh market - Wholesale'), find.text('Fish').first, find.text('Fresh market - Retail'), find.text('Fish').last, find.text('Our services')];
+    // পাইকারি first: Fish has something sold so and More hasn't; then the way to write the list.
+    const write = 'Write your wholesale list';
+    final parts = [find.text('Fresh market - Wholesale'), find.text('Fish').first, find.text(write), find.text('Fresh market - Retail'), find.text('Fish').last, find.text('Our services')];
     final tops = [for (final part in parts) tester.getTopLeft(part).dy];
     expect(tops, [...tops]..sort());
-    expect([find.text('Fish').evaluate().length, find.text('More').evaluate().length, kind()], [2, 2, null]);
+    expect([find.text('Fish').evaluate().length, find.text('More').evaluate().length, kind()], [2, 1, null]);
 
-    // Each opens the category's page, which says which kind the list is.
+    // Each opens the category's page with that kind's products.
     await tester.tap(find.text('Fish').first);
     await tester.pumpAndSettle();
     expect([find.byType(CategoryScreen).evaluate().length, find.text('Fresh market - Wholesale').evaluate().length, kind()], [1, 1, true]);
+    expect([find.text('Rohu').evaluate().length, find.text('Hilsa').evaluate().length], [0, 1]);
     await tester.tap(find.text('Add').first);
     await tester.pump();
     router.pop();
@@ -559,15 +593,40 @@ void main() {
     await tester.tap(find.text('Fish').last);
     await tester.pumpAndSettle();
     expect([find.byType(CategoryScreen).evaluate().length, find.text('Fresh market - Retail').evaluate().length, kind()], [1, 1, false]);
-    // One list: what was added stays on it.
-    expect(find.text('Go to the bazar list (1)'), findsOneWidget);
+    expect([find.text('Rohu').evaluate().length, find.text('Hilsa').evaluate().length], [1, 1]);
+    // Two lists: what went on the পাইকারি one isn't on this one.
+    expect(find.text('Go to the bazar list (0)'), findsOneWidget);
 
     // A category without products opens the form, which doesn't ask again.
     router.pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('More').first);
+    await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    expect([find.byType(BazarScreen).evaluate().length, find.text('How do you want to buy?').evaluate().length, kind()], [1, 0, true]);
+    expect([find.byType(BazarScreen).evaluate().length, find.text('How do you want to buy?').evaluate().length, kind()], [1, 0, false]);
+    expect(bazarNames(container.read(bazarDraftProvider).copyWith(wholesale: true)), {'Hilsa'});
+  });
+
+  testWidgets('until staff choose what is sold পাইকারি, Home offers only to write that list', (tester) async {
+    phone(tester);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiProvider.overrideWithValue(HomeApi(wholesale: 0)),
+          catalogProvider.overrideWith((ref) async => catalog()),
+          customerProvider.overrideWithValue(customer),
+          langProvider.overrideWith(() => LangController(Lang.en)),
+        ],
+        child: MaterialApp.router(theme: buildTheme(), routerConfig: homeRouter()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
+    expect([find.text('Fresh market - Wholesale').evaluate().length, find.text('Fish').evaluate().length], [1, 1]);
+    await tester.tap(find.text('Write your wholesale list'));
+    await tester.pumpAndSettle();
+    expect([find.byType(BazarScreen).evaluate().length, container.read(bazarDraftProvider).wholesale, bazarNames(container.read(bazarDraftProvider))], [1, true, <String>{}]);
+    // No chips either: no category has anything sold so.
+    expect(find.text('Pick from a category'), findsNothing);
   });
 
   testWidgets('the bazar form opened another way asks, and closing the question means খুচরা', (tester) async {

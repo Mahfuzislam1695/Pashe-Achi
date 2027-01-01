@@ -53,8 +53,8 @@ function varietyPicks(product: PricedProduct, row: Row, later: string | undefine
  * `name` box suggests that service's products; picking one fills the row's empty boxes. On a bazar
  * row picked from the products, the quantity and variety boxes offer quick picks with their prices,
  * and the disabled price column shows the row's price (the variety's price times the amount), or
- * the variety's rate while the amount can't be read. A `wholesale` (পাইকারি) bazar list shows no
- * prices anywhere (the rows keep them, so they are back on a retail list) and offers larger amounts.
+ * the variety's rate while the amount can't be read. A `wholesale` (পাইকারি) bazar list
+ * suggests only what is also sold so, shows no prices anywhere and offers larger amounts.
  */
 export function LineTable({
   columns,
@@ -126,7 +126,7 @@ export function LineTable({
                 <ProductSuggestInput
                   key={column.key}
                   service={suggest}
-                  hidePrices={wholesale}
+                  wholesale={wholesale}
                   label={`${column.label} ${rowNumber(index)}`}
                   placeholder={column.placeholder}
                   value={row.name ?? ''}

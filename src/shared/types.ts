@@ -233,6 +233,8 @@ export interface OrderEventDto {
 
 export interface OrderDetail extends OrderSummary {
   contactMobile: string
+  /** পাইকারি: the shop, organisation or house the goods go to; null on every other order, and on পাইকারি ones from apps without the box. */
+  placeName: string | null
   address: string | null
   /** The map pin for `address`, if the customer set one. */
   addressPin: GeoPoint | null
@@ -310,6 +312,8 @@ export interface HomeCategoryDto {
   imageUrl: string | null
   /** Its active bazar products. With any, a tap opens the category's page (GET /products/categories/:id). */
   productCount: number
+  /** How many of them are also sold পাইকারি: the tile shows under পাইকারি only with any. */
+  wholesaleCount: number
 }
 
 export interface HomeSectionDto {
@@ -473,6 +477,8 @@ export interface AdminProductDto extends ProductDto {
   /** Bazar: the Home category tile it is listed under. */
   homeCategoryId: string | null
   homeCategoryName: Text | null
+  /** Bazar: also sold পাইকারি (every bazar product is sold খুচরা). */
+  wholesale: boolean
   /** Whether it has an uploaded picture. */
   uploaded: boolean
   isActive: boolean
@@ -481,7 +487,7 @@ export interface AdminProductDto extends ProductDto {
   updatedAt: string
 }
 
-/** GET /products/categories/:id: a Home category's page, its active bazar products in staff's order. */
+/** GET /products/categories/:id: a Home category's page, its active bazar products in staff's order (with `wholesale=true`, those also sold পাইকারি). */
 export interface CategoryProductsDto {
   category: HomeCategoryDto
   products: ProductDto[]

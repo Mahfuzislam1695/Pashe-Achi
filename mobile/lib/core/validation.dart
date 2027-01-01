@@ -113,18 +113,20 @@ String? validateChangePassword({required String current, required String next}) 
 }
 
 /// [asap]: an এখনই delivery type, which takes no date or time. [wholesale]: a পাইকারি list, which must
-/// weigh [minWholesaleKg] in all.
+/// weigh [minWholesaleKg] in all and say whose shop, organisation or house it is for ([placeName]).
 String? validateBazar({
   required Place? place,
   required String contactMobile,
   required Schedule schedule,
   bool asap = false,
   bool wholesale = false,
+  String placeName = '',
   required List<Map<String, String>> rows,
 }) {
   final issues = _Issues()
     ..place(place, 'bazar.details', 300)
     ..mobile(contactMobile, 'bazar.details');
+  if (wholesale) issues.text(placeName, 'bazar.place_name', 120);
   if (!asap) issues.schedule(schedule);
   final started = rows.where(isRowStarted).toList();
   if (started.isEmpty) issues.add('bazar.details');

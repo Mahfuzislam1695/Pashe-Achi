@@ -3,7 +3,7 @@
 import { isApiError } from '@/api-client'
 import type { CatalogDto, CustomerDto, CustomerLocationInput, ListService, MessageCode, OrderDetail } from '@/shared'
 import { pickIssueCode } from '@/shared'
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 
 import { api } from './api'
@@ -20,8 +20,8 @@ export const queryKeys = {
   notifications: ['notifications'] as const,
   notificationList: ['notifications', 'list'] as const,
   unread: ['notifications', 'unread'] as const,
-  products: (service: ListService, q: string) => ['products', service, q] as const,
-  category: (id: string) => ['products', 'category', id] as const,
+  products: (service: ListService, q: string, wholesale: boolean) => ['products', service, q, wholesale] as const,
+  category: (id: string, wholesale: boolean) => ['products', 'category', id, wholesale] as const,
   lpgProducts: ['products', 'lpg-form'] as const,
 }
 
@@ -39,20 +39,21 @@ export const useHomeContent = () => useQuery({ queryKey: queryKeys.home, queryFn
 
 /**
  * The products the bazar or medicine item box suggests for `q` (already debounced; empty asks for
- * nothing). While the next answer loads, the last one stays on screen.
+ * nothing); for a পাইকারি list (`wholesale`), only what is also sold so. While the next answer loads,
+ * the last one stays on screen, unless it was for the other kind of list.
  */
-export const useProductSuggestions = (service: ListService, q: string) =>
+export const useProductSuggestions = (service: ListService, q: string, wholesale = false) =>
   useQuery({
-    queryKey: queryKeys.products(service, q),
-    queryFn: ({ signal }) => api.products.search(service, q, signal),
+    queryKey: queryKeys.products(service, q, wholesale),
+    queryFn: ({ signal }) => api.products.search(service, q, wholesale, signal),
     enabled: q.length > 0,
     staleTime: FIVE_MINUTES,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) => (query?.queryKey[3] === wholesale ? previous : undefined),
   })
 
-/** A Home category's page: the tile and its products to add to the bazar list. */
-export const useCategoryProducts = (id: string) =>
-  useQuery({ queryKey: queryKeys.category(id), queryFn: () => api.products.category(id), staleTime: FIVE_MINUTES, retry: (count, error) => !(isApiError(error) && error.status === 404) && count < 2 })
+/** A Home category's page: the tile and its products to add to the bazar list (`wholesale`: those also sold পাইকারি). */
+export const useCategoryProducts = (id: string, wholesale: boolean) =>
+  useQuery({ queryKey: queryKeys.category(id, wholesale), queryFn: () => api.products.category(id, wholesale), staleTime: FIVE_MINUTES, retry: (count, error) => !(isApiError(error) && error.status === 404) && count < 2 })
 
 /** What the LPG form sells, with its exact prices. Read again on every visit: an order is only taken at today's prices. */
 export const useLpgProducts = () => useQuery({ queryKey: queryKeys.lpgProducts, queryFn: api.products.lpg, staleTime: 0 })

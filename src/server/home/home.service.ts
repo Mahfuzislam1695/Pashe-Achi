@@ -70,14 +70,19 @@ const toBanner = (row: HomeBanner): HomeBannerDto => ({
   imageUrl: rowImage('banners', row),
 })
 
-/** A tile as customers get it; `productCount` is its active bazar products (its page opens with any). */
-export const toHomeCategoryDto = (row: HomeCategory, productCount: number): HomeCategoryDto => ({
+/** A tile's active bazar products: all of them (sold খুচরা), and those also sold পাইকারি. */
+export type TileCounts = { all: number; wholesale: number }
+const NO_PRODUCTS: TileCounts = { all: 0, wholesale: 0 }
+
+/** A tile as customers get it, with its counts (its page opens with any; it shows under পাইকারি only with any sold so). */
+export const toHomeCategoryDto = (row: HomeCategory, counts: TileCounts): HomeCategoryDto => ({
   id: row.id,
   name: { bn: row.nameBn, en: row.nameEn || row.nameBn },
   tone: row.tone as HomeTone,
   addsItem: row.addsItem,
   imageUrl: rowImage('categories', row),
-  productCount,
+  productCount: counts.all,
+  wholesaleCount: counts.wholesale,
 })
 
 const toAdminBanner = (row: HomeBanner): AdminHomeBannerDto => ({
@@ -92,8 +97,8 @@ const toAdminBanner = (row: HomeBanner): AdminHomeBannerDto => ({
   uploaded: !!row.imageKey,
 })
 
-const toAdminCategory = (row: HomeCategory, productCount: number): AdminHomeCategoryDto => ({
-  ...toHomeCategoryDto(row, productCount),
+const toAdminCategory = (row: HomeCategory, counts: TileCounts): AdminHomeCategoryDto => ({
+  ...toHomeCategoryDto(row, counts),
   nameBn: row.nameBn,
   nameEn: row.nameEn,
   isActive: row.isActive,
@@ -129,7 +134,7 @@ export class HomeService {
     ])
     return {
       banners: banners.map(toBanner),
-      categories: categories.map(row => toHomeCategoryDto(row, counts.get(row.id) ?? 0)),
+      categories: categories.map(row => toHomeCategoryDto(row, counts.get(row.id) ?? NO_PRODUCTS)),
       serviceImages: Object.fromEntries(SERVICE_IDS.map(service => [service, images[service].url])) as Record<ServiceId, string>,
       sections: Object.fromEntries(
         HOME_SECTIONS.map(id => [id, { heading: { bn: sections[id].headingBn, en: sections[id].headingEn || sections[id].headingBn }, visible: sections[id].visible }]),
@@ -146,7 +151,7 @@ export class HomeService {
       this.serviceImages(),
       this.productCounts(),
     ])
-    return { banners: banners.map(toAdminBanner), categories: categories.map(row => toAdminCategory(row, counts.get(row.id) ?? 0)), sections, serviceImages }
+    return { banners: banners.map(toAdminBanner), categories: categories.map(row => toAdminCategory(row, counts.get(row.id) ?? NO_PRODUCTS)), sections, serviceImages }
   }
 
   async createBanner(input: HomeBannerInput, actor: AuditActor): Promise<AdminHomeBannerDto> {
@@ -211,7 +216,7 @@ export class HomeService {
       await this.audit.record({ action: 'HOME_CREATED', actor, entity: { type: 'HOME', id: created.id, label: created.nameBn }, changes: diffChanges(null, created, CATEGORY_FIELDS) }, tx)
       return created
     })
-    return toAdminCategory(row, 0)
+    return toAdminCategory(row, NO_PRODUCTS)
   }
 
   async updateCategory(id: string, input: UpdateHomeCategoryInput, actor: AuditActor): Promise<AdminHomeCategoryDto> {
@@ -233,7 +238,7 @@ export class HomeService {
       return updated
     })
     const counts = await this.productCounts()
-    return toAdminCategory(row, counts.get(id) ?? 0)
+    return toAdminCategory(row, counts.get(id) ?? NO_PRODUCTS)
   }
 
   /** Deletes a banner or category and its uploaded picture. */
@@ -371,9 +376,14 @@ export class HomeService {
   }
 
   /** Each tile's active bazar products, by tile id. */
-  private async productCounts() {
-    const rows = await this.prisma.product.groupBy({ by: ['homeCategoryId'], where: { service: 'bazar', isActive: true, homeCategoryId: { not: null } }, _count: { _all: true } })
-    return new Map(rows.map(row => [row.homeCategoryId!, row._count._all]))
+  private async productCounts(): Promise<Map<string, TileCounts>> {
+    const rows = await this.prisma.product.groupBy({ by: ['homeCategoryId', 'wholesale'], where: { service: 'bazar', isActive: true, homeCategoryId: { not: null } }, _count: { _all: true } })
+    const counts = new Map<string, TileCounts>()
+    for (const { homeCategoryId, wholesale, _count } of rows) {
+      const tile = counts.get(homeCategoryId!) ?? NO_PRODUCTS
+      counts.set(homeCategoryId!, { all: tile.all + _count._all, wholesale: tile.wholesale + (wholesale ? _count._all : 0) })
+    }
+    return counts
   }
 
   private async sections() {

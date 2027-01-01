@@ -69,6 +69,7 @@ function Sheet({ order, supportPhone, ref }: SlipProps) {
         {detail(t('সেবা', 'Service'), text(orderServiceLabel(order)))}
         {order.customer && detail(t('গ্রাহক', 'Customer'), order.customer.name)}
         {detail(t('মোবাইল', 'Mobile'), <span className="tabular-nums">{order.contactMobile}</span>)}
+        {order.placeName && detail(t('প্রতিষ্ঠান', 'Shop / place'), <strong className="font-semibold">{order.placeName}</strong>)}
         {order.address && detail(t('ঠিকানা', 'Address'), order.address)}
         {detail(
           order.service === 'shifting' ? t('শিফটিং এর সময়', 'Shifting time') : t('ডেলিভারি', 'Delivery'),

@@ -278,6 +278,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       order.service == ServiceId.shifting ? l.t('শিফটিং এর সময়', 'Shifting time') : l.t('ডেলিভারি', 'Delivery'),
       delivery == null ? when : '${l.text(delivery.name)} · $when',
     );
+    if (order.placeName != null) add(l.t('প্রতিষ্ঠান', 'Shop / place'), order.placeName!);
     if (order.address != null) add(l.t('ঠিকানা', 'Address'), order.address!, pin: order.addressPin);
     if (order.contactMobile.isNotEmpty) add(l.t('মোবা', 'Mobile'), order.contactMobile);
     final shifting = order.shifting;

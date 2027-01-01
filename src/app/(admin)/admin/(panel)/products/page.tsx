@@ -17,7 +17,7 @@ import {
   validateForm,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Eye, EyeOff, Package, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
+import { ArrowUp, Check, Eye, EyeOff, Package, Pencil, Plus, Save, Trash2, X } from 'lucide-react'
 import { Suspense, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -50,6 +50,8 @@ type Draft = {
   lpgKind: LpgKind
   /** Bazar: the Home category tile it is listed under; '' for none. */
   homeCategoryId: string
+  /** Bazar: also sold পাইকারি (every bazar product is sold খুচরা). */
+  wholesale: boolean
   sortOrder: string
   isActive: boolean
 }
@@ -65,6 +67,7 @@ const emptyDraft = (service: ListService, homeCategoryId = ''): Draft => ({
   variants: [EMPTY_VARIANT],
   lpgKind: 'GAS',
   homeCategoryId: service === 'bazar' ? homeCategoryId : '',
+  wholesale: false,
   sortOrder: '0',
   isActive: true,
 })
@@ -80,6 +83,7 @@ const draftOf = (product: AdminProductDto): Draft => ({
   variants: product.variants.length ? product.variants.map(variant => ({ variety: variant.variety ?? '', price: String(variant.price ?? ''), cylinderPrice: String(variant.cylinderPrice ?? '') })) : [EMPTY_VARIANT],
   lpgKind: product.lpgKind ?? 'GAS',
   homeCategoryId: product.homeCategoryId ?? '',
+  wholesale: product.wholesale,
   sortOrder: String(product.sortOrder),
   isActive: product.isActive,
 })
@@ -97,7 +101,7 @@ const bodyOf = (draft: Draft) => ({
   nameBn: draft.nameBn,
   nameEn: draft.nameEn,
   ...(draft.service === 'bazar'
-    ? { quantity: draft.quantity, variants: variantsOf(draft), homeCategoryId: draft.homeCategoryId || null }
+    ? { quantity: draft.quantity, variants: variantsOf(draft), homeCategoryId: draft.homeCategoryId || null, wholesale: draft.wholesale }
     : draft.service === 'lpg'
       ? { lpgKind: draft.lpgKind, variants: variantsOf(draft) }
       : { quantity: draft.quantity, company: draft.company, category: draft.category }),
@@ -140,8 +144,8 @@ function Products() {
       <PageHeader
         title={t('পণ্য', 'Products')}
         subtitle={t(
-          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের পণ্যের প্রতিটি জাতের দর দেওয়া যায়: গ্রাহক জাত ও পরিমাণ বাছলে দর ঘরে মোট দাম দেখেন (২ কেজি নিলে দ্বিগুণ), আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়। LPG-র পণ্যগুলো LPG ফর্মে বিক্রি হয়, আর এখানকার দামই চূড়ান্ত বিল।',
-          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. Each variety of a bazar product can have a price: when a customer picks the variety and quantity, their price box shows the total (twice for 2 kg), which starts that order’s price; each order is still priced from its page. LPG products are sold on the LPG form, and the prices here are the final bill.',
+          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের সব পণ্য খুচরায় বিক্রি হয়; পাইকারিতে শুধু সেগুলো, যেগুলোর “পাইকারি” চালু করবেন। বাজারের পণ্যের প্রতিটি জাতের দর দেওয়া যায়: গ্রাহক জাত ও পরিমাণ বাছলে দর ঘরে মোট দাম দেখেন (২ কেজি নিলে দ্বিগুণ), আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়। LPG-র পণ্যগুলো LPG ফর্মে বিক্রি হয়, আর এখানকার দামই চূড়ান্ত বিল।',
+          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. Every bazar product is sold retail; wholesale sells only the ones you switch “Wholesale” on for. Each variety of a bazar product can have a price: when a customer picks the variety and quantity, their price box shows the total (twice for 2 kg), which starts that order’s price; each order is still priced from its page. LPG products are sold on the LPG form, and the prices here are the final bill.',
         )}
         actions={
           editable && editing === null ? (
@@ -173,10 +177,10 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
   const { t, text } = useLang()
   const queryClient = useQueryClient()
   const url = useUrlFilters(25)
-  const filters = { q: url.get('q'), active: pick(url.get('active'), ['true', 'false'] as const) }
   const service = pick(url.get('service'), LIST_SERVICES)
-  // A category narrows the list to bazar products (the medicine and LPG tabs have none).
+  // A category and পাইকারি narrow the list to bazar products (the medicine and LPG tabs have neither).
   const showCategory = !service || service === 'bazar'
+  const filters = { q: url.get('q'), active: pick(url.get('active'), ['true', 'false'] as const), wholesale: showCategory ? pick(url.get('wholesale'), ['true', 'false'] as const) : undefined }
   const category = showCategory ? url.get('category') : undefined
   const categories = useProductCategories().data ?? []
   const products = useProducts({ ...filters, service, category, page: url.page, limit: url.limit })
@@ -190,6 +194,13 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
     onSuccess: product => {
       void refresh()
       toast.success(product.isActive ? t('পণ্য চালু হয়েছে', 'Product shown') : t('পণ্য বন্ধ হয়েছে', 'Product hidden'))
+    },
+  })
+  const toggleWholesale = useMutation({
+    mutationFn: (product: AdminProductDto) => api.products.update(product.id, { wholesale: !product.wholesale }),
+    onSuccess: product => {
+      void refresh()
+      toast.success(product.wholesale ? t(`${product.nameBn} এখন পাইকারিতেও বিক্রি হবে`, `${product.name.en} is now sold wholesale too`) : t(`${product.nameBn} এখন শুধু খুচরায়`, `${product.name.en} is now retail only`))
     },
   })
   const remove = useMutation({
@@ -218,8 +229,9 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
 
   return (
     <Card title={t('সব পণ্য', 'All products')} className={className}>
-      <div className={cn('mb-3 grid gap-2', showCategory ? 'sm:grid-cols-[2fr_1fr_1fr_auto]' : 'sm:grid-cols-[2fr_1fr_auto]')}>
-        <SearchBox value={filters.q} onSearch={q => url.set({ q })} placeholder={t('নাম বা অন্য বানান', 'Name or other spelling')} />
+      {/* As many to a row as fit: the card is half as wide while the form is open. */}
+      <div className="mb-3 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]">
+        <SearchBox className="sm:col-span-2" value={filters.q} onSearch={q => url.set({ q })} placeholder={t('নাম বা অন্য বানান', 'Name or other spelling')} />
         {showCategory && (
           <Select aria-label={t('বাজারের ক্যাটাগরি', 'Bazar category')} value={category ?? ''} onChange={e => url.set({ category: e.target.value || undefined })}>
             <option value="">{t('সব ক্যাটাগরি', 'All categories')}</option>
@@ -229,6 +241,13 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
               </option>
             ))}
             <option value="none">{t('ক্যাটাগরি ছাড়া', 'No category')}</option>
+          </Select>
+        )}
+        {showCategory && (
+          <Select aria-label={t('পাইকারি না খুচরা', 'Wholesale or retail')} value={filters.wholesale ?? ''} onChange={e => url.set({ wholesale: e.target.value || undefined })}>
+            <option value="">{t('পাইকারি ও খুচরা', 'Wholesale and retail')}</option>
+            <option value="true">{t('পাইকারিতেও আছে', 'Also wholesale')}</option>
+            <option value="false">{t('শুধু খুচরা', 'Retail only')}</option>
           </Select>
         )}
         <Select aria-label={t('অবস্থা', 'Status')} value={filters.active ?? ''} onChange={e => url.set({ active: e.target.value || undefined })}>
@@ -248,7 +267,7 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
         ]}
       />
       {products.isPending && <Loading />}
-      <ErrorNote code={products.isError ? errorCode(products.error) : toggle.isError ? errorCode(toggle.error) : remove.isError ? errorCode(remove.error) : null} />
+      <ErrorNote code={products.isError ? errorCode(products.error) : toggle.isError ? errorCode(toggle.error) : toggleWholesale.isError ? errorCode(toggleWholesale.error) : remove.isError ? errorCode(remove.error) : null} />
       {products.isSuccess && !items.length && (
         <Empty>
           {hasFilters
@@ -266,6 +285,7 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
               <Th>{t('নাম', 'Name')}</Th>
               {!service && <Th>{t('সেবা', 'Service')}</Th>}
               {showCategory && <Th>{t('ক্যাটাগরি', 'Category')}</Th>}
+              {showCategory && <Th>{t('পাইকারি', 'Wholesale')}</Th>}
               <Th>{t('বিবরণ', 'Details')}</Th>
               <Th>{t('ক্রম', 'Order')}</Th>
               <Th>{t('অবস্থা', 'Status')}</Th>
@@ -284,6 +304,15 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
                 </Td>
                 {!service && <Td>{text(SERVICE_LABELS[product.service])}</Td>}
                 {showCategory && <Td>{product.homeCategoryName ? text(product.homeCategoryName) : <span className="text-muted">—</span>}</Td>}
+                {showCategory && (
+                  <Td>
+                    {product.service === 'bazar' ? (
+                      <WholesaleToggle product={product} disabled={!editable} loading={toggleWholesale.isPending && toggleWholesale.variables?.id === product.id} onToggle={() => toggleWholesale.mutate(product)} />
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </Td>
+                )}
                 <Td className="text-muted">
                   {details(product) || '—'}
                   {product.lpgKind === 'GAS' && (
@@ -344,6 +373,30 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
         />
       )}
     </Card>
+  )
+}
+
+/** One tap puts a bazar product on sale পাইকারি too, or takes it off; খুচরা always has it. */
+function WholesaleToggle({ product, disabled, loading, onToggle }: { product: AdminProductDto; disabled: boolean; loading: boolean; onToggle: () => void }) {
+  const { t } = useLang()
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={product.wholesale}
+      aria-label={t(`${product.nameBn} পাইকারিতে বিক্রি`, `Sell ${product.name.en} wholesale`)}
+      title={product.wholesale ? t('পাইকারিতেও বিক্রি হয়', 'Also sold wholesale') : t('শুধু খুচরা', 'Retail only')}
+      disabled={disabled || loading}
+      onClick={onToggle}
+      className={cn(
+        'relative inline-flex h-6 w-11 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60',
+        product.wholesale ? 'border-success bg-success' : 'border-muted/50 bg-muted/25',
+      )}
+    >
+      <span className={cn('inline-flex size-5 items-center justify-center rounded-full bg-white shadow-card transition-transform', product.wholesale ? 'translate-x-5' : 'translate-x-0.5')}>
+        {product.wholesale && <Check className="size-3 text-success-ink" aria-hidden />}
+      </span>
+    </button>
   )
 }
 
@@ -508,8 +561,8 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
         return onDone()
       }
       toast.success(t(`${saved.nameBn} যোগ হয়েছে`, `${saved.name.en} added`))
-      // Ready for the next one: the same service, category (or LPG type) and order, the boxes and picture empty.
-      setDraft(current => ({ ...emptyDraft(current.service, current.homeCategoryId), lpgKind: current.lpgKind, sortOrder: current.sortOrder }))
+      // Ready for the next one: the same service, category, পাইকারি (or LPG type) and order, the boxes and picture empty.
+      setDraft(current => ({ ...emptyDraft(current.service, current.homeCategoryId), wholesale: current.wholesale, lpgKind: current.lpgKind, sortOrder: current.sortOrder }))
       setFile(null)
       setDrop(false)
       setSavedId(null)
@@ -615,6 +668,17 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
               ))}
             </Select>
           </Field>
+        )}
+        {bazar && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={draft.wholesale} onChange={e => edit('wholesale', e.target.checked)} />
+            <span>
+              {t('পাইকারিতেও বিক্রি হয়', 'Also sold wholesale')}
+              <span className="block text-xs text-muted">
+                {t('খুচরায় সব পণ্যই থাকে। টিক দিলে পাইকারির সাজেশন ও ক্যাটাগরিতেও দেখাবে, দাম ছাড়া।', 'Retail has every product. Tick it to show this one in the wholesale suggestions and categories too, without its price.')}
+              </span>
+            </span>
+          </label>
         )}
         {!lpg && (
           <PicturePicker

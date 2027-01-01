@@ -233,17 +233,23 @@ class Api {
   Future<List<Offer>> offers() => _send('GET', '/offers', parse: (d) => [for (final o in d as List) Offer.fromJson(o as Json)]);
 
   /// What the bazar or medicine item box suggests for what the customer typed: up to 8 products, best first.
-  Future<List<Product>> products(ServiceId service, String query, {CancelToken? cancel}) => _send(
+  /// For a [wholesale] (পাইকারি) list, only those also sold so.
+  Future<List<Product>> products(ServiceId service, String query, {bool wholesale = false, CancelToken? cancel}) => _send(
     'GET',
     '/products',
-    query: {'service': service.name, 'q': query},
+    query: {'service': service.name, 'q': query, if (wholesale) 'wholesale': 'true'},
     cancel: cancel,
     parse: (d) => [for (final p in d as List) Product.fromJson(p as Json)],
   );
 
-  /// A Home category's page: the tile and its active bazar products (404 once the tile is gone or off).
-  Future<CategoryProducts> categoryProducts(String id) =>
-      _send('GET', '/products/categories/${Uri.encodeComponent(id)}', parse: (d) => CategoryProducts.fromJson(d as Json));
+  /// A Home category's page: the tile and its active bazar products (404 once the tile is gone or off);
+  /// with [wholesale], only those also sold পাইকারি.
+  Future<CategoryProducts> categoryProducts(String id, {bool wholesale = false}) => _send(
+    'GET',
+    '/products/categories/${Uri.encodeComponent(id)}',
+    query: {if (wholesale) 'wholesale': 'true'},
+    parse: (d) => CategoryProducts.fromJson(d as Json),
+  );
 
   /// The LPG price list: gases with their sizes, and accessories.
   Future<LpgProducts> lpgProducts() => _send('GET', '/products/lpg', parse: (d) => LpgProducts.fromJson(d as Json));
@@ -269,9 +275,11 @@ class Api {
   Future<OrderDetail> order(String id) => _send('GET', '/orders/${Uri.encodeComponent(id)}', parse: (d) => OrderDetail.fromJson(d as Json));
 
   /// [schedule] is left out for an এখনই delivery type: the server gives the order today and the time now.
-  /// A [wholesale] (পাইকারি) list must weigh 10 kg in all.
+  /// A [wholesale] (পাইকারি) list must weigh 10 kg in all, and has the shop's, organisation's or
+  /// house's name ([placeName]).
   Future<OrderDetail> createBazar({
     bool wholesale = false,
+    String? placeName,
     required Place place,
     required String contactMobile,
     String? deliveryOptionId,
@@ -282,6 +290,7 @@ class Api {
     '/orders/bazar',
     data: {
       'wholesale': wholesale,
+      'placeName': ?placeName,
       'address': place.text,
       'addressPin': ?place.pin?.toJson(),
       'contactMobile': contactMobile,

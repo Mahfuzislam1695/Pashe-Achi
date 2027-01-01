@@ -104,8 +104,8 @@ export function PrivacyScreen() {
           <li>
             <strong>{t('লোকেশন:', 'Location:')}</strong>{' '}
             {t(
-              'আপনার অ্যাকাউন্ট ও প্রতিটি অর্ডারের ঠিকানা, যা আপনি লিখে দেন বা ম্যাপে বাছেন: ঠিকানা, বাসা/ফ্ল্যাট/রোড, আর ম্যাপে বাছলে তার পিন। “বর্তমান লোকেশন” চাপলে বা ম্যাপ খুললে তবেই অ্যাপ ফোনের লোকেশন নেয়; পেছনে থেকে কখনো নেয় না।',
-              'the address you give for your account and each order, typed or picked on the map: the address, your house, flat or road, and the map pin when you pick one. The app reads your phone’s location only when you tap “Current location” or open the map, never in the background.',
+              'আপনার অ্যাকাউন্ট ও প্রতিটি অর্ডারের ঠিকানা, যা আপনি লিখে দেন বা ম্যাপে বাছেন: ঠিকানা, বাসা/ফ্ল্যাট/রোড, আর ম্যাপে বাছলে তার পিন। পাইকারি বাজারের অর্ডারে দোকান, প্রতিষ্ঠান বা বাসার নামও। “বর্তমান লোকেশন” চাপলে বা ম্যাপ খুললে তবেই অ্যাপ ফোনের লোকেশন নেয়; পেছনে থেকে কখনো নেয় না।',
+              'the address you give for your account and each order, typed or picked on the map: the address, your house, flat or road, and the map pin when you pick one. A wholesale bazar order also has the name of the shop, organisation or house. The app reads your phone’s location only when you tap “Current location” or open the map, never in the background.',
             )}
           </li>
           <li>
@@ -165,8 +165,8 @@ export function PrivacyScreen() {
         <h2>{t('কতদিন রাখি', 'How long we keep it')}</h2>
         <p>
           {t(
-            'অ্যাকাউন্ট যতদিন আছে ততদিন। অ্যাকাউন্ট মুছে ফেললে নাম, মোবাইল নম্বর, লোকেশন, লগইন, নোটিফিকেশন, প্রেসক্রিপশন ফাইল ও নোটিফিকেশন ঠিকানা সাথে সাথে মুছে যায়। আগের অর্ডারগুলো বিক্রির হিসাব হিসেবে থাকে (অর্ডার নম্বর, সেবা, তালিকা, বিল ও তারিখ), কিন্তু আপনার নাম, ঠিকানা, পিন ও মোবাইল নম্বর ছাড়া। প্রতারণা ঠেকাতে নিরাপত্তা লগে অ্যাকাউন্টের কাজের রেকর্ড থেকে যায়।',
-            'As long as your account exists. When you delete your account, your name, mobile number, location, sign-ins, notifications, prescription files and push addresses are deleted at once. Your past orders stay as sales records (order number, service, lines, bill and dates) without your name, addresses, pins or phone numbers. Our security log keeps the record of account actions, to prevent fraud.',
+            'অ্যাকাউন্ট যতদিন আছে ততদিন। অ্যাকাউন্ট মুছে ফেললে নাম, মোবাইল নম্বর, লোকেশন, লগইন, নোটিফিকেশন, প্রেসক্রিপশন ফাইল ও নোটিফিকেশন ঠিকানা সাথে সাথে মুছে যায়। আগের অর্ডারগুলো বিক্রির হিসাব হিসেবে থাকে (অর্ডার নম্বর, সেবা, তালিকা, বিল ও তারিখ), কিন্তু আপনার নাম, দোকান বা প্রতিষ্ঠানের নাম, ঠিকানা, পিন ও মোবাইল নম্বর ছাড়া। প্রতারণা ঠেকাতে নিরাপত্তা লগে অ্যাকাউন্টের কাজের রেকর্ড থেকে যায়।',
+            'As long as your account exists. When you delete your account, your name, mobile number, location, sign-ins, notifications, prescription files and push addresses are deleted at once. Your past orders stay as sales records (order number, service, lines, bill and dates) without your name, the shop or place name, addresses, pins or phone numbers. Our security log keeps the record of account actions, to prevent fraud.',
           )}
         </p>
       </section>
@@ -250,7 +250,7 @@ export function AccountDeletionScreen({ signedIn }: { signedIn: boolean }) {
           <li>{t('আপনার নাম, মোবাইল নম্বর, লোকেশন ও পয়েন্ট।', 'Your name, mobile number, location and points.')}</li>
           <li>{t('সব ডিভাইসের লগইন: সব জায়গা থেকে সাথে সাথে লগআউট হয়ে যাবেন।', 'Your sign-ins on every device: you are signed out everywhere at once.')}</li>
           <li>{t('নোটিফিকেশন, ফোন ও ব্রাউজারের নোটিফিকেশন ঠিকানা আর প্রেসক্রিপশনের ফাইল।', 'Your notifications, the push addresses of your phones and browsers, and your prescription files.')}</li>
-          <li>{t('আগের অর্ডারের ঠিকানা, ম্যাপের পিন, মোবাইল নম্বর ও নোট।', 'The addresses, map pins, phone numbers and notes on your past orders.')}</li>
+          <li>{t('আগের অর্ডারের দোকান বা প্রতিষ্ঠানের নাম, ঠিকানা, ম্যাপের পিন, মোবাইল নম্বর ও নোট।', 'The shop or place names, addresses, map pins, phone numbers and notes on your past orders.')}</li>
         </ul>
       </section>
 

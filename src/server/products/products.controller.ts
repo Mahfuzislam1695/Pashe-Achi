@@ -7,7 +7,7 @@ import { memoryStorage } from 'multer'
 
 import { Actor, type AuditActor } from '../audit/actor'
 import { AdminGuard, Can, CustomerGuard } from '../auth/guards'
-import { IdParamDto, ListProductsQueryDto, ProductBodyDto, ProductSearchQueryDto, ProductStatsQueryDto, UpdateProductDto } from '../common/dto'
+import { CategoryProductsQueryDto, IdParamDto, ListProductsQueryDto, ProductBodyDto, ProductSearchQueryDto, ProductStatsQueryDto, UpdateProductDto } from '../common/dto'
 import { MAX_UPLOAD_BYTES } from '../uploads/uploads.service'
 import { ProductsService } from './products.service'
 
@@ -29,7 +29,7 @@ export class ProductsController {
   @ApiBearerAuth()
   @ApiCookieAuth('pa_at')
   @Throttle({ default: { limit: SEARCHES_PER_MINUTE, ttl: 60_000 } })
-  @ApiOperation({ summary: 'What the bazar or medicine item box suggests: up to 8 active products matching q, best first' })
+  @ApiOperation({ summary: 'What the bazar or medicine item box suggests: up to 8 active products matching q, best first (wholesale=true: only those also sold wholesale)' })
   search(@Query() query: ProductSearchQueryDto): Promise<ProductDto[]> {
     return this.products.search(query)
   }
@@ -38,9 +38,9 @@ export class ProductsController {
   @UseGuards(CustomerGuard)
   @ApiBearerAuth()
   @ApiCookieAuth('pa_at')
-  @ApiOperation({ summary: "A Home category's page: the tile and its active bazar products, in staff's order (404 when the tile is off)" })
-  category(@Param() { id }: IdParamDto): Promise<CategoryProductsDto> {
-    return this.products.category(id)
+  @ApiOperation({ summary: "A Home category's page: the tile and its active bazar products, in staff's order, or with wholesale=true those also sold wholesale (404 when the tile is off)" })
+  category(@Param() { id }: IdParamDto, @Query() query: CategoryProductsQueryDto): Promise<CategoryProductsDto> {
+    return this.products.category(id, query.wholesale === 'true')
   }
 
   @Get('lpg')
@@ -71,7 +71,7 @@ export class AdminProductsController {
   constructor(private readonly products: ProductsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Numbered pages of products, by service, category, name and on/off' })
+  @ApiOperation({ summary: 'Numbered pages of products, by service, category, name, on/off and wholesale' })
   list(@Query() query: ListProductsQueryDto): Promise<PagedList<AdminProductDto>> {
     return this.products.list(query)
   }

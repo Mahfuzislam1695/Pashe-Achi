@@ -102,8 +102,8 @@ export function useListbox<T>(onPick: (item: T) => void) {
  * set up (/admin/products) as the customer types (an ARIA combobox: ↑/↓ to move, Enter to pick, Esc
  * to close). A product with varieties shows once, with each variety its own option and price (owner's
  * request: show the varieties), so picking one fills the variety too. Picking hands the product and
- * the variety to `onPick`; typing anything else works as before. `hidePrices` (a পাইকারি list) leaves
- * the prices out of what is shown; the product picked still has them.
+ * the variety to `onPick`; typing anything else works as before. On a পাইকারি list
+ * (`wholesale`) only what is also sold পাইকারি is suggested, without the prices (they are retail ones).
  */
 export function ProductSuggestInput({
   service,
@@ -112,7 +112,7 @@ export function ProductSuggestInput({
   onPick,
   label,
   placeholder,
-  hidePrices = false,
+  wholesale = false,
 }: {
   service: ListService
   value: string
@@ -120,13 +120,13 @@ export function ProductSuggestInput({
   onPick: (product: ProductDto, variety?: string) => void
   label: string
   placeholder?: string | undefined
-  hidePrices?: boolean
+  wholesale?: boolean
 }) {
   const { t, text } = useLang()
   const listId = useId()
   const { open, setOpen, active, setActive, pick, onKeyDown, reopen } = useListbox<ProductChoice>(choice => onPick(choice.product, choice.variety))
   const query = useDebounced(value.trim(), DEBOUNCE_MS)
-  const suggestions = useProductSuggestions(service, open ? query : '')
+  const suggestions = useProductSuggestions(service, open ? query : '', wholesale)
   // A list that is just the box's own text adds nothing.
   const products = (suggestions.data ?? []).filter(product => text(product.name) !== value.trim() || productDetails(product))
   // The options, in order: a product, or each of its varieties. `start` is a product's first option.
@@ -190,7 +190,7 @@ export function ProductSuggestInput({
           {groups.map(({ product, varieties, start }) => {
             const name = text(product.name)
             if (!varieties.length) {
-              const details = productDetails(hidePrices ? unpriced(product) : product)
+              const details = productDetails(wholesale ? unpriced(product) : product)
               return option(
                 start,
                 { product },
@@ -211,13 +211,13 @@ export function ProductSuggestInput({
                   {product.imageUrl && <ProductThumb product={product} className="suggest-photo" />}
                   <span>
                     <strong>{name}</strong>
-                    {product.quantity && !hidePrices && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
+                    {product.quantity && !wholesale && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
                   </span>
                 </div>
                 <ul role="none">
                   {varieties.map((variant, offset) => {
                     const label = varietyLabel(variant.variety, t)
-                    const price = hidePrices ? '' : varietyPrice(variant, t)
+                    const price = wholesale ? '' : varietyPrice(variant, t)
                     return option(
                       start + offset,
                       { product, variety: variant.variety ?? '' },

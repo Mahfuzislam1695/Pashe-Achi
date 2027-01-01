@@ -9,8 +9,10 @@ final catalogProvider = FutureProvider<Catalog>((ref) => ref.watch(apiProvider).
 /// What the home page shows, as staff set it on /admin/home (public).
 final homeProvider = FutureProvider<HomeContent>((ref) => ref.watch(apiProvider).home());
 
-/// A Home category's page (মাছ → রুই, ইলিশ …), fresh each time it opens.
-final categoryProductsProvider = FutureProvider.autoDispose.family<CategoryProducts, String>((ref, id) => ref.watch(apiProvider).categoryProducts(id));
+/// A Home category's page (মাছ → রুই, ইলিশ …) for the পাইকারি or the খুচরা list, fresh each time it opens.
+final categoryProductsProvider = FutureProvider.autoDispose.family<CategoryProducts, ({String id, bool wholesale})>(
+  (ref, page) => ref.watch(apiProvider).categoryProducts(page.id, wholesale: page.wholesale),
+);
 
 /// The LPG price list. Its prices are the bill, so it is read again when the LPG tab opens (MainShell)
 /// and after a refused order.

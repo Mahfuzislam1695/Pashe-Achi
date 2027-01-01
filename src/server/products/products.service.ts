@@ -85,6 +85,7 @@ const toAdminProductDto = (product: ProductRow): AdminProductDto => ({
   keywords: product.keywords,
   homeCategoryId: product.homeCategoryId,
   homeCategoryName: product.homeCategory ? { bn: product.homeCategory.nameBn, en: product.homeCategory.nameEn || product.homeCategory.nameBn } : null,
+  wholesale: product.wholesale,
   uploaded: !!product.imageKey,
   isActive: product.isActive,
   sortOrder: product.sortOrder,
@@ -108,6 +109,12 @@ function categoryChange(before: ProductRow | null, after: ProductRow): AuditChan
   return [{ field: 'homeCategory', from: before?.homeCategory?.nameBn ?? null, to: after.homeCategory?.nameBn ?? null }]
 }
 
+/** Whether it is sold পাইকারি too, when that changed (a new product that isn't says nothing). */
+function wholesaleChange(before: Product | null, after: Product): AuditChange[] {
+  const from = before?.wholesale ?? false
+  return from === after.wholesale ? [] : [{ field: 'wholesale', from, to: after.wholesale }]
+}
+
 /** Either name or the other spellings contain the words, ignoring case. */
 const matching = (q: string | undefined): Prisma.ProductWhereInput =>
   q
@@ -124,6 +131,8 @@ const productWhere = (query: ProductStatsQuery): Prisma.ProductWhereInput => ({
   service: { in: [...LIST_SERVICES] },
   ...matching(query.q),
   ...(query.active ? { isActive: query.active === 'true' } : {}),
+  // Only bazar has the two kinds, so "only খুচরা" leaves the other services out.
+  ...(query.wholesale ? { AND: [{ service: 'bazar', wholesale: query.wholesale === 'true' }] } : {}),
 })
 
 /** The list's category filter: a tile's bazar products, or (`none`) the bazar products in no tile. */
@@ -152,6 +161,7 @@ const productData = (input: UpdateProductInput) => ({
   ...(input.category !== undefined ? { category: blankToNull(input.category) } : {}),
   ...(input.keywords !== undefined ? { keywords: blankToNull(input.keywords) } : {}),
   ...(input.homeCategoryId !== undefined ? { homeCategoryId: input.homeCategoryId } : {}),
+  ...(input.wholesale !== undefined ? { wholesale: input.wholesale } : {}),
   ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
   ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
 })
@@ -186,10 +196,10 @@ export class ProductsService {
     private readonly audit: AuditService,
   ) {}
 
-  /** Up to eight active products of the service matching what the customer typed, best matches first. */
+  /** Up to eight active products of the service matching what the customer typed, best matches first; on a পাইকারি list, only those also sold পাইকারি. */
   async search(query: ProductSearchQuery): Promise<ProductDto[]> {
     const rows = await this.prisma.product.findMany({
-      where: { service: query.service, isActive: true, ...matching(query.q) },
+      where: { service: query.service, isActive: true, ...(query.wholesale === 'true' ? { wholesale: true } : {}), ...matching(query.q) },
       include: WITH_VARIANTS,
       orderBy: [...IN_ORDER],
       take: 50,
@@ -201,8 +211,8 @@ export class ProductsService {
       .map(({ row }) => toProductDto(row))
   }
 
-  /** A Home category's page: the tile and its active bazar products, in staff's order. A tile that is off is not found. */
-  async category(id: string): Promise<CategoryProductsDto> {
+  /** A Home category's page: the tile and its active bazar products (`wholesale`: those also sold পাইকারি), in staff's order. A tile that is off is not found. */
+  async category(id: string, wholesale: boolean): Promise<CategoryProductsDto> {
     const category = await this.prisma.homeCategory.findFirst({ where: { id, isActive: true } })
     if (!category) throw AppException.notFound()
     const products = await this.prisma.product.findMany({
@@ -211,7 +221,8 @@ export class ProductsService {
       orderBy: [...IN_ORDER],
       take: CATEGORY_LIMIT,
     })
-    return { category: toHomeCategoryDto(category, products.length), products: products.map(toProductDto) }
+    const bulk = products.filter(product => product.wholesale)
+    return { category: toHomeCategoryDto(category, { all: products.length, wholesale: bulk.length }), products: (wholesale ? bulk : products).map(toProductDto) }
   }
 
   /** Everything the LPG form sells, in staff's order: one indexed query for the products and one for all their sizes. */
@@ -253,6 +264,7 @@ export class ProductsService {
     return this.write(async tx => {
       checkVariants(input.service, input.variants)
       checkLpgKind(input.service, input.lpgKind, true)
+      checkWholesale(input.service, input.wholesale)
       await checkCategory(tx, input.service, input.homeCategoryId)
       const created = await tx.product.create({ data: { service: input.service, nameBn: input.nameBn, ...productData(input), ...(input.variants ? { variants: { create: variantRows(input.variants) } } : {}) }, include: WITH_CATEGORY })
       checkSizes(created)
@@ -260,7 +272,7 @@ export class ProductsService {
         action: 'PRODUCT_CREATED',
         actor,
         entity: { type: 'PRODUCT', id: created.id, label: productLabel(created) },
-        changes: [...diffChanges(null, created, FIELDS), ...variantsChange(null, created), ...categoryChange(null, created)],
+        changes: [...diffChanges(null, created, FIELDS), ...variantsChange(null, created), ...categoryChange(null, created), ...wholesaleChange(null, created)],
         meta: { service: created.service },
       }, tx)
       return created
@@ -275,6 +287,7 @@ export class ProductsService {
       if (!before) throw AppException.notFound()
       checkVariants(before.service, input.variants)
       checkLpgKind(before.service, input.lpgKind, false)
+      checkWholesale(before.service, input.wholesale)
       await checkCategory(tx, before.service, input.homeCategoryId)
       const updated = await tx.product.update({
         where: { id },
@@ -286,7 +299,7 @@ export class ProductsService {
         include: WITH_CATEGORY,
       })
       checkSizes(updated)
-      const changes = [...diffChanges(before, updated, FIELDS), ...variantsChange(before, updated), ...categoryChange(before, updated)]
+      const changes = [...diffChanges(before, updated, FIELDS), ...variantsChange(before, updated), ...categoryChange(before, updated), ...wholesaleChange(before, updated)]
       if (changes.length) {
         await this.audit.record({ action: 'PRODUCT_UPDATED', actor, entity: { type: 'PRODUCT', id, label: productLabel(updated) }, changes, meta: { service: updated.service } }, tx)
       }
@@ -392,6 +405,11 @@ function checkVariants(service: ServiceId, variants: UpdateProductInput['variant
 /** Every LPG product is a gas refill or an accessory, and nothing else is (the database checks it too). */
 function checkLpgKind(service: ServiceId, lpgKind: UpdateProductInput['lpgKind'], creating: boolean) {
   if (service === 'lpg' ? creating && !lpgKind : lpgKind !== undefined) throw AppException.badRequest('field.invalid')
+}
+
+/** Only bazar is sold পাইকারি too (the database checks it as well). */
+function checkWholesale(service: ServiceId, wholesale: boolean | undefined) {
+  if (wholesale && service !== 'bazar') throw AppException.badRequest('field.invalid')
 }
 
 /**

@@ -22,17 +22,18 @@ const FILTER_FROM = 7
  * under the tile on /admin/products, each added to (or taken off) the bazar list with its usual
  * quantity, and the way to the list. A product with varieties lists them with their prices (owner's
  * request: show the varieties); the chosen one goes on the list, and choosing another while it is on
- * the list changes that row. For a পাইকারি list no prices show (they are retail ones); once the customer
- * has chosen পাইকারি or খুচরা, the head says which, since Home opens this page from both of its bazar
- * sections. Staff still price the list; the customer can write anything else on it.
+ * the list changes that row. For the পাইকারি list only what is also sold so shows, without prices (they
+ * are retail ones); once the customer has chosen পাইকারি or খুচরা, the head says which, since Home opens
+ * this page from both of its bazar sections. Opened before that it shows the খুচরা products, so adding one
+ * chooses খুচরা. Staff still price the list; the customer can write anything else on it.
  * The bar replaces the Chat/Call dock here.
  */
 export function CategoryScreen({ id }: { id: string }) {
   const { t, text, digits } = useLang()
   const paths = usePaths()
-  const page = useCategoryProducts(id)
-  const picks = useBazarPicks()
-  const { wholesale, chosen: typeChosen } = useBazarType()
+  const { wholesale, chosen: typeChosen, choose: chooseType } = useBazarType()
+  const page = useCategoryProducts(id, wholesale)
+  const picks = useBazarPicks(wholesale)
   const [filter, setFilter] = useState('')
   /** The variety chosen on each card not yet on the list, by product id; the first until one is. */
   const [chosen, setChosen] = useState<Record<string, string>>({})
@@ -91,7 +92,7 @@ export function CategoryScreen({ id }: { id: string }) {
         </label>
       )}
 
-      {products.length === 0 && <p className="empty-note">{t('এখানে এখনো কোনো পণ্য নেই।', 'Nothing here yet.')}</p>}
+      {products.length === 0 && <p className="empty-note">{wholesale ? t('এখানে এখনো কোনো পাইকারি পণ্য নেই।', 'Nothing sold wholesale here yet.') : t('এখানে এখনো কোনো পণ্য নেই।', 'Nothing here yet.')}</p>}
       {words && shown.length === 0 && <p className="empty-note">{t(`“${words}” পাওয়া যায়নি। নিচে থেকে লিস্টে নিজে লিখে দিন।`, `No “${words}” here. Write it on the list yourself below.`)}</p>}
 
       <ul className="category-grid">
@@ -128,7 +129,11 @@ export function CategoryScreen({ id }: { id: string }) {
                 type="button"
                 aria-pressed={added}
                 aria-label={added ? t(`${name} লিস্ট থেকে বাদ দিন`, `Take ${name} off the list`) : t(`${name} লিস্টে যোগ করুন`, `Add ${name} to the list`)}
-                onClick={() => (added ? picks.remove(name) : picks.add(productItem(product, name, varieties.length ? variety : undefined)))}
+                onClick={() => {
+                  if (added) return picks.remove(name)
+                  if (!typeChosen) chooseType(false)
+                  picks.add(productItem(product, name, varieties.length ? variety : undefined))
+                }}
               >
                 {added ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
                 <span>{added ? onList : t('যোগ করুন', 'Add')}</span>
@@ -153,11 +158,12 @@ export function CategoryScreen({ id }: { id: string }) {
   )
 }
 
-/** The bazar form's row of categories with products (the same pages Home's tiles open). */
+/** The bazar form's row of categories with products of its kind (the same pages Home's tiles open). */
 export function BazarCategories() {
   const { t, text } = useLang()
   const paths = usePaths()
-  const categories = (useHomeContent().data?.categories ?? []).filter(category => category.productCount > 0)
+  const { wholesale } = useBazarType()
+  const categories = (useHomeContent().data?.categories ?? []).filter(category => (wholesale ? category.wholesaleCount : category.productCount) > 0)
   if (!categories.length) return null
   return (
     <nav className="bazar-categories" aria-label={t('ক্যাটাগরি থেকে বাছুন', 'Pick from a category')}>

@@ -244,6 +244,9 @@ model Order {
   /// Bazar: পাইকারি (at least 10 kg in all, no prices shown to the customer). False is খুচরা, and every
   /// other service (a CHECK constraint keeps it so).
   wholesale        Boolean            @default(false)
+  /// পাইকারি: the shop, organisation or house the goods go to. Null for every other order (a CHECK
+  /// constraint keeps it so), and for পাইকারি ones from before it or from app 1.0.5 and older.
+  placeName        String?
   itemsTotal       Int
   serviceFee       Int
   deliveryFee      Int
@@ -463,6 +466,9 @@ model Product {
   /// Bazar: the Home category tile it is listed under. Deleting the tile keeps the product, uncategorised.
   homeCategoryId String?
   homeCategory   HomeCategory?    @relation(fields: [homeCategoryId], references: [id], onDelete: SetNull)
+  /// Bazar: also sold পাইকারি (every bazar product is sold খুচরা). False for the other services (a CHECK
+  /// constraint keeps it so).
+  wholesale      Boolean          @default(false)
   isActive       Boolean          @default(true)
   sortOrder      Int              @default(0)
   imageKey       String?
