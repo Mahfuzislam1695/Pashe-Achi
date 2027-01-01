@@ -1,0 +1,46 @@
+:root {
+  --kf-ink: #18383C;
+  --kf-teal: #11645F;
+  --kf-sky: #AECBD0;
+  --kf-sage: #CEE4D8;
+  --kf-apricot: #F2BE82;
+  --kf-mist: #F4F5EF;
+  --kf-paper: #FFFEF9;
+  --kf-muted: #506865;
+  --kf-line: #DCE4DC;
+  --kf-hover: #0A504C;
+  --kf-focus: #006560;
+  --kf-urgent: #A62E38;
+  --kf-urgent-bg: #FFF0F3;
+  --kf-pending: #884900;
+  --kf-pending-bg: #FFF3D9;
+  --kf-quoted: #5C39AA;
+  --kf-quoted-bg: #F1EDFF;
+  --kf-booked: #054FAF;
+  --kf-booked-bg: #E5F0FF;
+  --kf-in-progress: #006974;
+  --kf-in-progress-bg: #DBF8FC;
+  --kf-completed: #006342;
+  --kf-completed-bg: #DBF9EA;
+  --kf-cancelled: #9C233F;
+  --kf-cancelled-bg: #FCE9EF;
+  --kf-font: "DM Sans", "Noto Sans Bengali", "Nirmala UI", sans-serif;
+  --kf-radius: 16px;
+}
+.kf-action {
+  background: var(--kf-teal);
+  color: var(--kf-paper);
+  font: 700 1rem/1.5 var(--kf-font);
+  min-height: 48px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 12px;
+}
+.kf-action:hover { background: var(--kf-hover); }
+.kf-action:focus-visible { outline: 3px solid var(--kf-focus); outline-offset: 3px; box-shadow: 0 0 0 3px white; }
+[data-mode="evening"] {
+ --kf-ink:#E2EEE7; --kf-teal:#9DD8C6; --kf-mist:#122426; --kf-paper:#1A3032;
+ --kf-muted:#B5CAC4; --kf-line:#375052; --kf-hover:#B5E4D7; --kf-apricot:#F2BE82;
+ --kf-urgent:#FFADB1; --kf-urgent-bg:#502C34; --kf-focus:#9DD8C6;
+}
+[data-mode="evening"] .kf-action{color:#102A2C}

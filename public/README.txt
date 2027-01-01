@@ -1,0 +1,1 @@
+The homepage uses four services. LPG is an optional asset. Each SVG contains its own viewport of the original art sheet. Use as an img, with object-fit: contain. Keep banner text in HTML and use background-position: 84% center on narrow screens. The HTML preview uses mock data only.
