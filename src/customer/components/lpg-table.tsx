@@ -157,9 +157,9 @@ function LpgSearch({ options, chosen, taken, onChoose, label, placeholder }: { o
 }
 
 /**
- * The LPG order as the owner sketched it: LPG নির্বাচন · সংখ্যা · গ্যাসের মূল্য, numbered in one list.
+ * The LPG order as the owner sketched it: রিফিল LPG নির্বাচন · সংখ্যা · গ্যাসের মূল্য, numbered in one list.
  * First the gas rows (a company and size, each at most once; "add more" for the next), then the fixed
- * rows, their names always printed: the first accessory (রেগুলেটর), নতুন সিলিন্ডার (a company and size
+ * rows, their names always printed: the first accessory (রেগুলেটর), নতুন সিলিন্ডার + গ্যাস (a company and size
  * too, at its own price) and the other accessories (পাইপ). Prices are the products' own and are never
  * typed: a row shows its price for the count, or the price of one while the count is 0.
  */
@@ -182,6 +182,7 @@ export function LpgTable({
   onAccessoryRows: (rows: AccessoryRows) => void
 }) {
   const { t, text, rowNumber } = useLang()
+  const chooseLabel = t('রিফিল LPG নির্বাচন', 'Choose refill LPG')
   const placeholder = t('কোম্পানি বা কেজি', 'Company or kg')
   // "2 pcs" in Bangla too, as the owner's sketch has it.
   const pieces = (count: number) => `${count} pcs`
@@ -262,7 +263,7 @@ export function LpgTable({
     <div className="line-table lpg-table">
       <div className="line-head" aria-hidden="true">
         <span />
-        <span>{t('LPG নির্বাচন', 'Choose LPG')}</span>
+        <span>{chooseLabel}</span>
         <span>{t('সংখ্যা', 'Quantity')}</span>
         <span>{t('গ্যাসের মূল্য', 'Price')}</span>
       </div>
@@ -276,7 +277,7 @@ export function LpgTable({
               chosen={option}
               taken={choice => rows.some((other, i) => i !== index && other.choice === choice.key)}
               onChoose={choice => setGas(index, choice ? { choice: choice.key } : { choice: '', count: 1 })}
-              label={`${t('LPG নির্বাচন', 'Choose LPG')} ${rowNumber(index)}`}
+              label={`${chooseLabel} ${rowNumber(index)}`}
               placeholder={placeholder}
             />
             {countBox(option, row.count, 1, count => setGas(index, { count }), `${t('সংখ্যা', 'Quantity')} ${rowNumber(index)}`)}

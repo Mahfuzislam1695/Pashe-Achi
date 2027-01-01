@@ -215,10 +215,10 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
 /// "2 pcs" in Bangla too, as the owner's sketch has it.
 String _pieces(int count) => '$count pcs';
 
-/// The LPG order as the owner sketched it (the website's components/lpg-table.tsx): LPG নির্বাচন ·
+/// The LPG order as the owner sketched it (the website's components/lpg-table.tsx): রিফিল LPG নির্বাচন ·
 /// সংখ্যা · গ্যাসের মূল্য, numbered in one list. First the gas rows (a company and size from the search
 /// sheet, each at most once; "add more" for the next), then the fixed rows, their names always printed:
-/// the first accessory (রেগুলেটর), নতুন সিলিন্ডার (a company and size too, at its own price) and the
+/// the first accessory (রেগুলেটর), নতুন সিলিন্ডার + গ্যাস (a company and size too, at its own price) and the
 /// other accessories (পাইপ). Prices are the products' own and are never typed: a row shows its price for
 /// the count, or the price of one while the count is 0.
 class LpgTable extends ConsumerWidget {
@@ -239,7 +239,7 @@ class LpgTable extends ConsumerWidget {
     final tone = ServiceTone.of(ServiceId.lpg);
     final rows = form.rows;
     final countLabel = l.t('সংখ্যা', 'Quantity');
-    final chooseLabel = l.t('LPG নির্বাচন', 'Choose LPG');
+    final chooseLabel = l.t('রিফিল LPG নির্বাচন', 'Choose refill LPG');
     final placeholder = l.t('কোম্পানি বা কেজি', 'Company or kg');
 
     Widget line({required Widget number, required Widget item, required Widget count, required Widget price}) => Row(

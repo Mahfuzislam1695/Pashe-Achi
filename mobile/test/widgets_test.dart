@@ -608,7 +608,7 @@ void main() {
     await tester.pumpAndSettle();
     // Two gas rows and the new cylinder's; the fixed names are always there.
     expect(find.text('Company or kg'), findsNWidgets(3));
-    for (final name in ['Regulator', 'New cylinder', 'Pipe']) {
+    for (final name in ['Regulator', 'New cylinder + gas', 'Pipe']) {
       expect(find.text(name), findsOneWidget);
     }
     expect(find.text('Tk 80'), findsWidgets);

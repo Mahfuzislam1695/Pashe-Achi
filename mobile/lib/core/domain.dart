@@ -41,8 +41,8 @@ enum ServiceId {
   bool get isQuoted => this != ServiceId.parcel && this != ServiceId.lpg;
 }
 
-/// The sketch's name for an LPG line that is a new cylinder, not a refill of the customer's own (NEW_CYLINDER_LABEL).
-const newCylinderLabel = Bilingual('নতুন সিলিন্ডার', 'New cylinder');
+/// An LPG line that is a new cylinder, not a refill of the customer's own; its price includes the gas (NEW_CYLINDER_LABEL).
+const newCylinderLabel = Bilingual('নতুন সিলিন্ডার + গ্যাস', 'New cylinder + gas');
 
 /// কাঁচা বাজার's two ways to buy (src/shared/labels.ts BAZAR_TYPE_LABELS).
 Bilingual bazarTypeLabel({required bool wholesale}) => wholesale ? const Bilingual('পাইকারি', 'Wholesale') : const Bilingual('খুচরা', 'Retail');

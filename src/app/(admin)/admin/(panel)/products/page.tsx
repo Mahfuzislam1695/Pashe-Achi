@@ -429,8 +429,8 @@ function VariantRows({ variants, quantity, onChange, lpgKind }: { variants: Vari
               ),
               gas &&
                 t(
-                  'নতুন সিলিন্ডারের দাম গ্যাসসহ পুরো দাম; ফর্মের "নতুন সিলিন্ডার" সারিতে বসে। খালি রাখলে সেই সাইজের নতুন সিলিন্ডার বিক্রি হবে না।',
-                  'A new cylinder’s price is the whole price, gas included, for the form’s “New cylinder” row. Leave it empty if you do not sell a new cylinder in that size.',
+                  'নতুন সিলিন্ডারের দাম গ্যাসসহ পুরো দাম; ফর্মের "নতুন সিলিন্ডার + গ্যাস" সারিতে বসে। খালি রাখলে সেই সাইজের নতুন সিলিন্ডার বিক্রি হবে না।',
+                  'A new cylinder’s price is the whole price, gas included, for the form’s “New cylinder + gas” row. Leave it empty if you do not sell a new cylinder in that size.',
                 ),
             ]
               .filter(Boolean)

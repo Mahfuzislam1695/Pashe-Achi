@@ -1528,12 +1528,12 @@ describe('Pashe Achi API (e2e)', () => {
       const total = 1450 + 2 * 2850 + 80
       const order = (await agent.post(api('/orders/lpg')).send(orderOf('01712000205', total, [refill, { ...refill, count: 2, newCylinder: true }])).expect(201)).body as OrderDetail
       expect(order).toMatchObject({
-        summary: 'আই গ্যাস 12 kg × 1, নতুন সিলিন্ডার আই গ্যাস 12 kg × 2',
+        summary: 'আই গ্যাস 12 kg × 1, নতুন সিলিন্ডার + গ্যাস আই গ্যাস 12 kg × 2',
         itemsTotal: 7150,
         total,
         items: [
           { name: 'আই গ্যাস', variety: '12 kg', count: 1, unitPrice: 1450, price: 1450 },
-          { name: 'নতুন সিলিন্ডার', variety: 'আই গ্যাস 12 kg', count: 2, unitPrice: 2850, price: 5700 },
+          { name: 'নতুন সিলিন্ডার + গ্যাস', variety: 'আই গ্যাস 12 kg', count: 2, unitPrice: 2850, price: 5700 },
         ],
       })
       expect(await prisma.orderItem.count({ where: { orderId: order.id, productId: igas.id } })).toBe(2)

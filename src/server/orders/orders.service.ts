@@ -263,8 +263,8 @@ export class OrdersService {
 
   /**
    * The LPG lines with their products' names, sizes and prices now, the products locked until the order
-   * is written. A new cylinder is a gas company's size at its cylinder price, saved under the sketch's
-   * name: "নতুন সিলিন্ডার", "আই গ্যাস 12 kg".
+   * is written. A new cylinder is a gas company's size at its cylinder price, saved under the form's
+   * name for it: "নতুন সিলিন্ডার + গ্যাস", "আই গ্যাস 12 kg".
    */
   private async lpgLines(tx: Prisma.TransactionClient, items: CreateLpgOrderInput['items']) {
     const ids = [...new Set(items.map(item => item.productId))]
