@@ -60,12 +60,16 @@
     </application>
 
     <!-- Apps the app hands off to (Android 11+ package visibility): the dialer for Call, WhatsApp and
-         the browser for Chat and links, Google Maps for map links, and the share sheet. Also the
-         engine's text-processing query from the Flutter template. -->
+         the browser for Chat and links, the messages app for refer & share's SMS, and the share sheet.
+         Also the engine's text-processing query from the Flutter template. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.DIAL" />
             <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="sms" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />

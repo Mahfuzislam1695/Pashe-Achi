@@ -51,6 +51,7 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
     schedule: d.schedule,
     asap: _delivery(d, catalog)?.asap ?? false,
     counts: [for (final pick in form.picks) pick.count],
+    total: _bill(catalog, form, _delivery(d, catalog)).total,
   );
 
   Bill _bill(Catalog catalog, LpgForm form, DeliveryOption? delivery) =>
@@ -155,8 +156,6 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
       children: [
         banner,
         const SizedBox(height: 16),
-        CustomerInfo(customer: customer),
-        const SizedBox(height: 12),
         DeliveryHoursNote(service: ServiceId.lpg, windows: catalog.deliveryHours[ServiceId.lpg]!),
         const SizedBox(height: 16),
         AddressField(label: l.t('ডেলিভারি ঠিকানা', 'Delivery address'), value: draft.place, onChanged: (place) => _update(draft.copyWith(place: place))),
@@ -185,7 +184,7 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
         if (form.gas.isNotEmpty) ...[
           NoteBox(
             icon: LucideIcons.info,
-            tone: NoteTone.green,
+            service: ServiceTone.of(ServiceId.lpg),
             text: [
               l.t('গ্যাসের দাম রিফিলের: ডেলিভারির সময় খালি সিলিন্ডার ফেরত দিতে হবে।', 'Gas prices are for a refill: hand back an empty cylinder at delivery.'),
               if (form.cylinders.isNotEmpty) l.t('খালি সিলিন্ডার না থাকলে নতুন সিলিন্ডার নিন, দাম গ্যাসসহ।', 'No empty cylinder? Take a new one; its price includes the gas.'),
@@ -275,7 +274,13 @@ class LpgTable extends ConsumerWidget {
     Future<void> chooseGas(int index) async {
       final taken = {for (final (i, row) in rows.indexed) if (i != index) row.choice};
       // One row per gas: the count is there for more of the same.
-      final picked = await _pickGas(context, title: chooseLabel, current: form.chosenIn(rows[index]), options: [for (final choice in form.gas) if (!taken.contains(choice.key)) choice]);
+      final picked = await _pickGas(
+        context,
+        title: chooseLabel,
+        current: form.chosenIn(rows[index]),
+        options: [for (final choice in form.gas) if (!taken.contains(choice.key)) choice],
+        taken: [for (final choice in form.gas) if (taken.contains(choice.key)) choice],
+      );
       if (picked != null) onGas([for (final (i, row) in rows.indexed) i == index ? (choice: picked, count: picked.isEmpty ? 1 : row.count) : row]);
     }
 
@@ -555,18 +560,21 @@ class _PriceBox extends ConsumerWidget {
 /// The search sheet of the gas and new-cylinder rows (owner's request: like রুই মাছ, writing it brings
 /// the price): type a company or the kg in either language, and tap one of the list, each with its price.
 /// The choice's key; '' to empty the row; null when it is closed without choosing.
-Future<String?> _pickGas(BuildContext context, {required String title, required LpgChoice? current, required List<LpgChoice> options}) => showModalBottomSheet<String>(
-  context: context,
-  isScrollControlled: true,
-  builder: (context) => _GasSheet(title: title, current: current, options: options),
-);
+/// [taken]: the gases already in another row, which can't be chosen again; searching for one says so.
+Future<String?> _pickGas(BuildContext context, {required String title, required LpgChoice? current, required List<LpgChoice> options, List<LpgChoice> taken = const []}) =>
+    showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => _GasSheet(title: title, current: current, options: options, taken: taken),
+    );
 
 class _GasSheet extends ConsumerStatefulWidget {
-  const _GasSheet({required this.title, required this.current, required this.options});
+  const _GasSheet({required this.title, required this.current, required this.options, this.taken = const []});
 
   final String title;
   final LpgChoice? current;
   final List<LpgChoice> options;
+  final List<LpgChoice> taken;
 
   @override
   ConsumerState<_GasSheet> createState() => _GasSheetState();
@@ -580,6 +588,8 @@ class _GasSheetState extends ConsumerState<_GasSheet> {
     final l = ref.watch(l10nProvider);
     List<LpgChoice> search(String query) => searchLpg(widget.options, query, (choice) => choice.searchable);
     final found = search(_query);
+    // What was typed names a gas that another row already has (as on the website).
+    final inAnotherRow = found.isEmpty && _query.trim().isNotEmpty && searchLpg(widget.taken, _query, (choice) => choice.searchable).isNotEmpty;
     final media = MediaQuery.of(context);
     return Padding(
       // Above the keyboard.
@@ -623,7 +633,7 @@ class _GasSheetState extends ConsumerState<_GasSheet> {
                     ? Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          l.t('এই নামে বা কেজিতে কিছু নেই', 'Nothing with this name or kg'),
+                          inAnotherRow ? l.t('এটি আগের সারিতে আছে', 'Already in another row') : l.t('এই নামে বা কেজিতে কিছু নেই', 'Nothing with this name or kg'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(fontSize: 14, color: Kf.muted),
                         ),

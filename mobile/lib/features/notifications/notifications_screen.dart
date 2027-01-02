@@ -44,6 +44,7 @@ class NotificationsScreen extends ConsumerWidget {
 
     return PageScaffold(
       title: l.t('নোটিফিকেশন', 'Notifications'),
+      subtitle: l.t('অর্ডারের খবর, অফার ও ঘোষণা।', 'Order updates, offers and announcements.'),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(unreadCountProvider);

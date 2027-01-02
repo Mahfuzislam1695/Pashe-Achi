@@ -28,8 +28,8 @@ const _filterFrom = 7;
 /// off) the bazar list with its usual quantity, and the way to the list. A product with varieties
 /// lists them with their prices (owner's request: show the varieties); the chosen one goes on the list,
 /// and choosing another while it is on the list changes that row. Staff still price the list; the
-/// customer can write anything else on it. For the পাইকারি list only what is also sold so shows, without
-/// prices; before the customer has chosen it shows the খুচরা products, so adding one chooses খুচরা.
+/// customer can write anything else on it. For the পাইকারি list only what is also sold so shows, at its
+/// পাইকারি prices; before the customer has chosen it shows the খুচরা products, so adding one chooses খুচরা.
 class CategoryScreen extends ConsumerStatefulWidget {
   const CategoryScreen({super.key, required this.id});
 
@@ -93,11 +93,16 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
               padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24),
               children: [
                 if (gone)
-                  EmptyNote(l.t('এই ক্যাটাগরিটি আর নেই।', 'This category is no longer available.'), icon: LucideIcons.shoppingBag)
+                  EmptyNote(l.t('এই ক্যাটাগরিটি আর নেই।', 'This category is no longer available.'), icon: LucideIcons.shoppingBasket)
                 else if (error != null)
                   ErrorRetry(code: errorCode(error), onRetry: () => ref.invalidate(categoryProductsProvider(_page(draft))))
                 else
                   const LoadingNote(),
+                // The list can still be written by hand when the page can't be shown.
+                if (error != null)
+                  Center(
+                    child: SecondaryButton(label: l.t('বাজারের লিস্ট লিখুন', 'Write the bazar list'), icon: LucideIcons.shoppingBasket, onPressed: () => context.go('/bazar')),
+                  ),
               ],
             ),
       bottomNavigationBar: SafeArea(
@@ -114,7 +119,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(LucideIcons.shoppingBag, size: 18),
+                    const Icon(LucideIcons.shoppingBasket, size: 18),
                     const SizedBox(width: 8),
                     Flexible(child: Text(l.t('বাজারের লিস্টে যান (${l.digits(names.length)})', 'Go to the bazar list (${names.length})'), overflow: TextOverflow.ellipsis)),
                     const SizedBox(width: 4),
@@ -169,10 +174,10 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                 if (products.isEmpty)
                   EmptyNote(
                     draft.isWholesale ? l.t('এখানে এখনো কোনো পাইকারি পণ্য নেই।', 'Nothing sold wholesale here yet.') : l.t('এখানে এখনো কোনো পণ্য নেই।', 'Nothing here yet.'),
-                    icon: LucideIcons.shoppingBag,
+                    icon: LucideIcons.shoppingBasket,
                   ),
                 if (words.isNotEmpty && shown.isEmpty)
-                  EmptyNote(l.t('“$words” পাওয়া যায়নি। বাজারের লিস্টে নিজে লিখে দিন।', 'No “$words” here. Write it on the bazar list yourself.'), icon: LucideIcons.search),
+                  EmptyNote(l.t('“$words” পাওয়া যায়নি। নিচে থেকে লিস্টে নিজে লিখে দিন।', 'No “$words” here. Write it on the list yourself below.'), icon: LucideIcons.search),
               ],
             ),
           ),
@@ -201,12 +206,18 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
             ),
           ),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(side, 16, side, 24),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 16),
             sliver: SliverToBoxAdapter(
-              child: Text(
-                l.t('যা খুঁজছেন নেই? বাজারের লিস্টে নিজে লিখে দিন।', "Can't find it? Write it on the bazar list yourself."),
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Kf.muted),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(l.t('যা খুঁজছেন নেই?', "Can't find it?"), style: const TextStyle(fontSize: 13, color: Kf.muted)),
+                  TextButton(
+                    onPressed: () => context.go('/bazar'),
+                    child: Text(l.t('লিস্টে নিজে লিখুন', 'Write it on the list yourself')),
+                  ),
+                ],
               ),
             ),
           ),

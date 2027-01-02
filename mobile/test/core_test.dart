@@ -73,6 +73,10 @@ void main() {
       expect(normalizeMobile('০১৭১২৩৪৫৬৭৮'), '01712345678');
       expect(normalizeMobile('1712345678'), '01712345678');
       expect(mobilePattern.hasMatch(normalizeMobile('01212345678')), isFalse);
+      expect(normalizeMobile('8801712345678'), '01712345678');
+      // As the server reads it (src/shared/format.ts): 880 and then the 0 too is one digit too many.
+      expect(normalizeMobile('+880 01712-345678'), '001712345678');
+      expect(mobilePattern.hasMatch(normalizeMobile('+880 01712-345678')), isFalse);
     });
   });
 
@@ -99,6 +103,8 @@ void main() {
       // A friend's code may be left empty, but a wrong one is said, last.
       String? withCode(String code, {String name = 'রহিম'}) => validateSignup(name: name, mobile: '01712345678', location: 'মিরপুর ১০, ঢাকা', passwordOn: false, referralCode: code);
       expect([withCode(' '), withCode('k7m-2qp'), withCode('K7M2'), withCode('K7M2', name: '')], [null, null, 'referral.invalid', 'auth.signup']);
+      // Only dashes and dots is no code either, as the server reads it.
+      expect(withCode(' -. _'), isNull);
     });
 
     test('a typed address is enough, but an empty one is refused', () {
@@ -139,6 +145,8 @@ void main() {
       // The name comes before the weight; a খুচরা list has none.
       expect([check(nine, placeName: ' '), check(nine, placeName: '', wholesale: false)], ['bazar.place_name', null]);
       expect(check(const [{'name': 'আলু', 'quantity': '১ মণ'}], placeName: 'ক' * 121), 'field.invalid');
+      // A line that is itself wrong is said, not the weight (the list is weighed once its lines are right).
+      expect(check([{'name': 'ক' * 121, 'quantity': '6 কেজি'}]), 'field.invalid');
     });
 
     test('পাইকারি and খুচরা are two lists: the switch brings out the other one and erases neither', () {
@@ -248,6 +256,9 @@ void main() {
       expect(check(mobile: '017'), 'mobile.invalid');
       expect(check(when: const Schedule()), 'schedule.required');
       expect(check(when: const Schedule(), asap: true), isNull);
+      // The bill that goes with the order has the server's limit.
+      expect(validateLpg(place: place, contactMobile: '01712345678', schedule: schedule, counts: const [1], total: maxAmount + 1), 'field.invalid');
+      expect(validateLpg(place: place, contactMobile: '01712345678', schedule: schedule, counts: const [1], total: maxAmount), isNull);
     });
 
     test('an order line keeps its count and the price of one', () {

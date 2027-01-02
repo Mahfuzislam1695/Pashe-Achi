@@ -45,11 +45,14 @@ class BrandText extends StatelessWidget {
   }
 }
 
-/// Opens a link outside the app (dialer, WhatsApp, Google Maps), or inside it for web pages.
-Future<void> openLink(Uri uri, {bool inApp = false}) async {
+/// Opens a link outside the app (dialer, WhatsApp, the messages app), or inside it for web pages.
+/// False when the phone has nothing to open it with.
+Future<bool> openLink(Uri uri, {bool inApp = false}) async {
   try {
-    await launchUrl(uri, mode: inApp ? LaunchMode.inAppBrowserView : LaunchMode.externalApplication);
-  } catch (_) {}
+    return await launchUrl(uri, mode: inApp ? LaunchMode.inAppBrowserView : LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
 }
 
 /// The logo with both names: "কিংফিশার BD24" in bold (BD24 at half height) over "Kingfisher BD24" (the other
@@ -256,23 +259,29 @@ class FormErrorBox extends ConsumerWidget {
   }
 }
 
-enum NoteTone { blue, orange, green }
+enum NoteTone { blue, orange, green, coral }
 
-/// A tinted note: [NoteTone.blue] (pale teal now) for information, orange for the delivery hours, green for success.
+/// A tinted note: [NoteTone.blue] (pale teal now) for information, orange for the delivery hours, green for
+/// success, coral for an এখনই delivery; or in a [service]'s own tint (LPG's refill note).
 class NoteBox extends StatelessWidget {
-  const NoteBox({super.key, required this.text, this.icon, this.tone = NoteTone.blue, this.child});
+  const NoteBox({super.key, required this.text, this.icon, this.tone = NoteTone.blue, this.service, this.child});
 
   final String text;
   final IconData? icon;
   final NoteTone tone;
+
+  /// The service whose soft fill, line and ink the note takes, in place of [tone].
+  final ServiceTone? service;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
-    final (background, border, foreground) = switch (tone) {
-      NoteTone.blue => (Kf.blueTint, Kf.blueSoft2, Kf.ink2),
-      NoteTone.orange => (Kf.orangeSoft, Kf.orangeLine, Kf.orangeInk),
-      NoteTone.green => (Kf.greenSoft, Kf.greenLine, Kf.greenInk),
+    final (background, border, foreground) = switch ((service, tone)) {
+      (final ServiceTone own, _) => (own.soft, own.line, own.ink),
+      (_, NoteTone.blue) => (Kf.blueTint, Kf.blueSoft2, Kf.ink2),
+      (_, NoteTone.orange) => (Kf.orangeSoft, Kf.orangeLine, Kf.orangeInk),
+      (_, NoteTone.green) => (Kf.greenSoft, Kf.greenLine, Kf.greenInk),
+      (_, NoteTone.coral) => (Kf.coralSoft, Kf.coralLine, Kf.coralInk),
     };
     return Container(
       width: double.infinity,

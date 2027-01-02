@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kingfisher/core/domain.dart';
 import 'package:kingfisher/ui/theme.dart';
+import 'package:kingfisher/ui/widgets.dart' show BrandText, appName;
 import 'package:material_ui/material_ui.dart';
 
 Future<void> _loadFont(String family, List<String> assets) async {
@@ -56,8 +57,9 @@ class FeatureGraphic extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('কিংফিশার', style: bangla.copyWith(fontSize: 76, fontWeight: FontWeight.w700, height: 1.15)),
-                      const Text('Kingfisher', style: TextStyle(fontFamily: 'Inter', fontSize: 30, fontWeight: FontWeight.w600, color: Kf.onNavy, height: 1.2)),
+                      // The name as everywhere else: BD24 at half the height, on the baseline.
+                      BrandText(appName.bn, style: bangla.copyWith(fontSize: 76, fontWeight: FontWeight.w700, height: 1.15)),
+                      BrandText(appName.en, style: const TextStyle(fontFamily: 'Inter', fontSize: 30, fontWeight: FontWeight.w600, color: Kf.onNavy, height: 1.2)),
                       const SizedBox(height: 18),
                       Text('উন্নত জীবনের – সহজ সমাধান', style: bangla.copyWith(fontSize: 31, fontWeight: FontWeight.w500, height: 1.3)),
                       const SizedBox(height: 26),

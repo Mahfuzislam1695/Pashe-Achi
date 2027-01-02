@@ -200,8 +200,6 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
       children: [
         ServiceBanner(service: ServiceId.medicine, pricing: catalog.pricing),
         const SizedBox(height: 16),
-        CustomerInfo(customer: customer),
-        const SizedBox(height: 12),
         DeliveryHoursNote(service: ServiceId.medicine, windows: catalog.deliveryHours[ServiceId.medicine]!),
         const SizedBox(height: 16),
         AddressField(label: l.t('গ্রহীতার ঠিকানা', "Receiver's address"), value: draft.place, onChanged: (place) => _update(draft.copyWith(place: place))),

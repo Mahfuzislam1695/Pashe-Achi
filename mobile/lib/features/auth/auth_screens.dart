@@ -63,7 +63,7 @@ class WelcomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
     final session = ref.watch(sessionProvider);
-    final reason = session is SignedOut ? session.reason : null;
+    final reason = session is SignedOut && !session.passwordChanged ? session.reason : null;
     final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
       backgroundColor: Kf.surface,
@@ -140,7 +140,7 @@ class WelcomeScreen extends ConsumerWidget {
                         Text(l.text(_tagline), textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: Kf.navy, height: 1.3)),
                         const SizedBox(height: 8),
                         Text(
-                          l.t('কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG।', 'Fresh market, house shifting, emergency medicine, parcel delivery and LPG.'),
+                          l.t('কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG — এক জায়গায়।', 'Fresh market, house shifting, emergency medicine, parcel delivery and LPG, in one place.'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Kf.muted, fontSize: 14, height: 1.6),
                         ),
@@ -202,9 +202,13 @@ class WelcomeScreen extends ConsumerWidget {
 /// Login and sign up (the website's AuthScreen). While the Super admin's switch is off (the
 /// production default) the mobile number alone signs up and logs in.
 class AuthScreen extends ConsumerStatefulWidget {
-  const AuthScreen({super.key, required this.signup});
+  const AuthScreen({super.key, required this.signup, this.referralCode = ''});
 
   final bool signup;
+
+  /// A friend's code carried over from the other of the two screens (the website's ?ref=), so going
+  /// to Login and back doesn't lose what was typed.
+  final String referralCode;
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -215,7 +219,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _mobile = TextEditingController();
   final _password = TextEditingController();
   final _address = TextEditingController();
-  final _code = TextEditingController();
+  late final _code = TextEditingController(text: _carried);
   final _mobileFocus = FocusNode();
   bool _showPassword = false;
   bool _busy = false;
@@ -225,9 +229,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   ReferralCheck? _codeCheck;
   Timer? _codeWait;
 
+  /// The code the screen opened with, tidied and no longer than a code with its dashes.
+  String get _carried {
+    final code = normalizeReferralCode(widget.referralCode);
+    return code.length > 12 ? code.substring(0, 12) : code;
+  }
+
+  /// The other screen's address, with the code in the box (sign up) or the one carried here (login).
+  String _switchPath({required bool codeOn}) {
+    final code = widget.signup ? (codeOn ? normalizeReferralCode(_code.text) : '') : _carried;
+    return '${widget.signup ? '/login' : '/signup'}${code.isEmpty ? '' : '?ref=${Uri.encodeQueryComponent(code)}'}';
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.signup) _askWhose(_carried);
     // Checked when the box loses focus, as on the website.
     _mobileFocus.addListener(() {
       // Focus also drops while the screen is being closed.
@@ -257,6 +274,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   void _codeChanged(String value) {
     _changed();
+    _askWhose(value);
+  }
+
+  /// Says whose code it is, after a pause in typing.
+  void _askWhose(String value) {
     _codeWait?.cancel();
     if (_codeCheck != null) setState(() => _codeCheck = null);
     final code = normalizeReferralCode(value);
@@ -274,6 +296,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Future<void> _submit({required bool passwordOn, required bool codeOn}) async {
     final password = passwordOn ? _password.text : null;
     final referralCode = codeOn ? _code.text : '';
+    // Blank once tidied (only spaces or dashes) is no code.
+    final friendCode = normalizeReferralCode(referralCode);
     final check = widget.signup
         ? validateSignup(name: _name.text, mobile: _mobile.text, location: _address.text, password: password, passwordOn: passwordOn, referralCode: referralCode)
         : validateLogin(mobile: _mobile.text, password: password, passwordOn: passwordOn);
@@ -290,7 +314,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           mobile: normalizeMobile(_mobile.text),
           location: Place(address: _address.text.trim()),
           password: password,
-          referralCode: referralCode.trim().isEmpty ? null : normalizeReferralCode(referralCode),
+          referralCode: friendCode.isEmpty ? null : friendCode,
         );
       } else {
         await session.login(mobile: normalizeMobile(_mobile.text), password: password);
@@ -497,7 +521,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 ),
                               ),
                               TextButton(
-                                onPressed: () => context.go(signup ? '/login' : '/signup'),
+                                onPressed: () => context.go(_switchPath(codeOn: codeOn)),
                                 child: Text(signup ? l.t('লগইন', 'Login') : l.t('সাইন আপ', 'Sign up')),
                               ),
                             ],

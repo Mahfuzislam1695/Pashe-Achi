@@ -44,15 +44,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       final location = state.matchedLocation;
       return switch (ref.read(sessionProvider)) {
         SessionStarting() || SessionOffline() => location == '/starting' ? null : '/starting',
-        SignedOut() => _signedOutPaths.contains(location) ? null : '/welcome',
+        SignedOut(:final passwordChanged) => _signedOutPaths.contains(location) ? null : (passwordChanged ? '/login' : '/welcome'),
         SignedIn() => _signedOutPaths.contains(location) || location == '/starting' ? '/home' : null,
       };
     },
     routes: [
       GoRoute(path: '/starting', builder: (_, _) => const StartingScreen()),
       GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
-      GoRoute(path: '/login', builder: (_, _) => const AuthScreen(signup: false)),
-      GoRoute(path: '/signup', builder: (_, _) => const AuthScreen(signup: true)),
+      // ?ref= carries a friend's code between the two, as on the website.
+      GoRoute(path: '/login', builder: (_, state) => AuthScreen(signup: false, referralCode: state.uri.queryParameters['ref'] ?? '')),
+      GoRoute(path: '/signup', builder: (_, state) => AuthScreen(signup: true, referralCode: state.uri.queryParameters['ref'] ?? '')),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => MainShell(shell: shell),
         // Home is branch 0, then the services in ServiceId order (branchOf in main_shell.dart).

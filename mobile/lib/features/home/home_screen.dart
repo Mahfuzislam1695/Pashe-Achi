@@ -280,7 +280,7 @@ class _LocationRow extends ConsumerWidget {
 /// "কী খুঁজছেন?": suggests the services, categories and bazar products that match (a product goes on
 /// the list with its usual quantity), and always offers to put the words on the bazar list (the
 /// keyboard's Go does that too). While the পাইকারি list is in use it finds only what is also sold so,
-/// without prices.
+/// at its পাইকারি prices.
 class _HomeSearch extends ConsumerStatefulWidget {
   const _HomeSearch({required this.categories, required this.onAdd, required this.onService, required this.onCategory, required this.onProduct});
 
@@ -365,14 +365,14 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
     Product priced(Product product) => wholesale ? product.wholesalePriced : product;
     String detailsOf(Product product) => priced(product).details;
 
-    Widget suggestion({required IconData icon, required Color color, required String label, required VoidCallback onTap}) => InkWell(
+    Widget suggestion({IconData? icon, Color? color, Widget? leading, required String label, required VoidCallback onTap}) => InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: leading == null ? 12 : 8),
         child: Row(
           children: [
-            Icon(icon, size: 17, color: color),
+            leading ?? Icon(icon, size: 17, color: color),
             const SizedBox(width: 10),
             Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Kf.ink))),
           ],
@@ -415,8 +415,7 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
                   ),
                 for (final category in categories)
                   suggestion(
-                    icon: LucideIcons.shoppingBag,
-                    color: ServiceTone.tile(category.tone).color,
+                    leading: _CategoryThumb(category: category),
                     label: l.text(category.name),
                     onTap: () {
                       _close();
@@ -544,6 +543,29 @@ class _VarietyLines extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// A category in Home's search: its picture, small, or its tint alone.
+class _CategoryThumb extends StatelessWidget {
+  const _CategoryThumb({required this.category});
+
+  final HomeCategory category;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = category.imageUrl;
+    final blank = ColoredBox(color: ServiceTone.tile(category.tone).line);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: 28,
+        height: 28,
+        child: url == null
+            ? blank
+            : CachedNetworkImage(imageUrl: '${AppConfig.origin}$url', fit: BoxFit.cover, memCacheWidth: 84, placeholder: (_, _) => blank, errorWidget: (_, _, _) => blank),
+      ),
     );
   }
 }

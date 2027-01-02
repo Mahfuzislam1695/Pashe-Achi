@@ -24,6 +24,7 @@ class OrdersScreen extends ConsumerWidget {
     final value = orders.value;
     return PageScaffold(
       title: l.t('অর্ডার হিস্ট্রি', 'Order history'),
+      subtitle: l.t('আপনার সব সেবার অর্ডার এক জায়গায়।', 'All your service orders in one place.'),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(ordersProvider.future).then((_) {}, onError: (_) {}),
         child: NotificationListener<ScrollNotification>(

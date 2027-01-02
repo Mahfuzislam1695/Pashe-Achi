@@ -26,7 +26,13 @@ class SignedOut extends SessionState {
 
   /// Why the session ended, when it wasn't the customer's choice (auth.blocked, auth.required).
   final String? reason;
+
+  /// The customer changed their password, which ends every session: the login screen opens, as on
+  /// the website, with nothing to explain.
+  bool get passwordChanged => reason == passwordChangedReason;
 }
+
+const passwordChangedReason = 'password.changed';
 
 class SignedIn extends SessionState {
   const SignedIn(this.customer);

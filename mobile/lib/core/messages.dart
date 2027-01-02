@@ -65,7 +65,7 @@ const messages = <String, Bilingual>{
   'not_found': Bilingual('খুঁজে পাওয়া যায়নি।', 'Not found.'),
   'conflict': Bilingual('তথ্যটি আগেই আছে।', 'This already exists.'),
   'rate_limited': Bilingual('অনেকবার চেষ্টা হয়েছে, একটু পরে আবার চেষ্টা করুন।', 'Too many attempts. Please try again shortly.'),
-  'network': Bilingual('সার্ভারে সংযোগ করা যাচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Cannot reach the server. Check the internet and try again.'),
+  'network': Bilingual('সার্ভারে সংযোগ করা যাচ্ছে না।', 'Cannot reach the server.'),
   'server': Bilingual('কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন।', 'Something went wrong. Please try again.'),
 };
 

@@ -78,6 +78,8 @@ class _ShiftingScreenState extends ConsumerState<ShiftingScreen> {
     } catch (error) {
       if (mounted) {
         final code = sendErrorCode(error, formErrorPriority['shifting']!);
+        // The vehicle was taken off the Catalog meanwhile: read it again, so the list shows what is left.
+        if (code == 'vehicle.unavailable') ref.invalidate(catalogProvider);
         setState(() => _serverError = code == 'schedule.required' ? 'shifting.schedule_required' : code);
       }
     } finally {
@@ -101,8 +103,6 @@ class _ShiftingScreenState extends ConsumerState<ShiftingScreen> {
       children: [
         ServiceBanner(service: ServiceId.shifting, pricing: pricing),
         const SizedBox(height: 16),
-        CustomerInfo(customer: customer, showPoints: false),
-        const SizedBox(height: 12),
         DeliveryHoursNote(service: ServiceId.shifting, windows: catalog.deliveryHours[ServiceId.shifting]!),
         const SizedBox(height: 16),
         AddressField(label: l.t('Loading Area', 'Loading area'), value: draft.loading, onChanged: (place) => _update(draft.copyWith(loading: place))),

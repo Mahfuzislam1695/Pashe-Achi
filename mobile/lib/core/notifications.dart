@@ -231,9 +231,15 @@ class PushService {
     await _local.cancelAll();
   }
 
-  /// A notification from the live connection: shown here unless FCM brings it.
+  /// A notification from the live connection, so with the app open. With popups on it is a phone
+  /// popup, shown here unless FCM brings it. With popups off or not allowed (the start on Android 13+)
+  /// it is a banner inside the app, like the website's toast, so a price never arrives unseen.
   Future<void> showFromSocket(AppNotification notification) async {
-    if (fcmActive || await _turnedOff() || !await _allowed()) return;
+    if (await _turnedOff() || !await _allowed()) {
+      _showBanner(notification);
+      return;
+    }
+    if (fcmActive) return;
     final lang = _ref.read(langProvider);
     await _show(
       id: notification.id,
@@ -244,6 +250,70 @@ class PushService {
       offerId: notification.offerId,
       referral: notification.referral,
     );
+  }
+
+  /// The website's toast (src/customer/lib/realtime.tsx): the title and text for 6 seconds, or 15 for
+  /// a price to confirm; a tap opens what it is about.
+  void _showBanner(AppNotification notification) {
+    final context = rootNavigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final l = L10n(_ref.read(langProvider));
+    final isPrice = notification.type == 'ORDER_BILL';
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: Duration(seconds: isPrice ? 15 : 6),
+          padding: EdgeInsets.zero,
+          content: Semantics(
+            button: true,
+            liveRegion: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                messenger.hideCurrentSnackBar();
+                _open({
+                  'notificationId': notification.id,
+                  'orderId': ?notification.orderId,
+                  'offerId': ?notification.offerId,
+                  if (notification.referral) 'referral': true,
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(padding: EdgeInsets.only(top: 2), child: Icon(LucideIcons.bell, size: 17, color: Colors.white)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l.text(notification.title), style: const TextStyle(fontWeight: FontWeight.w700)),
+                          if (l.text(notification.body).isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(l.text(notification.body), maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.45)),
+                            ),
+                          if (isPrice)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(l.t('দেখুন ও কনফার্ম করুন →', 'View and confirm →'), style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.sun)),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
   }
 
   /// FCM while the app is open (the phone doesn't show those itself).

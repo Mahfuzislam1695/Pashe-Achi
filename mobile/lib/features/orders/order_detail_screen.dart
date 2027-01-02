@@ -435,7 +435,16 @@ class _PushPrompt extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           TextButton(
-            onPressed: () => status == PushStatus.blocked ? push.openSettings() : push.turnOn(),
+            onPressed: () async {
+              try {
+                await (status == PushStatus.blocked ? push.openSettings() : push.turnOn());
+              } catch (_) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(l.t('চালু করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।', "Couldn't turn them on. Check the connection and try again."))),
+                );
+              }
+            },
             child: Text(status == PushStatus.blocked ? l.t('সেটিংস', 'Settings') : l.t('চালু করুন', 'Turn on')),
           ),
         ],

@@ -130,6 +130,9 @@ class _InviteState extends ConsumerState<_Invite> {
   _Copied? _copied;
   Timer? _reset;
 
+  /// A way to send it didn't open (no such app on the phone): the code is shown to send by hand.
+  bool _failed = false;
+
   String get _code => widget.summary.code;
   String get _link => referralLink(AppConfig.origin, _code);
 
@@ -143,7 +146,10 @@ class _InviteState extends ConsumerState<_Invite> {
     await Clipboard.setData(ClipboardData(text: what == _Copied.code ? _code : _link));
     unawaited(HapticFeedback.selectionClick());
     if (!mounted) return;
-    setState(() => _copied = what);
+    setState(() {
+      _copied = what;
+      _failed = false;
+    });
     _reset?.cancel();
     _reset = Timer(const Duration(milliseconds: 2500), () {
       if (mounted) setState(() => _copied = null);
@@ -153,7 +159,18 @@ class _InviteState extends ConsumerState<_Invite> {
   /// The phone's share sheet. An iPad opens it from [button], so it needs to know where that is.
   Future<void> _share(BuildContext button, String message) async {
     final box = button.findRenderObject();
-    await SharePlus.instance.share(ShareParams(text: message, sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null));
+    try {
+      await SharePlus.instance.share(ShareParams(text: message, sharePositionOrigin: box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null));
+      if (mounted) setState(() => _failed = false);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  /// WhatsApp, Facebook or the messages app.
+  Future<void> _send(Uri uri) async {
+    final opened = await openLink(uri);
+    if (mounted) setState(() => _failed = !opened);
   }
 
   @override
@@ -220,9 +237,31 @@ class _InviteState extends ConsumerState<_Invite> {
                       child: OutlinedButton.icon(
                         style: quiet,
                         // %20 for the spaces: a + would show in the message on some phones.
-                        onPressed: () => openLink(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}')),
+                        onPressed: () => _send(Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}')),
                         icon: const Icon(LucideIcons.messageCircle, size: 17),
                         label: const Text('WhatsApp', maxLines: 1),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: quiet,
+                        onPressed: () => _send(Uri.parse('https://www.facebook.com/sharer/sharer.php?u=${Uri.encodeComponent(_link)}')),
+                        icon: const Icon(LucideIcons.users, size: 17),
+                        label: const Text('Facebook', maxLines: 1),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: quiet,
+                        onPressed: () => _send(Uri.parse('sms:?body=${Uri.encodeComponent(message)}')),
+                        icon: const Icon(LucideIcons.messageSquareText, size: 17),
+                        label: const Text('SMS', maxLines: 1),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -236,6 +275,16 @@ class _InviteState extends ConsumerState<_Invite> {
                     ),
                   ],
                 ),
+                if (_failed) ...[
+                  const SizedBox(height: 10),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l.t('এখান থেকে পাঠানো গেল না। কোডটি লিখে পাঠান: $_code', "That didn't work here. Send the code yourself: $_code"),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Kf.dangerInk, height: 1.5),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

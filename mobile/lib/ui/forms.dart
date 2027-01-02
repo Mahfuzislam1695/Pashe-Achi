@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -152,6 +154,8 @@ class _LineTableState extends State<LineTable> {
     // A price known for the variety but not the amount ("বড় দেখে"): the rate, for staff to price the line.
     final shown = price != null ? '৳$price' : (product != null && variantPrice != null ? rateLabel(variantPrice, product.quantity) : null);
     final varieties = product == null ? const <_Choice>[] : _varietyPicks(product, row, l.t('দর পরে', 'priced later'));
+    // None for a product whose amount can't be counted (no quantity, or a word of its own): a plain box then.
+    final quantities = product == null ? const <_Choice>[] : _quantityPicks(product, row, wholesale: wholesale);
     final item = (row['name'] ?? '').trim();
     Widget box(int j) {
       final column = widget.columns[j];
@@ -165,12 +169,17 @@ class _LineTableState extends State<LineTable> {
           onPicked: (picked, name, variety) => _pick(i, picked, name, variety: variety),
         );
       }
-      if (product != null && (column.key == 'quantity' || (column.key == 'variety' && varieties.isNotEmpty))) {
+      final choices = switch (column.key) {
+        'quantity' => quantities,
+        'variety' => varieties,
+        _ => const <_Choice>[],
+      };
+      if (choices.isNotEmpty) {
         return _ChoiceField(
           controller: _controllers[i][j],
           decoration: _boxDecoration(column.hint),
           title: item.isEmpty ? column.label : '${column.label} · $item',
-          choices: column.key == 'quantity' ? _quantityPicks(product, row, wholesale: wholesale) : varieties,
+          choices: choices,
           onChanged: (value) => _edit(i, column.key, value),
         );
       }
@@ -747,7 +756,7 @@ class ListDeliveryField extends ConsumerWidget {
             child: NoteBox(
               text: l.t('যত দ্রুত সম্ভব ডেলিভারি করা হবে। তারিখ ও সময় দিতে হবে না।', 'We will deliver as soon as possible. No date or time needed.'),
               icon: LucideIcons.zap,
-              tone: NoteTone.orange,
+              tone: NoteTone.coral,
             ),
           )
         else
@@ -849,7 +858,9 @@ class ScheduleField extends ConsumerWidget {
   }
 }
 
-/// The "… ডেলিভারির সময় সূচী" notice; nothing when the service takes any time.
+/// The "… ডেলিভারির সময় সূচী" notice as running text (the website's DeliveryHoursNotice); with the
+/// phone's animations switched off, the whole sentence standing still. Nothing when the service takes
+/// any time.
 class DeliveryHoursNote extends ConsumerWidget {
   const DeliveryHoursNote({super.key, required this.service, required this.windows});
 
@@ -860,7 +871,116 @@ class DeliveryHoursNote extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notice = deliveryHoursNotice(service, windows);
     if (notice == null) return const SizedBox.shrink();
-    return NoteBox(text: ref.watch(l10nProvider).text(notice), icon: LucideIcons.clock, tone: NoteTone.orange);
+    final text = ref.watch(l10nProvider).text(notice);
+    if (MediaQuery.disableAnimationsOf(context)) return NoteBox(text: text, icon: LucideIcons.clock, tone: NoteTone.orange);
+    return RunningNote(text: text);
+  }
+}
+
+/// One line of text that scrolls left in a loop, two copies after each other, in the delivery hours'
+/// orange. A tap pauses it and the next one lets it run again.
+class RunningNote extends StatefulWidget {
+  const RunningNote({super.key, required this.text});
+
+  final String text;
+
+  @override
+  State<RunningNote> createState() => _RunningNoteState();
+}
+
+class _RunningNoteState extends State<RunningNote> with SingleTickerProviderStateMixin {
+  static const _style = TextStyle(color: Kf.orangeInk, fontSize: 12.5, height: 1.55);
+
+  /// The space after each copy (the website's 56px).
+  static const _gap = 56.0;
+
+  late final AnimationController _controller = AnimationController(vsync: this, duration: _duration)..repeat();
+  bool _paused = false;
+
+  /// The same speed for any length: about 6 characters a second, and 8 seconds at least.
+  Duration get _duration => Duration(seconds: math.max(8, (widget.text.length / 6).round()));
+
+  @override
+  void didUpdateWidget(RunningNote old) {
+    super.didUpdateWidget(old);
+    if (old.text == widget.text) return;
+    _controller.duration = _duration;
+    if (!_paused) _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    setState(() => _paused = !_paused);
+    if (_paused) {
+      _controller.stop();
+    } else {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // One copy's width, so a loop moves the text by exactly one copy and its gap.
+    final painter = TextPainter(
+      text: TextSpan(text: widget.text, style: DefaultTextStyle.of(context).style.merge(_style)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final step = painter.width + _gap;
+    final height = painter.height;
+    painter.dispose();
+
+    return Semantics(
+      label: widget.text,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggle,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(color: Kf.orangeSoft, border: Border.all(color: Kf.orangeLine), borderRadius: BorderRadius.circular(12)),
+          child: Row(
+            children: [
+              const Icon(LucideIcons.clock, size: 16, color: Kf.orangeInk),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ClipRect(
+                  child: SizedBox(
+                    height: height,
+                    child: AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, child) => Transform.translate(offset: Offset(-_controller.value * step, 0), child: child),
+                      child: OverflowBox(
+                        alignment: Alignment.centerLeft,
+                        minWidth: 0,
+                        maxWidth: double.infinity,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var copy = 0; copy < 2; copy++)
+                              Padding(
+                                padding: const EdgeInsets.only(right: _gap),
+                                child: Text(widget.text, maxLines: 1, softWrap: false, style: _style),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -947,7 +1067,7 @@ class BillSummary extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: Text('${line.label}:', style: const TextStyle(fontSize: 13, color: Kf.ink2))),
+                    Expanded(child: Text(line.label, style: const TextStyle(fontSize: 13, color: Kf.ink2))),
                     const SizedBox(width: 12),
                     if (line.pending case final pending?)
                       Text(pending, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Kf.orangeInk))
@@ -1004,48 +1124,6 @@ class QuoteNotice extends ConsumerWidget {
       ServiceId.bazar || ServiceId.parcel || ServiceId.lpg => '',
     };
     return NoteBox(text: own.isEmpty ? shared : '$shared $own', icon: LucideIcons.info);
-  }
-}
-
-/// Name, location, mobile and points, as the sketches put them above each form.
-class CustomerInfo extends ConsumerWidget {
-  const CustomerInfo({super.key, required this.customer, this.showPoints = true});
-
-  final Customer customer;
-  final bool showPoints;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = ref.watch(l10nProvider);
-    Widget item(String label, String value) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('$label: ', style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
-        Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Kf.navy))),
-      ],
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: Kf.blueTint, borderRadius: BorderRadius.circular(14), border: Border.all(color: Kf.blueSoft2)),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(child: item(l.t('নাম', 'Name'), customer.name)),
-              const SizedBox(width: 10),
-              Expanded(child: item(l.t('মোবা', 'Mobile'), customer.mobile)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(flex: showPoints ? 2 : 1, child: item(l.t('লোকেশন', 'Location'), customer.location?.text ?? '—')),
-              if (showPoints) ...[const SizedBox(width: 10), Expanded(child: item(l.t('point', 'Points'), '${customer.points}'))],
-            ],
-          ),
-        ],
-      ),
-    );
   }
 }
 

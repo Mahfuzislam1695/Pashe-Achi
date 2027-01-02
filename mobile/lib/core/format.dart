@@ -9,14 +9,15 @@ String toBnDigits(String value) => value.replaceAllMapped(RegExp(r'[0-9]'), (m) 
 String toLatinDigits(String value) =>
     value.replaceAllMapped(RegExp('[০-৯]'), (m) => '${_bnDigits.indexOf(m[0]!)}');
 
-/// A Bangladeshi mobile number as the API stores it: Bengali digits made Latin; spaces, dashes,
-/// brackets and dots dropped; a leading +880/880 removed; a 10-digit number starting with 1 gets its 0.
+/// A Bangladeshi mobile number as the API stores it (src/shared/format.ts normalizeMobile, step for
+/// step, so the app never passes a number the server refuses): Bengali digits made Latin; spaces,
+/// dashes, brackets and dots dropped; a leading + dropped; "880…" loses its 88; a number typed without
+/// its leading 0 gets it. "+880 1712-345678", "8801712345678", "1712345678" and "০১৭১২৩৪৫৬৭৮" all
+/// become "01712345678".
 String normalizeMobile(String value) {
-  var digits = toLatinDigits(value).trim().replaceAll(RegExp(r'[\s\-().]'), '');
-  if (digits.startsWith('+')) digits = digits.substring(1);
-  if (digits.startsWith('880')) digits = digits.substring(3);
-  if (digits.length == 10 && digits.startsWith('1')) digits = '0$digits';
-  return digits;
+  final digits = toLatinDigits(value).replaceAll(RegExp(r'[\s\-().]'), '').replaceFirst(RegExp(r'^\+'), '');
+  if (digits.startsWith('880')) return digits.substring(2);
+  return RegExp(r'^1[3-9]\d{8}$').hasMatch(digits) ? '0$digits' : digits;
 }
 
 final mobilePattern = RegExp(r'^01[3-9]\d{8}$');
@@ -51,7 +52,7 @@ String isoDateInBd() => isoDate(nowInDhaka());
 /// HH:mm.
 String hhmm(int hour, int minute) => '${_two(hour)}:${_two(minute)}';
 
-/// The area of a map address for a one-line label (Home's location row): its last two parts
+/// The area of an address for a one-line label (Home's location row): its last two parts
 /// (src/shared/geo.ts shortArea; "…, মিরপুর ১০, ঢাকা-১২১৬" → "মিরপুর ১০, ঢাকা-১২১৬").
 String shortArea(String address) {
   final parts = address.split(',').map((part) => part.trim()).where((part) => part.isNotEmpty).toList();

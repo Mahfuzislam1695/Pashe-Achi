@@ -32,8 +32,13 @@ class MainShell extends ConsumerStatefulWidget {
   ConsumerState<MainShell> createState() => _MainShellState();
 }
 
+/// How long the Catalog, Home, the offers and the customer count as fresh, as on the website
+/// (staleTime in src/customer/lib/queries.ts): back in front after that, they are read again.
+const _freshFor = Duration(minutes: 5);
+
 class _MainShellState extends ConsumerState<MainShell> {
   late final AppLifecycleListener _lifecycle;
+  DateTime _readAt = DateTime.now();
 
   @override
   void initState() {
@@ -46,6 +51,10 @@ class _MainShellState extends ConsumerState<MainShell> {
         ref.invalidate(pushStatusProvider);
         ref.invalidate(lpgProductsProvider);
         ref.invalidate(referralProvider);
+        // An order may have moved on while the phone kept the app frozen (the socket hears nothing then).
+        ref.invalidate(ordersProvider);
+        ref.invalidate(orderProvider);
+        _refreshStale();
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -54,6 +63,20 @@ class _MainShellState extends ConsumerState<MainShell> {
       push.pendingRoute = null;
       if (route != null && mounted) context.push(route);
     });
+  }
+
+  /// Fees, delivery types, vehicles, hours, the password switch, the referral program, Home's content,
+  /// the offers and the customer's points, once they are no longer fresh. What is on screen stays
+  /// until the new answer arrives, and stays if it doesn't.
+  void _refreshStale() {
+    final now = DateTime.now();
+    if (now.difference(_readAt) < _freshFor) return;
+    _readAt = now;
+    ref.invalidate(catalogProvider);
+    ref.invalidate(homeProvider);
+    ref.invalidate(offersProvider);
+    final session = ref.read(sessionProvider.notifier);
+    unawaited(ref.read(apiProvider).me().then(session.updateCustomer, onError: (_) {}));
   }
 
   /// LPG's prices are the bill, so they are read again each time its tab opens (the first time, the
@@ -350,12 +373,12 @@ class _AppDrawer extends ConsumerWidget {
     }
 
     // How many wait behind an item, on its own colour.
-    Widget? badge(int count, LinearGradient fill) => count == 0
+    Widget? badge(int count, LinearGradient fill, {String? label}) => count == 0
         ? null
         : Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
             decoration: BoxDecoration(gradient: fill, borderRadius: BorderRadius.circular(999)),
-            child: Text(l.digits(count), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+            child: Text(l.digits(count), semanticsLabel: label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
           );
 
     return Drawer(
@@ -434,7 +457,16 @@ class _AppDrawer extends ConsumerWidget {
                   ),
                   // With the number of free deliveries ready to use.
                   if (referral != null && referral.isShown)
-                    item(tone: MenuTone.referral, text: l.t('রেফার করুন', 'Refer & share'), onTap: () => go('/refer'), trailing: badge(referral.available, Kf.fillViolet)),
+                    item(
+                      tone: MenuTone.referral,
+                      text: l.t('রেফার করুন', 'Refer & share'),
+                      onTap: () => go('/refer'),
+                      trailing: badge(
+                        referral.available,
+                        Kf.fillViolet,
+                        label: l.t('${l.digits(referral.available)}টি ফ্রি ডেলিভারি আছে', '${referral.available} free deliveries ready'),
+                      ),
+                    ),
                   label(l.t('অ্যাকাউন্ট', 'Account')),
                   item(tone: MenuTone.orders,text: l.t('অর্ডার হিস্ট্রি', 'Order history'), onTap: () => go('/orders')),
                   item(tone: MenuTone.notifications,text: l.t('নোটিফিকেশন', 'Notifications'), onTap: () => go('/notifications')),

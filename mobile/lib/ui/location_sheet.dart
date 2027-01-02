@@ -140,7 +140,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
                       Expanded(
                         flex: 16,
                         child: PrimaryButton(
-                          label: _saving ? l.t('অপেক্ষা করুন…', 'Please wait…') : (widget.submitLabel ?? l.t('এই লোকেশন ব্যবহার করুন', 'Use this location')),
+                          label: _saving ? l.t('অপেক্ষা করুন…', 'Please wait…') : (widget.submitLabel ?? l.t('সেভ করুন', 'Save')),
                           icon: LucideIcons.check,
                           busy: _saving,
                           onPressed: _submit,

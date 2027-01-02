@@ -17,6 +17,7 @@ class Realtime {
   final Ref _ref;
   io.Socket? _socket;
   int _authFailures = 0;
+  bool _connectedBefore = false;
 
   bool get connected => _socket?.connected ?? false;
 
@@ -40,6 +41,12 @@ class Realtime {
       _authFailures = 0;
       _ref.invalidate(unreadCountProvider);
       _ref.invalidate(notificationsProvider);
+      // After a dropped connection: an order change may have been missed meanwhile.
+      if (_connectedBefore) {
+        _ref.invalidate(ordersProvider);
+        _ref.invalidate(orderProvider);
+      }
+      _connectedBefore = true;
     });
     // A refused handshake (expired token) isn't retried by Socket.IO: refresh, then connect again.
     socket.onConnectError((error) {
@@ -77,6 +84,7 @@ class Realtime {
   void disconnect() {
     _socket?.dispose();
     _socket = null;
+    _connectedBefore = false;
   }
 
   /// Back from the background: reconnect if the phone dropped the connection.

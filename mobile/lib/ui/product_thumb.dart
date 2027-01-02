@@ -38,7 +38,7 @@ class ProductThumb extends StatelessWidget {
     final side = size;
     final blank = ColoredBox(
       color: Color.alphaBlend(colours.color.withValues(alpha: 0.14), Kf.surface),
-      child: Center(child: Icon(LucideIcons.shoppingBag, size: side == null ? 28 : side * 0.5, color: colours.color)),
+      child: Center(child: Icon(LucideIcons.shoppingBasket, size: side == null ? 28 : side * 0.5, color: colours.color)),
     );
     final url = product.imageUrl;
     final image = url == null

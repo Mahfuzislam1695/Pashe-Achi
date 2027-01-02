@@ -24,6 +24,7 @@ class OffersScreen extends ConsumerWidget {
     final value = offers.value;
     return PageScaffold(
       title: l.t('আজকের অফার', "Today's offers"),
+      subtitle: l.t('আমাদের চলমান অফারগুলো এক জায়গায়।', 'Our running offers, all in one place.'),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(offersProvider.future).then((_) {}, onError: (_) {}),
         child: ListView(

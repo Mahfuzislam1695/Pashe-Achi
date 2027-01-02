@@ -43,6 +43,7 @@ abstract final class LucideIcons {
   static const IconData mapPin = IconData(57617, fontFamily: 'Lucide');
   static const IconData menu = IconData(57621, fontFamily: 'Lucide');
   static const IconData messageCircle = IconData(57622, fontFamily: 'Lucide');
+  static const IconData messageSquareText = IconData(58741, fontFamily: 'Lucide');
   static const IconData minus = IconData(57628, fontFamily: 'Lucide');
   static const IconData packageCheck = IconData(57958, fontFamily: 'Lucide');
   static const IconData pencilLine = IconData(58608, fontFamily: 'Lucide');

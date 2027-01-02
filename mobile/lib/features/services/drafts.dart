@@ -45,7 +45,7 @@ class BazarDraft {
   /// পাইকারি (true) or খুচরা (false); null until the customer chooses.
   final bool? wholesale;
 
-  /// A পাইকারি list: no prices, 10 kg at least, and a [placeName].
+  /// A পাইকারি list: its own prices, 10 kg at least, and a [placeName].
   bool get isWholesale => wholesale ?? false;
 
   /// The shop, organisation or house a পাইকারি order is for.

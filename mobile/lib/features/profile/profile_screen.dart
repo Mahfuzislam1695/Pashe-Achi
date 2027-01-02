@@ -37,6 +37,7 @@ class ProfileScreen extends ConsumerWidget {
     const gap = SizedBox(height: 14);
     return PageScaffold(
       title: l.t('প্রোফাইল', 'My profile'),
+      subtitle: l.t('আপনার নাম, মোবাইল ও লোকেশন।', 'Your name, mobile and location.'),
       body: ListView(
         padding: pagePadding(context),
         children: [
@@ -327,7 +328,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
     try {
       await ref.read(apiProvider).changePassword(current: _current.text, next: _next.text);
       // Every session ended, this one included: log in again with the new password.
-      ref.read(sessionProvider.notifier).ended('auth.required');
+      ref.read(sessionProvider.notifier).ended(passwordChangedReason);
     } catch (error) {
       if (mounted) setState(() => _error = errorCode(error, const ['password.wrong', 'password.short']));
     } finally {

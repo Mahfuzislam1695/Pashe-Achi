@@ -2,8 +2,11 @@
 
 The customer app for Android and iPhone, built with Flutter. It does everything the website does for a customer: the five services (কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান, LPG), order history with the price to confirm, notifications, today's offers and the profile. It talks to the same API as the website, `https://kingfisherbd24.com/api/v1`.
 
-- **App id:** `com.kingfisherbd24.app` (Android application id and iOS bundle id). It can never change once the app is on Google Play or the App Store. **The live Google Play listing has another id, `kingfisherbd24.com`** (<https://play.google.com/store/apps/details?id=kingfisherbd24.com>), so a bundle built here can't update it, and phones treat that app and the website's APK as two apps.
-- **Version:** `version:` in `pubspec.yaml` (`1.0.0+1` means version 1.0.0, build 1). Raise the number after `+` for every APK or Play upload.
+- **App ids.** Android has two, chosen by the build (`android/app/build.gradle.kts`). An id can never change once an app is on Google Play, and a phone updates an app only from a build with the same id and the same signing key.
+  - `kingfisherbd24.com`: every build except the website's. It is the id of the live Google Play listing (<https://play.google.com/store/apps/details?id=kingfisherbd24.com>), so the bundle from `flutter build appbundle` updates that listing.
+  - `com.kingfisherbd24.app`: the website's APK (`-P websiteApk=true`), which is the id phones that installed from the website already have. It is also the iOS bundle id and the code's `namespace`.
+  - Phones treat the two as two apps. Someone with the website's APK who installs from Google Play has both until they remove one; their account and orders are on the server, so nothing is lost.
+- **Version:** `version:` in `pubspec.yaml` (`1.1.0+11` means version 1.1.0, build 11). Raise the number after `+` for every APK or Play upload. Google Play refuses a bundle whose build number is not higher than every one uploaded to the listing before, on any track.
 - **Same rules as the website.** The labels are the website's, word for word, and every price, fee and check comes from the server (`../CLAUDE.md` describes them).
 
 ## Building
@@ -50,7 +53,11 @@ Phones that installed the APK from the website update by installing the new one 
 Release builds are signed with the upload key `E:\kingfisher-dev\keys\kingfisher-upload.jks`. Its password is in `E:\kingfisher-dev\keys\KEEP-SAFE-kingfisher-upload.txt`, and `android/key.properties` (never committed) points to both.
 
 - **Back up the `.jks` file and its password** to a password manager and a second drive. Every update, on the website and on Google Play, must be signed with this same key. Without it, existing installs can't be updated.
-- **Google Play.** When the Play Console asks how to sign the app, choose to upload your own key ("Use my own key" / "Export and upload a key from Java keystore") and give it this key. Then the APK on the website and the app from Google Play are signed the same way and can update each other. If Google generates its own key instead, a phone that installed the website APK must uninstall it before installing from Play.
+- **Google Play.** The live listing already has its keys: Google holds the app signing key, and accepts bundles signed with the **upload key** it has on record (Play Console → Test and release → App integrity → App signing → Upload key certificate). That certificate's SHA-1 must equal this key's:
+  ```powershell
+  keytool -list -v -keystore E:\kingfisher-dev\keys\kingfisher-upload.jks -alias upload
+  ```
+  If they differ, Play refuses the bundle ("signed with the wrong key"). On the same page choose **Request upload key reset**, and upload this key's certificate (`keytool -export -rfc -keystore E:\kingfisher-dev\keys\kingfisher-upload.jks -alias upload -file upload_certificate.pem`). Google switches it in about two days; installed apps are not affected.
 - Without `key.properties`, a release build is signed with a debug key: fine for trying on a phone, refused by Google Play.
 
 ## Turning on push (popups when the app is closed)
@@ -58,9 +65,9 @@ Release builds are signed with the upload key `E:\kingfisher-dev\keys\kingfisher
 Without these steps, popups come only through the live connection, so only while the app is open. Android freezes an app in the background within a minute or two, and a frozen app hears nothing (checked on Android 16). With Firebase Cloud Messaging (FCM, free) they also arrive in the background and when the app is closed. The store listing promises them, so set this up before publishing.
 
 1. Go to <https://console.firebase.google.com>, then **Create a project** (for example "Kingfisher"). Google Analytics is not needed.
-2. **Add app → Android**:
-   - Package name: `com.kingfisherbd24.app`.
-   - Download `google-services.json` and put it in `mobile/android/app/`.
+2. **Add app → Android**, twice, once for each app id:
+   - Package name `kingfisherbd24.com` (the Google Play app), then **Add app** again with `com.kingfisherbd24.app` (the website's APK).
+   - Only after both exist, download `google-services.json` (Project settings → General → either Android app) and put it in `mobile/android/app/`. The one file then names both ids. With only one of them in it, the build of the other stops with "No matching client found for package name".
    - Keep it out of git; the repository is public.
 3. **Project settings → Service accounts → Generate new private key**. This downloads a JSON key for the server. Turn it into one line:
    ```bash
@@ -90,24 +97,33 @@ Without the key, the cloud builds are marked UNSIGNED and are for testing only. 
 
 ## Google Play checklist
 
-1. **Developer account** at <https://play.google.com/console> ($25 once).
-   - A new personal account must run a **closed test with at least 12 testers for 14 days** before it can publish to everyone.
-   - An organisation account (needs a D-U-N-S number) skips that.
-2. **Create app**: name "Kingfisher" (or the title in `store/listing.md`), default language Bangla or English, app (not game), free.
-3. **App content**:
+The app is already on Google Play as `kingfisherbd24.com`; these steps send it an update. Work in that app in <https://play.google.com/console>, in this order.
+
+1. **Build number.** Under Test and release, open Production and every testing track and note the highest version code there. The number after `+` in `pubspec.yaml` must be higher; raise it and build again if it isn't.
+2. **Upload key.** Check it as "The signing key" says. Do this first: a key reset takes about two days.
+3. **Push.** Set up Firebase ("Turning on push") before building: the listing promises a notification at every step, and without Firebase they come only while the app is open.
+4. **The bundle.** `kingfisher.aab` from the cloud build's artifact `kingfisher-android` (an artifact named `…UNSIGNED-test-only` was built without the key, and Play refuses it), or `flutter build appbundle --release` on the build PC.
+5. **Policy → App content.** Open each declaration and make it match the app as it is now:
    - **Privacy policy:** `https://kingfisherbd24.com/privacy`
-   - **App access:** "All or some functionality is restricted"; tell reviewers: "Sign up with any Bangladeshi mobile number in the form 01XXXXXXXXX. No code or password is needed."
+   - **App access:** "All or some functionality is restricted". What to tell reviewers depends on the admin panel's Catalog → Customer sign-in:
+     - Password off: "Sign up with any Bangladeshi mobile number in the form 01XXXXXXXXX and any address. No code or password is needed."
+     - Password on: make a customer account for the reviewers and give its mobile number and password. Leave that account alone while the app is in review.
    - **Ads:** No ads.
-   - **Content rating:** answer the questionnaire (no violence, no user chat between users, no gambling). Expect "Everyone".
-   - **Target audience:** 18 and over (or 13+); the app is not designed for children.
-   - **Data safety:** the answers are in `store/data-safety.md`.
+   - **Content rating:** answer the questionnaire (no violence, no chat between users, no gambling). Expect "Everyone".
+   - **Target audience:** 18 and over; the app is not designed for children.
+   - **Data safety:** the answers are in `store/data-safety.md`. The app no longer reads the phone's location (see the note at the top of that file before removing Location).
    - **Account deletion:** in the app (Profile → Delete account) and on the web at `https://kingfisherbd24.com/account-deletion`.
-   - **Health apps declaration:** the app delivers medicine people order, with their prescription; it gives no diagnosis or treatment advice.
+   - **Health apps declaration:** the app delivers medicine people order; it gives no diagnosis or treatment advice.
    - **Government apps, Financial features, News:** none.
-4. **Store listing**: texts in `store/listing.md`, the 512×512 icon `store/icon-512.png`, a 1024×500 feature graphic `store/feature-graphic.png`, and the eight phone screenshots in `store/screenshots/`.
-5. **App signing**: upload your own key (see "The signing key").
-6. **Push**: set up Firebase first ("Turning on push"), then build the bundle; the listing promises a notification at every step.
-7. **Release**: upload `app-release.aab` to the closed test track, then production once Play allows.
+6. **Prescription medicine.** Play allows delivering prescription medicine only against a valid prescription. The form takes a prescription photo or a typed list, so staff must ask for the prescription before pricing an order for a prescription-only medicine, and the listing says so. Don't publish that sentence unless it is what the shop does.
+7. **Grow → Store listing** (Bangla and English): the texts in `store/listing.md`, the icon `store/icon-512.png`, the feature graphic from the cloud build's artifact, and new screenshots (`store/listing.md` says which; the old ones show a design the app no longer has).
+8. **Release.**
+   1. Test and release → Testing → **Internal testing** → Create new release, upload `kingfisher.aab`, add the release notes from `store/listing.md`, and roll out. Install it from the tester link on a phone and run "Before each release" below.
+   2. Read the **pre-launch report** (Test and release → Testing → Pre-launch report) once Play has run it: fix crashes and anything marked as an error.
+   3. **Promote release → Production**, with a staged roll-out (20% is a good start), and send it for review. Reviews usually take a few hours to a few days; raise the roll-out to 100% when the first days show no crashes (Quality → Android vitals).
+9. **The website's APK.** Upload `kingfisher.apk` from the same build on `/admin/system` ("The APK on the website"), so both ways of getting the app have the same version.
+
+A new listing (another developer account or another app) starts differently: **Create app**, then the same App content, listing and release steps. A new personal developer account must first run a closed test with at least 12 testers for 14 days.
 
 What the app already does for Play's rules:
 - Targets Android 16 (API 36), with 16 KB memory pages supported.
@@ -136,11 +152,13 @@ Building and publishing needs a Mac with Xcode and an Apple Developer account ($
 
 1. **Sign in.** Install the APK, sign up with a new number (type the location: no location prompt), and log out and back in. In Profile → আমার লোকেশন, change the address, save, and check an order form starts with it.
 2. **Place one order per service:**
-   - Fresh market with two lines
+   - Fresh market, খুচরা, with a product picked from a category and a line typed by hand
+   - Fresh market, পাইকারি, with 10 kg or more and the shop's name
    - House shifting with a vehicle and counts
    - Emergency medicine with a prescription photo
    - Parcel
-3. **Answer a price.** In the admin panel, send a price for the bazar order. The phone should pop up "price ready". Tap the popup: the order opens with the price card. Confirm it.
+   - LPG with a refill and a regulator: the bill shows the price at once
+3. **Answer a price.** In the admin panel, send a price for the bazar order. The phone should pop up "price ready". Tap the popup: the order opens with the price card. Confirm it. With popups turned off on the Notifications screen, the same news shows as a bar at the bottom of the app while it is open.
 4. **Switch language.** Bangla ↔ English from the top bar: the screens, the date picker and new notifications follow it.
 5. **Notifications.** On the Notifications screen, turn popups off and back on.
 6. **Refer & share.** From the menu, copy and share the code. Sign up with it on another phone (the box under the location says whose code it is): the friend shows on the list as waiting. With a free delivery from the admin panel's customer page, a parcel order's bill shows the charge struck through.

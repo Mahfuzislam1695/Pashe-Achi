@@ -152,6 +152,15 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
     final free = _freeDelivery(ref.watch(referralProvider).value, catalog, delivery);
     final total = l.taka(bill.total - free);
     final code = _errorWholesale == wholesale ? _serverError ?? (_showError ? _check(draft, catalog) : null) : null;
+    // The other list starts without this one's message, and coming back doesn't bring it back (as on
+    // the website), whether the switch or the menu's question changed the list.
+    ref.listen(bazarDraftProvider.select((draft) => draft.isWholesale), (previous, next) {
+      if (previous == next || (!_showError && _serverError == null)) return;
+      setState(() {
+        _showError = false;
+        _serverError = null;
+      });
+    });
 
     return ServiceFrame(
       children: [
@@ -163,8 +172,6 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
           onOpenService: (service) => StatefulNavigationShell.of(context).goBranch(branchOf(service)),
         ),
         const SizedBox(height: 16),
-        CustomerInfo(customer: customer),
-        const SizedBox(height: 14),
         BazarTypeSwitch(value: draft.wholesale, onChanged: (value) => _update(draft.copyWith(wholesale: value))),
         const SizedBox(height: 14),
         DeliveryHoursNote(service: ServiceId.bazar, windows: catalog.deliveryHours[ServiceId.bazar]!),

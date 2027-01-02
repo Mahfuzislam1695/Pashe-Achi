@@ -1,11 +1,12 @@
 name: kingfisher
 description: "Kingfisher BD24: fresh market, house shifting, emergency medicine, parcel delivery and LPG."
-# The customer app for Android and iPhone (application id com.kingfisherbd24.app). It talks to the
-# same API as the website (https://kingfisherbd24.com/api/v1). See README.md.
+# The customer app for Android and iPhone. On Google Play its id is kingfisherbd24.com; the website's
+# APK and the iPhone app are com.kingfisherbd24.app (README.md, "App ids"). It talks to the same API
+# as the website (https://kingfisherbd24.com/api/v1).
 publish_to: 'none'
 
 # versionName+versionCode. Raise the number after + for every APK or Play upload.
-version: 1.0.9+10
+version: 1.1.0+11
 
 environment:
   sdk: ^3.13.7

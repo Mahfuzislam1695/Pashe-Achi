@@ -93,8 +93,6 @@ class _ParcelScreenState extends ConsumerState<ParcelScreen> {
       children: [
         ServiceBanner(service: ServiceId.parcel, pricing: catalog.pricing),
         const SizedBox(height: 16),
-        CustomerInfo(customer: customer),
-        const SizedBox(height: 12),
         DeliveryHoursNote(service: ServiceId.parcel, windows: catalog.deliveryHours[ServiceId.parcel]!),
         const SizedBox(height: 16),
         LabeledField(

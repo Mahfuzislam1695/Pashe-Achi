@@ -763,7 +763,7 @@ void main() {
         for (final label in ['Delivery address', "Receiver's mobile", 'Delivery type', 'Delivery date']) find.text(label),
         find.textContaining('Gas prices are for a refill'),
         find.byType(LpgTable),
-        find.text('LPG cost:'),
+        find.text('LPG cost'),
       ])
         tester.getTopLeft(part).dy,
     ];
@@ -788,6 +788,10 @@ void main() {
     await tester.enterText(find.byType(TextField).last, 'xyz');
     await tester.pumpAndSettle();
     expect(find.text('Nothing with this name or kg'), findsOneWidget);
+    // Searching for the first row's gas says where it is.
+    await tester.enterText(find.byType(TextField).last, 'igas');
+    await tester.pumpAndSettle();
+    expect(find.text('Already in another row'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'যমুনা ১৫');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
@@ -982,6 +986,32 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sign up'));
     await tester.pumpAndSettle();
     expect(api.signups, ['K7M2QP', null]);
+    // A code that came with the link, or from the login screen, is already in the box.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(tester, const AuthScreen(signup: true, referralCode: 'k7m-2qp'), api);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(code).controller?.text, 'K7M2QP');
+    expect(find.text('✓ Invited by Karim'), findsOneWidget);
+  });
+
+  testWidgets('the delivery hours run past in a loop, and a tap holds them still', (tester) async {
+    phone(tester);
+    const words = 'Fresh market delivery hours: 8:00 AM to 10:00 AM and 6:00 PM to 9:00 PM.';
+    await tester.pumpWidget(app(const Scaffold(body: RunningNote(text: words))));
+    await tester.pump();
+    double left() => tester.getTopLeft(find.text(words).first).dx;
+    final start = left();
+    await tester.pump(const Duration(seconds: 2));
+    final moved = left();
+    expect(moved, lessThan(start));
+    await tester.tap(find.byType(RunningNote));
+    await tester.pump(const Duration(seconds: 2));
+    expect(left(), moved);
+    await tester.tap(find.byType(RunningNote));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(left(), lessThan(moved));
   });
 
   testWidgets('a free delivery comes off the bazar bill, and one used meanwhile is said with the new bill', (tester) async {

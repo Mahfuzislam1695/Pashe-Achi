@@ -39,7 +39,8 @@ export const HEAD_OFFICE = {
 } as const
 
 // The Kingfisher app's links on /app-download. null shows "শীঘ্রই আসছে" (coming soon) in place of the button.
-// playStore: the listing's id is kingfisherbd24.com, not the id mobile/ builds with (com.kingfisherbd24.app).
+// playStore: the listing's id is kingfisherbd24.com, which the Play bundle from mobile/ is built with; the
+// website's APK is com.kingfisherbd24.app, so phones treat the two as two apps (mobile/README.md, "App ids").
 // apk: the API's GET /app/apk, which serves the APK uploaded on the admin panel's System page, or else
 // public/downloads/kingfisher.apk (mobile/README.md, "The APK on the website"). A full https:// URL works too.
 export const APK_DOWNLOAD_PATH = '/api/v1/app/apk'

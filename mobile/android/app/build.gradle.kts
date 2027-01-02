@@ -22,7 +22,11 @@ val keyProperties =
         if (file.exists()) file.inputStream().use { load(it) }
     }
 
+// The website's APK is built with -P websiteApk=true (README.md, "The APK on the website").
+val websiteApk = providers.gradleProperty("websiteApk").orNull == "true"
+
 android {
+    // The code's package (R, MainActivity). It is not the application id and never has to match it.
     namespace = "com.kingfisherbd24.app"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
@@ -35,8 +39,11 @@ android {
     }
 
     defaultConfig {
-        // Permanent once the app is on Google Play.
-        applicationId = "com.kingfisherbd24.app"
+        // Permanent once the app is on Google Play. The Play listing's id is kingfisherbd24.com, so the
+        // bundle (and every other build) carries it. The website's APK keeps the id it was first
+        // handed out with, com.kingfisherbd24.app, so phones that installed it keep updating from the
+        // website. Phones treat the two as separate apps (README.md, "App id").
+        applicationId = if (websiteApk) "com.kingfisherbd24.app" else "kingfisherbd24.com"
         minSdk = 24
         // Google Play requires Android 16 (API 36) for new apps and updates from 31 August 2026.
         targetSdk = 36
@@ -62,11 +69,9 @@ android {
         }
     }
 
-    // The website's APK is built with -P websiteApk=true (README.md, "The APK on the website"). It
-    // carries only the ARM code phones run (x86_64 is for emulators and some Chromebooks, which get
-    // the app from Google Play), stored compressed and unpacked at install: a third of the download.
-    // Play bundles keep every ABI, uncompressed and 16 KB-aligned, as Play prefers.
-    val websiteApk = providers.gradleProperty("websiteApk").orNull == "true"
+    // The website's APK carries only the ARM code phones run (x86_64 is for emulators and some
+    // Chromebooks, which get the app from Google Play), stored compressed and unpacked at install: a
+    // third of the download. Play bundles keep every ABI, uncompressed and 16 KB-aligned, as Play prefers.
     packaging {
         jniLibs {
             useLegacyPackaging = websiteApk

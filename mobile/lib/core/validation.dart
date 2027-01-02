@@ -96,7 +96,9 @@ String? validateSignup({required String name, required String mobile, required S
     ..mobile(mobile, 'auth.signup')
     ..text(location, 'location.address', 300);
   if (passwordOn) _password(issues, password);
-  if (referralCode.trim().isNotEmpty && !isReferralCode(normalizeReferralCode(referralCode))) issues.add('referral.invalid');
+  // Blank once tidied (spaces, dashes, dots) is no code, as in optionalReferralCode.
+  final code = normalizeReferralCode(referralCode);
+  if (code.isNotEmpty && !isReferralCode(code)) issues.add('referral.invalid');
   return issues.pick(formErrorPriority['signup']!);
 }
 
@@ -110,6 +112,7 @@ String? validateProfile({required String name, required String mobile}) {
 String? validateChangePassword({required String current, required String next}) {
   final issues = _Issues();
   if (current.isEmpty) issues.add('password.wrong');
+  if (current.length > 72) issues.add('field.invalid');
   if (next.length < 6) issues.add('password.short');
   if (next.length > 72) issues.add('field.invalid');
   return issues.pick(const ['password.wrong', 'password.short']);
@@ -132,6 +135,7 @@ String? validateBazar({
   if (wholesale) issues.text(placeName, 'bazar.place_name', 120);
   if (!asap) issues.schedule(schedule);
   final started = rows.where(isRowStarted).toList();
+  final beforeList = issues.codes.length;
   if (started.isEmpty) issues.add('bazar.details');
   if (started.length > 60) issues.add('field.invalid');
   for (final row in started) {
@@ -140,8 +144,10 @@ String? validateBazar({
       ..text(row['quantity'] ?? '', 'bazar.rows', 40)
       ..optionalText(row['variety'], 80);
   }
-  // The rows' own problems come first in formErrorPriority, so an unfinished list never reads as too light.
-  if (wholesale && listKg([for (final row in started) row['quantity']]) < minWholesaleKg) issues.add('bazar.wholesale_min');
+  // Weighed only once the lines themselves are right (createBazarOrderSchema's refine), so a list with
+  // an unfinished or over-long line never reads as too light.
+  final listOk = issues.codes.length == beforeList;
+  if (wholesale && listOk && listKg([for (final row in started) row['quantity']]) < minWholesaleKg) issues.add('bazar.wholesale_min');
   return issues.pick(formErrorPriority['bazar']!);
 }
 
@@ -173,8 +179,12 @@ String? validateMedicine({
 /// The most of one gas or accessory in an order (src/shared/schemas/orders.ts MAX_LPG_COUNT).
 const maxLpgCount = 20;
 
-/// [counts]: how many of each thing chosen, one per line of the order.
-String? validateLpg({required Place? place, required String contactMobile, required Schedule schedule, bool asap = false, required List<int> counts}) {
+/// The most a bill the customer sends may be (src/shared/schemas/common.ts amount()).
+const maxAmount = 10000000;
+
+/// [counts]: how many of each thing chosen, one per line of the order. [total]: the bill on the screen,
+/// which is sent with the order.
+String? validateLpg({required Place? place, required String contactMobile, required Schedule schedule, bool asap = false, required List<int> counts, int total = 0}) {
   final issues = _Issues()
     ..place(place, 'lpg.details', 300)
     ..mobile(contactMobile, 'lpg.details');
@@ -182,6 +192,7 @@ String? validateLpg({required Place? place, required String contactMobile, requi
   if (counts.isEmpty) issues.add('lpg.details');
   if (counts.length > 30) issues.add('field.invalid');
   if (counts.any((count) => count < 1 || count > maxLpgCount)) issues.add('lpg.items');
+  if (total > maxAmount) issues.add('field.invalid');
   return issues.pick(formErrorPriority['lpg']!);
 }
 

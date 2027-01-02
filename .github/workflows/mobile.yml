@@ -53,6 +53,9 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      # Google Play's feature graphic, drawn with the app's fonts and logo (mobile/store/listing.md).
+      - name: Feature graphic
+        run: flutter test tool/store_graphics_test.dart
 
       - name: Firebase config (push when the app is closed)
         if: env.HAS_FIREBASE == 'true'
@@ -82,6 +85,7 @@ jobs:
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/kingfisher.apk
           cp build/app/outputs/bundle/release/app-release.aab dist/kingfisher.aab
+          cp store/feature-graphic.png dist/feature-graphic.png
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.key.outputs.signed == 'true' && 'kingfisher-android' || 'kingfisher-android-UNSIGNED-test-only' }}
