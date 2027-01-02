@@ -1,0 +1,45 @@
+{
+  "normalize": [
+    { "input": "k7m2qp", "code": "K7M2QP", "valid": true },
+    { "input": "  K7M 2QP ", "code": "K7M2QP", "valid": true },
+    { "input": "k7m-2qp", "code": "K7M2QP", "valid": true },
+    { "input": "https://kingfisherbd24.com/r/k7m2qp", "code": "K7M2QP", "valid": true },
+    { "input": "https://kingfisherbd24.com/signup?next=%2Fhome&ref=K7M2QP", "code": "K7M2QP", "valid": true },
+    { "input": "K7M২QP", "code": "K7M2QP", "valid": true },
+    { "input": "K7M2Q", "code": "K7M2Q", "valid": false },
+    { "input": "K7M2QPX", "code": "K7M2QPX", "valid": false },
+    { "input": "K0M2QP", "code": "K0M2QP", "valid": false },
+    { "input": "KIM2QP", "code": "KIM2QP", "valid": false },
+    { "input": "KOM1QP", "code": "KOM1QP", "valid": false },
+    { "input": "", "code": "", "valid": false }
+  ],
+  "discount": [
+    { "fee": 80, "service": "bazar", "maxDiscount": null, "services": ["bazar", "medicine", "lpg", "parcel"], "discount": 80 },
+    { "fee": 200, "service": "bazar", "maxDiscount": 90, "services": ["bazar", "medicine", "lpg", "parcel"], "discount": 90 },
+    { "fee": 60, "service": "medicine", "maxDiscount": 90, "services": ["bazar", "medicine", "lpg", "parcel"], "discount": 60 },
+    { "fee": 60, "service": "parcel", "maxDiscount": null, "services": ["bazar", "medicine"], "discount": 0 },
+    { "fee": 0, "service": "lpg", "maxDiscount": null, "services": ["bazar", "medicine", "lpg", "parcel"], "discount": 0 },
+    { "fee": 1200, "service": "shifting", "maxDiscount": null, "services": ["bazar", "medicine", "lpg", "parcel"], "discount": 0 }
+  ],
+  "progress": [
+    { "unrewarded": 0, "rewards": 0, "needed": 10, "repeat": true, "count": 0, "left": 10, "open": true },
+    { "unrewarded": 7, "rewards": 0, "needed": 10, "repeat": true, "count": 7, "left": 3, "open": true },
+    { "unrewarded": 3, "rewards": 2, "needed": 10, "repeat": true, "count": 3, "left": 7, "open": true },
+    { "unrewarded": 12, "rewards": 0, "needed": 10, "repeat": true, "count": 10, "left": 0, "open": true },
+    { "unrewarded": 4, "rewards": 1, "needed": 10, "repeat": false, "count": 10, "left": 0, "open": false },
+    { "unrewarded": 4, "rewards": 0, "needed": 5, "repeat": false, "count": 4, "left": 1, "open": true }
+  ],
+  "qualifies": [
+    { "event": "signup", "rule": "signup", "counts": true },
+    { "event": "signup", "rule": "completed", "counts": false },
+    { "event": "booked", "rule": "completed", "counts": false },
+    { "event": "booked", "rule": "booked", "counts": true },
+    { "event": "completed", "rule": "booked", "counts": true },
+    { "event": "completed", "rule": "signup", "counts": true }
+  ],
+  "friendName": [
+    { "name": "রহিম উদ্দিন", "first": "রহিম" },
+    { "name": "  Karim  Ahmed ", "first": "Karim" },
+    { "name": "", "first": "—" }
+  ]
+}

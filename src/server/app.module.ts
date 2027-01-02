@@ -21,6 +21,7 @@ import { OffersModule } from './offers/offers.module'
 import { OrdersModule } from './orders/orders.module'
 import { ProductsModule } from './products/products.module'
 import { PrismaModule } from './prisma/prisma.module'
+import { ReferralsModule } from './referrals/referrals.module'
 import { RolesModule } from './roles/roles.module'
 import { SystemModule } from './system/system.module'
 import { UploadsModule } from './uploads/uploads.module'
@@ -55,6 +56,7 @@ import { UsersModule } from './users/users.module'
     ProductsModule,
     UploadsModule,
     OrdersModule,
+    ReferralsModule,
     NotificationsModule,
     OffersModule,
     HomeModule,

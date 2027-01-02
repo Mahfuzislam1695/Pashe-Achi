@@ -11,6 +11,7 @@ import {
   type AuditValue,
   can,
   describeDeliveryHours,
+  FREE_DELIVERY_SERVICES,
   isPermission,
   isoDateInBd,
   LEGACY_ROLE_NAMES,
@@ -24,6 +25,9 @@ import {
   PERMISSION_LABELS,
   PERMISSION_MODULE_LABELS,
   permissionModule,
+  QUALIFY_EVENT_LABELS,
+  QUALIFY_EVENTS,
+  type QualifyEvent,
   SERVICE_IDS,
   SERVICE_LABELS,
   type ServiceId,
@@ -37,6 +41,7 @@ import {
   ClipboardList,
   Clock,
   DatabaseBackup,
+  Gift,
   KeyRound,
   LogIn,
   LogOut,
@@ -55,7 +60,11 @@ import {
   House,
   Smartphone,
   Star,
+  Ticket,
+  TicketX,
+  Trophy,
   Truck,
+  UserCheck,
   UserPen,
   UserPlus,
   UserX,
@@ -123,6 +132,12 @@ const ACTION_ICONS: Record<AuditAction, [LucideIcon, Tone]> = {
   PRODUCT_CREATED: [Package, 'success'],
   PRODUCT_UPDATED: [Package, 'info'],
   PRODUCT_DELETED: [Package, 'danger'],
+  REFERRAL_SETTINGS_UPDATED: [Gift, 'info'],
+  REFERRAL_JOINED: [UserPlus, 'info'],
+  REFERRAL_QUALIFIED: [UserCheck, 'success'],
+  REFERRAL_REWARDED: [Trophy, 'success'],
+  FREE_DELIVERY_GRANTED: [Ticket, 'success'],
+  FREE_DELIVERY_REVOKED: [TicketX, 'danger'],
 }
 
 const MONEY_FIELDS = new Set([
@@ -139,6 +154,8 @@ const MONEY_FIELDS = new Set([
   'item.removed',
   'serviceFee',
   'deliveryFee',
+  'deliveryDiscount',
+  'maxDiscount',
   'total',
   'fee',
 ])
@@ -148,6 +165,7 @@ const HOURS_FIELDS = new Set(SERVICE_IDS.map(service => `${service}Hours`))
 
 const isStatus = (value: AuditValue): value is OrderStatus => ORDER_STATUSES.includes(value as OrderStatus)
 const isLpgKind = (value: AuditValue): value is LpgKind => LPG_KINDS.includes(value as LpgKind)
+const isQualifyEvent = (value: AuditValue): value is QualifyEvent => QUALIFY_EVENTS.includes(value as QualifyEvent)
 const isService = (value: AuditValue): value is ServiceId => SERVICE_IDS.includes(value as ServiceId)
 
 /** "Chrome · Windows" from a user agent, or null when it says nothing useful. */
@@ -299,7 +317,14 @@ function EntityRef({ entry }: { entry: AuditLogDto }) {
                     ? '/admin/system'
                     : type === 'HOME' && can(me, 'home.view')
                       ? '/admin/home'
-                      : null
+                      : type === 'REFERRAL'
+                        ? // The one whose friend or free delivery it is; the rules belong to nobody.
+                          id
+                          ? `/admin/customers/${id}`
+                          : can(me, 'referrals.view')
+                            ? '/admin/referrals'
+                            : null
+                        : null
   return (
     <>
       <span className="text-muted"> · </span>
@@ -391,6 +416,10 @@ function Value({ change, value, muted = false }: { change: AuditChange; value: A
           ? text(SERVICE_LABELS[value])
           : change.field === 'lpgKind' && isLpgKind(value)
             ? text(LPG_KIND_LABELS[value])
+          : change.field === 'qualifyOn' && isQualifyEvent(value)
+            ? text(QUALIFY_EVENT_LABELS[value])
+          : change.field === 'freeDeliveryServices' && typeof value === 'string'
+            ? FREE_DELIVERY_SERVICES.filter(service => value.split(', ').includes(service)).map(service => text(SERVICE_LABELS[service])).join(', ')
           : change.field === 'image'
             ? value === 'removed'
               ? t('মুছে ফেলা হয়েছে', 'Removed')
@@ -441,6 +470,10 @@ function MetaLine({ entry }: { entry: AuditLogDto }) {
           : meta.reason === 'inactive'
             ? t('অ্যাকাউন্ট বন্ধ', 'Account disabled')
             : null
+  } else if (entry.entity.type === 'REFERRAL' && typeof meta.friend === 'string') {
+    line = [t(`বন্ধু: ${meta.friend}`, `Friend: ${meta.friend}`), typeof meta.code === 'string' ? t(`কোড ${meta.code}`, `code ${meta.code}`) : null].filter(Boolean).join(' · ')
+  } else if (entry.action === 'REFERRAL_REWARDED' && typeof meta.referrals === 'number') {
+    line = t(`${digits(meta.referrals)} জন বন্ধু আনায়`, `For bringing ${meta.referrals} friend${meta.referrals === 1 ? '' : 's'}`)
   } else if (entry.entity.type === 'SYSTEM' && typeof meta.size === 'number') {
     line = [typeof meta.version === 'string' ? t(`ভার্সন ${meta.version}`, `Version ${meta.version}`) : null, fileSize(meta.size)].filter(Boolean).join(' · ')
   }

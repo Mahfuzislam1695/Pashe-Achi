@@ -10,7 +10,8 @@ import { GeoService } from './geo.service'
 const LOOKUPS_PER_MINUTE = 40
 
 /**
- * Public, because signup asks for the customer's location before there is an account. It is
+ * Only app versions before 1.0.8 call this: nothing has a map any more (owner's choice). Public,
+ * because the first version's signup asked for the map location before there was an account. It is
  * still not an open proxy to OpenStreetMap: GeoService sends one lookup a second for the whole
  * app, caches them and answers null when too many wait, and each IP gets a small limit.
  */

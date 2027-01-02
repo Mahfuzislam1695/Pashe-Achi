@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { bazarLinePrice, listKg, parseQuantity, pickVariant, type PricedProduct, quantityChoices, quantityFactor, rateLabel, unpriced } from './bazar-price'
+import { bazarLinePrice, listKg, parseQuantity, pickVariant, type PricedProduct, quantityChoices, quantityFactor, rateLabel, wholesalePriced } from './bazar-price'
 import cases from './bazar-price.cases.json'
 
 // The cases are shared with the app (mobile/test/bazar_price_test.dart), so both price a line alike.
 type PriceCase = { product: PricedProduct; line: { quantity: string; variety: string | null }; price: number | null }
+type WholesaleCase = PriceCase & { wholesalePrice: number | null }
 
 describe('bazar line prices', () => {
   it.each(cases.factors as [string, string, number | null][])('%s of %s is %s', (line, product, factor) => {
@@ -27,10 +28,15 @@ describe('bazar line prices', () => {
     expect(listKg(quantities.map(quantity => ({ quantity })))).toBe(kg)
   })
 
-  it('leaves the prices out for a wholesale list, and nothing else', () => {
-    const product: PricedProduct = { quantity: '1 কেজি', variants: [{ variety: 'পুকুরের', price: 345 }, { variety: null, price: null }] }
-    expect(unpriced(product)).toEqual({ quantity: '1 কেজি', variants: [{ variety: 'পুকুরের', price: null }, { variety: null, price: null }] })
-    expect(product.variants[0]?.price).toBe(345)
+  it.each((cases.wholesalePrices as WholesaleCase[]).map(entry => [entry.line.quantity, entry.price, entry.wholesalePrice, entry] as const))('%s is %s retail and %s wholesale', (_quantity, _retail, _wholesale, entry) => {
+    expect(bazarLinePrice(entry.product, entry.line)).toBe(entry.price)
+    expect(bazarLinePrice(wholesalePriced(entry.product), entry.line)).toBe(entry.wholesalePrice)
+  })
+
+  it('never puts a retail price on a wholesale list, and changes nothing else', () => {
+    const product: PricedProduct = { quantity: '1 কেজি', variants: [{ variety: 'পুকুরের', price: 345 }, { variety: null, price: 300, wholesalePrice: 250 }] }
+    expect(wholesalePriced(product)).toEqual({ quantity: '1 কেজি', variants: [{ variety: 'পুকুরের', price: null }, { variety: null, price: 250, wholesalePrice: 250 }] })
+    expect(product.variants.map(variant => variant.price)).toEqual([345, 300])
   })
 
   it.each(cases.rates as [number, string | null, string][])('৳%s for %s', (price, product, label) => {

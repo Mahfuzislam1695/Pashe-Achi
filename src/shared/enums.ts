@@ -92,7 +92,7 @@ export type CustomerSort = (typeof CUSTOMER_SORTS)[number]
 export const OFFER_STATUSES = ['running', 'upcoming', 'ended', 'off'] as const
 export type OfferStatus = (typeof OFFER_STATUSES)[number]
 
-export const NOTIFICATION_TYPES = ['ORDER_CREATED', 'ORDER_STATUS', 'ORDER_BILL', 'ANNOUNCEMENT', 'OFFER'] as const
+export const NOTIFICATION_TYPES = ['ORDER_CREATED', 'ORDER_STATUS', 'ORDER_BILL', 'ANNOUNCEMENT', 'OFFER', 'REFERRAL'] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
 /** The phones the Kingfisher app (Flutter) runs on; each registers for push through Firebase Cloud Messaging. */
@@ -104,7 +104,7 @@ export const ACTOR_TYPES = ['CUSTOMER', 'ADMIN', 'SYSTEM'] as const
 export type ActorType = (typeof ACTOR_TYPES)[number]
 
 /** The kinds of record the history log (AuditLog) is about. */
-export const AUDIT_ENTITIES = ['ORDER', 'CUSTOMER', 'STAFF', 'PRICING', 'VEHICLE', 'SUPPORT', 'ANNOUNCEMENT', 'DELIVERY_HOURS', 'OFFER', 'CUSTOMER_AUTH', 'ROLE', 'SYSTEM', 'HOME', 'DELIVERY_OPTION', 'PRODUCT'] as const
+export const AUDIT_ENTITIES = ['ORDER', 'CUSTOMER', 'STAFF', 'PRICING', 'VEHICLE', 'SUPPORT', 'ANNOUNCEMENT', 'DELIVERY_HOURS', 'OFFER', 'CUSTOMER_AUTH', 'ROLE', 'SYSTEM', 'HOME', 'DELIVERY_OPTION', 'PRODUCT', 'REFERRAL'] as const
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number]
 
 /** Every action the history log records (same order as the AuditAction enum in schema.prisma). */
@@ -155,6 +155,12 @@ export const AUDIT_ACTIONS = [
   'PRODUCT_CREATED',
   'PRODUCT_UPDATED',
   'PRODUCT_DELETED',
+  'REFERRAL_SETTINGS_UPDATED',
+  'REFERRAL_JOINED',
+  'REFERRAL_QUALIFIED',
+  'REFERRAL_REWARDED',
+  'FREE_DELIVERY_GRANTED',
+  'FREE_DELIVERY_REVOKED',
 ] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 
@@ -186,6 +192,7 @@ export const AUDIT_ACTIONS_BY_ENTITY: Record<AuditEntity, readonly AuditAction[]
   HOME: ['HOME_CREATED', 'HOME_UPDATED', 'HOME_DELETED'],
   DELIVERY_OPTION: ['DELIVERY_OPTION_CREATED', 'DELIVERY_OPTION_UPDATED', 'DELIVERY_OPTION_DELETED'],
   PRODUCT: ['PRODUCT_CREATED', 'PRODUCT_UPDATED', 'PRODUCT_DELETED'],
+  REFERRAL: ['REFERRAL_SETTINGS_UPDATED', 'REFERRAL_JOINED', 'REFERRAL_QUALIFIED', 'REFERRAL_REWARDED', 'FREE_DELIVERY_GRANTED', 'FREE_DELIVERY_REVOKED'],
 }
 
 /** Where the REST API lives on the one server: /api/v1. The pages call it on their own origin. */

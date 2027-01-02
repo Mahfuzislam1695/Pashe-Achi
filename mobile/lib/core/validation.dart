@@ -5,6 +5,7 @@ import 'bazar_price.dart';
 import 'format.dart';
 import 'messages.dart';
 import 'models.dart';
+import 'referral.dart';
 
 /// A delivery date (YYYY-MM-DD) and time (HH:mm); empty strings until picked.
 class Schedule {
@@ -55,7 +56,7 @@ class _Issues {
     if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(schedule.time)) add('schedule.required');
   }
 
-  /// A typed address (the pin is optional, as on the website).
+  /// A typed address.
   void place(Place? place, String code, int max) => text(place?.text ?? '', code, max);
 
   String? pick(List<String> priority) => codes.isEmpty ? null : pickIssueCode(codes, priority);
@@ -87,13 +88,15 @@ void _password(_Issues issues, String? password) {
   }
 }
 
-/// [location] is the typed address (signupSchema's location.address).
-String? validateSignup({required String name, required String mobile, required String location, String? password, required bool passwordOn}) {
+/// [location] is the typed address (signupSchema's location.address), and [referralCode] a friend's code
+/// as typed or pasted, which may be left empty.
+String? validateSignup({required String name, required String mobile, required String location, String? password, required bool passwordOn, String referralCode = ''}) {
   final issues = _Issues()
     ..text(name, 'auth.signup', 80)
     ..mobile(mobile, 'auth.signup')
     ..text(location, 'location.address', 300);
   if (passwordOn) _password(issues, password);
+  if (referralCode.trim().isNotEmpty && !isReferralCode(normalizeReferralCode(referralCode))) issues.add('referral.invalid');
   return issues.pick(formErrorPriority['signup']!);
 }
 

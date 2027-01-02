@@ -5,18 +5,18 @@ import { useMutation } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
 import { useState } from 'react'
 
-import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
+import { AddressField, fromMyLocation } from '@/customer/components/address-field'
 import { ServiceBanner } from '@/customer/components/banner'
 import { DeliveryHoursNotice, EMPTY_SCHEDULE, ListDelivery } from '@/customer/components/delivery-schedule'
 import { type Column, isRowStarted, LineTable, type Row } from '@/customer/components/line-table'
-import { BillSummary, ConfirmButton, Field, FormError, QuoteNotice, ServiceCard } from '@/customer/components/ui'
+import { BillSummary, ConfirmButton, deliveryAmount, Field, FormError, QuoteNotice, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
-import { errorCode, usePlaceOrder, useSession } from '@/customer/lib/queries'
+import { errorCode, useFreeDelivery, usePlaceOrder, useSession } from '@/customer/lib/queries'
 
 type MedicineDraft = {
-  place: AddressValue
+  place: string
   mobile: string
   /** The delivery type chosen; null (or one no longer offered) is the default type. */
   deliveryOptionId: string | null
@@ -72,13 +72,15 @@ export function MedicineScreen() {
   const delivery = pickDeliveryOption(deliveryOptions, draft.deliveryOptionId)
   // The customer sends the list (or a prescription) only; staff send the prices (see QuoteNotice). The delivery charge is the chosen type's.
   const bill = calcMedicine(catalog.pricing, [], delivery?.fee)
+  const free = useFreeDelivery('medicine', bill.deliveryFee)
+  const total = bill.total - free.discount
   const check = validateForm(
     createMedicineOrderSchema,
     {
-      address: addressText(draft.place),
-      addressPin: addressPin(draft.place),
+      address: draft.place,
       contactMobile: draft.mobile,
       deliveryOptionId: delivery?.id,
+      freeDelivery: free.discount > 0 || undefined,
       // An এখনই type needs no date or time: the order is for today, now.
       schedule: delivery?.asap ? undefined : draft.schedule,
       prescriptionUploadId: draft.prescription?.id,
@@ -114,10 +116,10 @@ export function MedicineScreen() {
           <BillSummary
             lines={[
               [t('ঔষুধ মূল্য', 'Medicine cost'), t('পরে জানানো হবে', 'We will send it')],
-              [deliveryOptions.length > 1 && delivery ? t(`ডেলিভারী চার্জ (${delivery.name.bn})`, `Delivery charge (${delivery.name.en})`) : t('ডেলিভারী চার্জ', 'Delivery charge'), bill.deliveryFee],
+              [deliveryOptions.length > 1 && delivery ? t(`ডেলিভারী চার্জ (${delivery.name.bn})`, `Delivery charge (${delivery.name.en})`) : t('ডেলিভারী চার্জ', 'Delivery charge'), deliveryAmount(bill.deliveryFee, free.discount)],
             ]}
             totalLabel="Total"
-            total={t(`${taka(bill.total)} + ঔষুধের দাম`, `${taka(bill.total)} + medicine`)}
+            total={t(`${taka(total)} + ঔষুধের দাম`, `${taka(total)} + medicine`)}
           />
           <QuoteNotice service="medicine" />
           <ConfirmButton error={error} pending={placeOrder.isPending || upload.isPending} onConfirm={confirm} label={t('অর্ডার পাঠান', 'Send order')} />

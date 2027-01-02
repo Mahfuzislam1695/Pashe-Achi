@@ -3,6 +3,7 @@ import type {
   CatalogDto,
   CategoryProductsDto,
   ChangePasswordInput,
+  ClaimReferralInput,
   ConfirmOrderInput,
   CreateBazarOrderInput,
   CreateLpgOrderInput,
@@ -11,9 +12,7 @@ import type {
   CreateShiftingOrderInput,
   CustomerDto,
   CustomerLocationInput,
-  GeoPoint,
   HomeContentDto,
-  Lang,
   ListMyOrdersQuery,
   ListService,
   ListNotificationsQuery,
@@ -27,7 +26,9 @@ import type {
   ProductDto,
   PushKeyDto,
   PushSubscriptionInput,
-  ReverseGeocodeDto,
+  ReferralCheckDto,
+  ReferralFriendDto,
+  ReferralSummaryDto,
   SignupInput,
   UnreadCountDto,
   UpdateProfileInput,
@@ -50,14 +51,10 @@ export function createCustomerApi(options: Omit<HttpClientOptions, 'audience'>) 
     me: {
       update: (body: UpdateProfileInput) => http.patch<CustomerDto>('/me', body),
       changePassword: (body: ChangePasswordInput) => http.post<void>('/me/password', body),
-      /** আমার লোকেশন: the one location (a pin is optional). Replaces the old one. */
+      /** আমার লোকেশন: the one location. Replaces the old one. */
       setLocation: (body: CustomerLocationInput) => http.put<CustomerDto>('/me/location', body),
       /** Deletes the account (refused with account.active_orders while an order is running) and ends every session. */
       delete: () => http.request<void>('DELETE', '/me'),
-    },
-    geo: {
-      /** The address text for a map pin; `address` is null when nothing was found. */
-      reverse: ({ lat, lng }: GeoPoint, lang: Lang, signal?: AbortSignal) => http.get<ReverseGeocodeDto>('/geo/reverse', { lat, lng, lang }, signal),
     },
     catalog: {
       get: () => http.get<CatalogDto>('/catalog'),
@@ -98,6 +95,15 @@ export function createCustomerApi(options: Omit<HttpClientOptions, 'audience'>) 
     offers: {
       /** আজকের অফার running today. Public: works signed out too (the landing page). */
       list: () => http.get<OfferDto[]>('/offers'),
+    },
+    referrals: {
+      /** Whose code it is (first name only), for the sign-up form. Public. */
+      check: (code: string) => http.get<ReferralCheckDto>('/referrals/check', { code }),
+      /** The customer's code, progress and free deliveries. */
+      summary: () => http.get<ReferralSummaryDto>('/referrals/me'),
+      friends: (query: { cursor?: string; limit?: number } = {}) => http.get<Paginated<ReferralFriendDto>>('/referrals/me/friends', query),
+      /** A friend's code after signing up, before the first order. */
+      claim: (body: ClaimReferralInput) => http.post<ReferralSummaryDto>('/referrals/claim', body),
     },
     notifications: {
       list: (query: Partial<ListNotificationsQuery> = {}) => http.get<Paginated<NotificationDto>>('/notifications', query),

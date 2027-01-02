@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kingfisher/core/api.dart';
 import 'package:kingfisher/core/data.dart';
 import 'package:kingfisher/core/domain.dart';
+import 'package:kingfisher/core/format.dart';
 import 'package:kingfisher/core/i18n.dart';
 import 'package:kingfisher/core/models.dart';
 import 'package:kingfisher/core/notifications.dart';
@@ -16,17 +17,20 @@ import 'package:kingfisher/features/auth/auth_screens.dart';
 import 'package:kingfisher/features/home/category_screen.dart';
 import 'package:kingfisher/features/home/home_screen.dart';
 import 'package:kingfisher/features/orders/order_detail_screen.dart';
+import 'package:kingfisher/features/refer/refer_screen.dart';
 import 'package:kingfisher/features/services/bazar_screen.dart';
 import 'package:kingfisher/features/services/drafts.dart';
 import 'package:kingfisher/features/services/lpg_screen.dart';
+import 'package:kingfisher/features/services/parcel_screen.dart';
 import 'package:kingfisher/features/shell/main_shell.dart';
 import 'package:kingfisher/ui/forms.dart';
+import 'package:kingfisher/ui/lucide.dart';
 import 'package:kingfisher/ui/page.dart';
 import 'package:kingfisher/ui/theme.dart';
 import 'package:kingfisher/ui/widgets.dart' show FormErrorBox, LabeledField;
 import 'package:material_ui/material_ui.dart';
 
-Catalog catalog({bool passwordOn = false}) => Catalog.fromJson({
+Catalog catalog({bool passwordOn = false, bool referral = false}) => Catalog.fromJson({
   'pricing': {
     'bazarShoppingFee': 150,
     'bazarDeliveryFee': 80,
@@ -43,6 +47,7 @@ Catalog catalog({bool passwordOn = false}) => Catalog.fromJson({
   'support': {'phone': '+8801700000000', 'whatsapp': 'https://wa.me/8801700000000'},
   'deliveryHours': {'bazar': [], 'shifting': [], 'medicine': [], 'parcel': [], 'lpg': []},
   'customerAuth': {'password': passwordOn},
+  'referral': program(enabled: referral),
   'deliveryOptions': {
     'bazar': [
       {'id': 'normal', 'service': 'bazar', 'name': {'bn': 'নরমাল', 'en': 'Normal'}, 'fee': 80, 'asap': false, 'isActive': true, 'sortOrder': 0},
@@ -56,8 +61,43 @@ Catalog catalog({bool passwordOn = false}) => Catalog.fromJson({
   },
 });
 
-class FakeApi extends Api {
-  FakeApi(this.detail) : super(TokenStore(), onSessionEnded: (_) {}, onCustomer: (_) {});
+Map<String, Object?> program({bool enabled = true, int needed = 10, int? maxDiscount}) => {
+  'enabled': enabled,
+  'referralsNeeded': needed,
+  'rewardDeliveries': 2,
+  'repeat': true,
+  'qualifyOn': 'completed',
+  'friendDeliveries': 0,
+  'maxDiscount': maxDiscount,
+  'expiryDays': null,
+  'services': ['bazar', 'medicine', 'lpg', 'parcel'],
+};
+
+/// A customer's refer & share: seven friends count and two wait, unless told otherwise.
+ReferralSummary referralOf({bool enabled = true, int available = 0, int needed = 10, int count = 7, int pending = 2, int? maxDiscount, bool canClaim = false}) => ReferralSummary.fromJson({
+  'code': 'K7M2QP',
+  'program': program(enabled: enabled, needed: needed, maxDiscount: maxDiscount),
+  'pending': pending,
+  'qualified': count,
+  'rewards': 0,
+  'progress': {'count': count, 'needed': needed, 'left': needed - count, 'open': true},
+  'freeDeliveries': {'available': available, 'used': 0, 'nextExpiresAt': null},
+  'referredBy': null,
+  'canClaim': canClaim,
+});
+
+/// The API without a server. Refer & share is off and empty unless [summary] is set.
+class TestApi extends Api {
+  TestApi() : super(TokenStore(), onSessionEnded: (_) {}, onCustomer: (_) {});
+
+  ReferralSummary summary = referralOf(enabled: false, count: 0, pending: 0);
+
+  @override
+  Future<ReferralSummary> referral() async => summary;
+}
+
+class FakeApi extends TestApi {
+  FakeApi(this.detail);
 
   OrderDetail detail;
   final confirmed = <(int, int)>[];
@@ -74,9 +114,7 @@ class FakeApi extends Api {
 
 /// A Home category's page: মাছ with two fish, one of them (ইলিশ) also sold পাইকারি, without pictures
 /// (no network in a test).
-class CategoryApi extends Api {
-  CategoryApi() : super(TokenStore(), onSessionEnded: (_) {}, onCustomer: (_) {});
-
+class CategoryApi extends TestApi {
   @override
   Future<CategoryProducts> categoryProducts(String id, {bool wholesale = false}) async => CategoryProducts.fromJson({
     'category': {'id': id, 'name': {'bn': 'মাছ', 'en': 'Fish'}, 'tone': 'blue', 'addsItem': true, 'imageUrl': null, 'productCount': 2, 'wholesaleCount': 1},
@@ -89,11 +127,14 @@ class CategoryApi extends Api {
 
 /// The LPG price list at [price]. Orders are refused as out of date while [refuse], after which the
 /// list is dearer, as when staff change a price while the form is open.
-class LpgApi extends Api {
-  LpgApi({this.price = 1450}) : super(TokenStore(), onSessionEnded: (_) {}, onCustomer: (_) {});
+class LpgApi extends TestApi {
+  LpgApi({this.price = 1450});
 
   int price;
   final totals = <int>[];
+
+  /// Whether the last order's bill had the delivery free.
+  bool? free;
 
   /// The new cylinders of the last order.
   List<(String, int)> cylinders = const [];
@@ -120,10 +161,12 @@ class LpgApi extends Api {
     required String contactMobile,
     String? deliveryOptionId,
     Schedule? schedule,
+    bool freeDelivery = false,
     required List<({String productId, String? variety, int count, bool newCylinder})> items,
     required int total,
   }) async {
     totals.add(total);
+    free = freeDelivery;
     cylinders = [
       for (final item in items)
         if (item.newCylinder) ('${item.productId} ${item.variety}', item.count),
@@ -136,6 +179,10 @@ class LpgApi extends Api {
 /// Records the bazar orders sent, and fails each so the form stays on the screen.
 class BazarApi extends CategoryApi {
   final sent = <({bool wholesale, String? placeName, List<Map<String, String>> items})>[];
+
+  /// Whether each order's bill had the delivery free, and how it is refused.
+  final free = <bool>[];
+  String refusal = 'server';
 
   @override
   Future<HomeContent> home() async => HomeContent.fromJson(const {});
@@ -154,10 +201,12 @@ class BazarApi extends CategoryApi {
     required String contactMobile,
     String? deliveryOptionId,
     Schedule? schedule,
+    bool freeDelivery = false,
     required List<Map<String, String>> items,
   }) async {
     sent.add((wholesale: wholesale, placeName: placeName, items: items));
-    throw ApiError(503, 'server');
+    free.add(freeDelivery);
+    throw ApiError(refusal == 'server' ? 503 : 409, refusal);
   }
 }
 
@@ -180,17 +229,44 @@ class HomeApi extends BazarApi {
   });
 }
 
-/// A fish with two varieties, priced per kg.
+/// A fish with two varieties, priced per kg; only the first has a পাইকারি price.
 final rohu = Product.fromJson({
   'id': 'p1',
   'service': 'bazar',
   'name': {'bn': 'রুই', 'en': 'Rohu'},
   'quantity': '1 kg',
   'variants': [
-    {'variety': 'Pond', 'price': 345},
+    {'variety': 'Pond', 'price': 345, 'wholesalePrice': 300},
     {'variety': 'River', 'price': 480},
   ],
 });
+
+/// Two friends, a code that is Karim's and one that is nobody's; records the codes used.
+class ReferralApi extends TestApi {
+  final claimed = <String>[];
+  final signups = <String?>[];
+
+  @override
+  Future<CursorPage<ReferralFriend>> referralFriends({String? cursor}) async => CursorPage([
+    for (final (id, name, status) in const [('r2', 'Salma', 'PENDING'), ('r1', 'রহিম', 'QUALIFIED')])
+      ReferralFriend.fromJson({'id': id, 'name': name, 'status': status, 'joinedAt': '2027-01-02T08:05:00.000Z'}),
+  ], null);
+
+  @override
+  Future<ReferralCheck> checkReferral(String code) async => code == 'K7M2QP' ? const ReferralCheck(valid: true, name: 'Karim') : const ReferralCheck(valid: false);
+
+  @override
+  Future<ReferralSummary> claimReferral(String code) async {
+    claimed.add(code);
+    return summary = referralOf(count: 0, pending: 0);
+  }
+
+  @override
+  Future<AuthResult> signup({required String name, required String mobile, required Place location, String? password, String? referralCode, required Lang lang}) async {
+    signups.add(referralCode);
+    throw ApiError(503, 'server');
+  }
+}
 
 class FakeUnread extends UnreadCountNotifier {
   @override
@@ -393,7 +469,7 @@ void main() {
     expect(find.text('Go to the bazar list (0)'), findsOneWidget);
   });
 
-  testWidgets('bazar: পাইকারি hides the prices and needs 10 kg in all and a name; খুচরা is its own list, with prices', (tester) async {
+  testWidgets('bazar: পাইকারি has its own prices and needs 10 kg in all and a name; খুচরা is its own list, at retail prices', (tester) async {
     await tester.runAsync(realFonts);
     phone(tester, width: 360);
     final api = BazarApi();
@@ -423,18 +499,27 @@ void main() {
     final placeName = find.descendant(of: find.widgetWithText(LabeledField, 'Name of the shop, organisation or house'), matching: find.byType(TextField));
     expect(placeName, findsOneWidget);
 
-    // A picked fish shows no price on a পাইকারি list, not even in the quick picks, which are larger.
+    // A picked fish shows its পাইকারি price, also in the quick picks, which are larger.
     container.read(bazarDraftProvider.notifier).set(draft().copyWith(rows: [{...productRow(rohu, 'Rohu'), 'quantity': '6 kg'}], deliveryOptionId: 'emergency'));
     await tester.pumpAndSettle();
     expect(find.textContaining('৳2070'), findsNothing);
-    expect(find.text('Tk 350 + goods'), findsOneWidget);
+    expect(find.text('৳1800'), findsOneWidget);
+    expect(find.text('Tk 2150'), findsOneWidget);
     expect(find.text('6 kg in all · 4 kg more needed'), findsOneWidget);
     final boxes = find.descendant(of: find.byType(LineTable), matching: find.byType(TextField));
     await tester.tap(boxes.at(1));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ListTile, '50 kg'), findsOneWidget);
-    expect(find.descendant(of: find.byType(ListTile), matching: find.textContaining('৳')), findsNothing);
+    expect(find.descendant(of: find.widgetWithText(ListTile, '50 kg'), matching: find.text('৳15000')), findsOneWidget);
     await tester.tap(find.text('Type it yourself'));
+    await tester.pumpAndSettle();
+
+    // A variety without a পাইকারি price is left to staff: its খুচরা price never shows here.
+    final rows = draft().rows;
+    container.read(bazarDraftProvider.notifier).set(draft().copyWith(rows: [{...rows.first, 'variety': 'River'}]));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('৳2880'), findsNothing);
+    expect(find.text('Tk 350 + goods'), findsOneWidget);
+    container.read(bazarDraftProvider.notifier).set(draft().copyWith(rows: rows));
     await tester.pumpAndSettle();
 
     // Under 10 kg nothing is sent; eggs don't count.
@@ -459,7 +544,7 @@ void main() {
     await tester.pumpAndSettle();
     expect([api.sent.single.wholesale, api.sent.single.placeName, api.sent.single.items.length, api.sent.single.items.first['productId']], [true, 'Mayer Doa Store', 2, 'p1']);
 
-    // The switch brings out the খুচরা list: empty, with prices, and no least weight, name or message.
+    // The switch brings out the খুচরা list: empty, at its own prices, and no least weight, name or message.
     final failed = find.byType(FormErrorBox);
     expect(failed, findsOneWidget);
     await tester.tap(find.text('Retail'));
@@ -574,9 +659,8 @@ void main() {
     final container = ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
     bool? kind() => container.read(bazarDraftProvider).wholesale;
 
-    // পাইকারি first: Fish has something sold so and More hasn't; then the way to write the list.
-    const write = 'Write your wholesale list';
-    final parts = [find.text('Fresh market - Wholesale'), find.text('Fish').first, find.text(write), find.text('Fresh market - Retail'), find.text('Fish').last, find.text('Our services')];
+    // পাইকারি first: Fish has something sold so and More hasn't.
+    final parts = [find.text('Fresh market - Wholesale'), find.text('Fish').first, find.text('Fresh market - Retail'), find.text('Fish').last, find.text('Our services')];
     final tops = [for (final part in parts) tester.getTopLeft(part).dy];
     expect(tops, [...tops]..sort());
     expect([find.text('Fish').evaluate().length, find.text('More').evaluate().length, kind()], [2, 1, null]);
@@ -606,8 +690,9 @@ void main() {
     expect(bazarNames(container.read(bazarDraftProvider).copyWith(wholesale: true)), {'Hilsa'});
   });
 
-  testWidgets('until staff choose what is sold পাইকারি, Home offers only to write that list', (tester) async {
+  testWidgets('until staff choose what is sold পাইকারি, Home has no section for it, and the form still takes the list', (tester) async {
     phone(tester);
+    final router = homeRouter();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -616,16 +701,17 @@ void main() {
           customerProvider.overrideWithValue(customer),
           langProvider.overrideWith(() => LangController(Lang.en)),
         ],
-        child: MaterialApp.router(theme: buildTheme(), routerConfig: homeRouter()),
+        child: MaterialApp.router(theme: buildTheme(), routerConfig: router),
       ),
     );
     await tester.pumpAndSettle();
     final container = ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
-    expect([find.text('Fresh market - Wholesale').evaluate().length, find.text('Fish').evaluate().length], [1, 1]);
-    await tester.tap(find.text('Write your wholesale list'));
+    expect([find.text('Fresh market - Wholesale').evaluate().length, find.text('Fresh market - Retail').evaluate().length, find.text('Fish').evaluate().length], [0, 1, 1]);
+    // The form opens for a পাইকারি list as before, without chips: no category has anything sold so.
+    container.read(bazarDraftProvider.notifier).set(container.read(bazarDraftProvider).copyWith(wholesale: true));
+    router.go('/bazar');
     await tester.pumpAndSettle();
-    expect([find.byType(BazarScreen).evaluate().length, container.read(bazarDraftProvider).wholesale, bazarNames(container.read(bazarDraftProvider))], [1, true, <String>{}]);
-    // No chips either: no category has anything sold so.
+    expect([find.byType(BazarScreen).evaluate().length, find.text('How do you want to buy?').evaluate().length, bazarNames(container.read(bazarDraftProvider))], [1, 0, <String>{}]);
     expect(find.text('Pick from a category'), findsNothing);
   });
 
@@ -781,5 +867,196 @@ void main() {
     await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
     expect(api.confirmed, [(300, 2)]);
+  });
+
+  /// Pumps [child] for a signed-in customer.
+  Future<void> open(WidgetTester tester, Widget child, Api api, {Lang lang = Lang.en, Catalog? prices}) async {
+    await tester.pumpWidget(
+      app(
+        child,
+        overrides: [
+          apiProvider.overrideWithValue(api),
+          catalogProvider.overrideWith((ref) async => prices ?? catalog(referral: true)),
+          customerProvider.overrideWithValue(customer),
+          pushProvider.overrideWith(FakePush.new),
+          langProvider.overrideWith(() => LangController(lang)),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Refer & share shows the code, the way to the reward and the friends, and copies the code', (tester) async {
+    await tester.runAsync(realFonts);
+    phone(tester, width: 360);
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await open(tester, const ReferScreen(), ReferralApi()..summary = referralOf(available: 2));
+    for (final text in ['Bring 10 friends, get 2 free deliveries', 'K7M2QP', '7/10 3 to go', '2 joined and will count when their first order is delivered.', 'Salma', 'Waiting', 'রহিম']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    // Counted: the friend's chip, and the total's name.
+    expect(find.text('Counted'), findsNWidgets(2));
+    expect(find.text("Have a friend's code?"), findsNothing);
+    await tester.tap(find.text('Copy'));
+    await tester.pump();
+    expect(find.text('Copied'), findsOneWidget);
+    await tester.tap(find.text('Copy link'));
+    await tester.pump();
+    expect(copied, ['K7M2QP', allOf(startsWith('http'), endsWith('/r/K7M2QP'))]);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Copied'), findsNothing);
+  });
+
+  testWidgets('Refer & share fits a small phone in Bangla, with larger text and any number of friends', (tester) async {
+    await tester.runAsync(realFonts);
+    phone(tester, width: 320, height: 3200);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    // A stop each, two rows of them, then a bar; an overflow fails the test.
+    for (final (needed, stops) in const [(1, 1), (15, 15), (40, 0)]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await open(tester, const ReferScreen(), ReferralApi()..summary = referralOf(needed: needed, count: 0, pending: 1, available: 12, maxDiscount: 90, canClaim: true), lang: Lang.bn);
+      expect(find.text('১২টি'), findsOneWidget);
+      expect(find.text(toBnDigits('0/$needed আর $needed জন')), findsOneWidget);
+      expect(find.byType(AspectRatio), findsNWidgets(stops));
+    }
+  });
+
+  testWidgets("a friend's code is added before the first order, however it is typed", (tester) async {
+    phone(tester);
+    final api = ReferralApi()..summary = referralOf(count: 0, pending: 0, canClaim: true);
+    await open(tester, const ReferScreen(), api);
+    await tester.enterText(find.byType(TextField), 'K7');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text("That referral code isn't right. Correct it, or leave the box empty."), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'https://kingfisherbd24.com/r/k7m2qp');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(api.claimed, ['K7M2QP']);
+    expect([find.text('Code added.').evaluate().length, find.byType(TextField).evaluate().length], [1, 0]);
+  });
+
+  testWidgets('with the program off, Refer & share shows only what was already earned', (tester) async {
+    phone(tester);
+    await open(tester, const ReferScreen(), ReferralApi()..summary = referralOf(enabled: false, available: 1));
+    expect(find.textContaining('The referral offer is off right now.'), findsOneWidget);
+    expect([find.text('K7M2QP').evaluate().length, find.text('Your free deliveries').evaluate().length], [0, 1]);
+  });
+
+  testWidgets('sign-up takes a friend\'s code while the program is on, and says whose it is', (tester) async {
+    phone(tester);
+    final api = ReferralApi();
+    const label = 'Referral code (if you have one)';
+    await open(tester, const AuthScreen(signup: true), api, prices: catalog());
+    expect(find.text(label), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(tester, const AuthScreen(signup: true), api);
+    final code = find.descendant(of: find.widgetWithText(LabeledField, label), matching: find.byType(TextField));
+    Future<void> type(String value) async {
+      await tester.enterText(code, value);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(find.byType(TextField).at(0), 'Rahim');
+    await tester.enterText(find.byType(TextField).at(1), '01712345678');
+    await tester.enterText(find.byType(TextField).at(2), 'Mirpur 10, Dhaka');
+    await type('ZZZZZZ');
+    expect(find.text("This code isn't anyone's. Please check it."), findsOneWidget);
+    await type('K7');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign up'));
+    await tester.pumpAndSettle();
+    expect(find.text("That referral code isn't right. Correct it, or leave the box empty."), findsOneWidget);
+    expect(api.signups, isEmpty);
+    await type('k7m-2qp');
+    expect(find.text('✓ Invited by Karim'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign up'));
+    await tester.pumpAndSettle();
+    await type('');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign up'));
+    await tester.pumpAndSettle();
+    expect(api.signups, ['K7M2QP', null]);
+  });
+
+  testWidgets('a free delivery comes off the bazar bill, and one used meanwhile is said with the new bill', (tester) async {
+    phone(tester);
+    final api = BazarApi()
+      ..summary = referralOf(available: 1, maxDiscount: 90)
+      ..refusal = 'free_delivery.unavailable';
+    await open(tester, const Scaffold(body: BazarScreen()), api);
+    await tester.tap(find.text('Fresh market - Retail'));
+    await tester.pumpAndSettle();
+    expect([find.text('80 Free').evaluate().length, find.text('Tk 150 + goods').evaluate().length, find.text('Your free delivery saves Tk 80').evaluate().length], [1, 1, 1]);
+    // ইমার্জেন্সি costs 200, of which one waives 90 at most.
+    await tester.tap(find.text('Emergency'));
+    await tester.pumpAndSettle();
+    expect([find.text('200 110').evaluate().length, find.text('Tk 260 + goods').evaluate().length], [1, 1]);
+
+    final container = ProviderScope.containerOf(tester.element(find.byType(BazarScreen)));
+    container.read(bazarDraftProvider.notifier).set(container.read(bazarDraftProvider).copyWith(rows: [{'name': 'Potatoes', 'quantity': '1 kg'}]));
+    await tester.pumpAndSettle();
+    api.summary = referralOf();
+    await tester.tap(find.text('Send order'));
+    await tester.pumpAndSettle();
+    expect(api.free, [true]);
+    expect(find.text('Your free delivery is no longer available. Check the new bill, then order again.'), findsOneWidget);
+    expect([find.text('Tk 350 + goods').evaluate().length, find.textContaining('Your free delivery saves').evaluate().length], [1, 0]);
+    await tester.tap(find.text('Send order'));
+    await tester.pumpAndSettle();
+    expect(api.free, [true, false]);
+  });
+
+  testWidgets('a free delivery comes off the LPG total sent and the parcel charge', (tester) async {
+    phone(tester);
+    final api = LpgApi()..summary = referralOf(available: 1);
+    await open(tester, const Scaffold(body: LpgScreen()), api);
+    await tester.tap(find.text('0 pcs').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '1 pcs'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Emergency'));
+    await tester.pumpAndSettle();
+    expect(find.text('200 Free'), findsOneWidget);
+    await tester.tap(find.text('Confirm order'));
+    await tester.pumpAndSettle();
+    expect([api.totals, api.free], [[350], true]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(tester, const Scaffold(body: ParcelScreen()), api);
+    expect([find.text('Tk 60 Free').evaluate().length, find.text('Your free delivery saves Tk 60').evaluate().length], [1, 1]);
+  });
+
+  testWidgets('an order shows the charge its free delivery waived', (tester) async {
+    phone(tester);
+    // What the API sends: the fee paid (0) and the amount waived (80).
+    final order = OrderDetail.fromJson({
+      'id': 'ord_2', 'code': 'PA-1043', 'service': 'parcel', 'status': 'PENDING', 'summary': 'Books', 'total': 0,
+      'scheduledDate': '2026-10-28', 'scheduledTime': '10:00', 'createdAt': '2026-10-27T08:05:00.000Z', 'contactMobile': '01712345678',
+      'itemsTotal': 0, 'serviceFee': 0, 'deliveryFee': 0, 'deliveryDiscount': 80,
+      'items': <Object>[],
+      'events': [{'id': 'e1', 'to': 'PENDING', 'createdAt': '2026-10-27T08:05:00.000Z'}],
+      'canCancel': true, 'canConfirm': false, 'quoteVersion': 0,
+    });
+    await open(tester, const OrderDetailScreen(id: 'ord_2'), FakeApi(order));
+    expect([find.text('80 Free').evaluate().length, find.text('Tk 0').evaluate().length, find.text('Your free delivery saves Tk 80').evaluate().length], [1, 1, 1]);
+  });
+
+  testWidgets('Home invites to refer, or says a free delivery is waiting; nothing while the program is off', (tester) async {
+    for (final (summary, title) in [
+      (referralOf(), 'Bring 10 friends, get 2 free deliveries'),
+      (referralOf(available: 2), 'You have 2 free deliveries'),
+      (referralOf(enabled: false), null),
+    ]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await open(tester, const Scaffold(body: Column(children: [InviteCard()])), ReferralApi()..summary = summary);
+      expect(find.byIcon(LucideIcons.gift), title == null ? findsNothing : findsOneWidget);
+      if (title != null) expect(find.text(title), findsOneWidget);
+    }
   });
 }

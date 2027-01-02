@@ -3,23 +3,23 @@
 import { calcBazar, createBazarOrderSchema, FORM_ERROR_PRIORITY, pickDeliveryOption, type ScheduleInput, validateForm } from '@/shared'
 import { useEffect, useState } from 'react'
 
-import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
+import { AddressField, fromMyLocation } from '@/customer/components/address-field'
 import { PromoSlider } from '@/customer/components/banner'
 import { BazarTypeSwitch, useBazarType, WholesaleWeight } from '@/customer/components/bazar-type'
 import { DeliveryHoursNotice, EMPTY_SCHEDULE, ListDelivery } from '@/customer/components/delivery-schedule'
 import { type Column, isRowStarted, LineTable, type Row } from '@/customer/components/line-table'
-import { BillSummary, ConfirmButton, Field, ServiceCard } from '@/customer/components/ui'
+import { BillSummary, ConfirmButton, deliveryAmount, Field, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { bazarListKey, type BazarLists, useDraft, useTakeBazarItems } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
 import { rowPrice } from '@/customer/lib/product-rows'
-import { errorCode, usePlaceOrder, useSession } from '@/customer/lib/queries'
+import { errorCode, useFreeDelivery, usePlaceOrder, useSession } from '@/customer/lib/queries'
 import { BazarCategories } from './category'
 
 type BazarDraft = {
   /** পাইকারি: the shop, organisation or house the goods go to (owner's request: groceries and restaurants buy most of them). */
   placeName: string
-  place: AddressValue
+  place: string
   mobile: string
   /** The delivery type chosen; null (or one no longer offered) is the default type. */
   deliveryOptionId: string | null
@@ -75,24 +75,26 @@ export function BazarScreen() {
   const delivery = pickDeliveryOption(deliveryOptions, draft.deliveryOptionId)
   // The customer sends the list; staff send the prices. A row picked from the products shows its
   // price (the variety's price times the amount), so the bill adds those up as an estimate, and the
-  // rest comes with the staff's price. The products' prices are retail ones, so a পাইকারি list shows
-  // none: staff price all of it. The delivery charge is the chosen type's.
+  // rest comes with the staff's price. A পাইকারি list has the products' পাইকারি prices. The delivery
+  // charge is the chosen type's.
   const started = rows.filter(isRowStarted)
   const known = started.flatMap(row => {
-    const price = wholesale ? null : rowPrice(row)
+    const price = rowPrice(row, wholesale)
     return price === null ? [] : [price]
   })
   const priced: 'none' | 'some' | 'all' = known.length === 0 ? 'none' : known.length === started.length ? 'all' : 'some'
   const bill = calcBazar(catalog.pricing, known, delivery?.fee)
+  const free = useFreeDelivery('bazar', bill.deliveryFee)
+  const total = bill.total - free.discount
   const check = validateForm(
     createBazarOrderSchema,
     {
       wholesale,
       placeName: wholesale ? draft.placeName : undefined,
-      address: addressText(draft.place),
-      addressPin: addressPin(draft.place),
+      address: draft.place,
       contactMobile: draft.mobile,
       deliveryOptionId: delivery?.id,
+      freeDelivery: free.discount > 0 || undefined,
       // An এখনই type needs no date or time: the order is for today, now.
       schedule: delivery?.asap ? undefined : draft.schedule,
       items: started.map(row => ({
@@ -132,15 +134,15 @@ export function BazarScreen() {
                     priced === 'all' ? bill.itemsTotal : t(`${taka(bill.itemsTotal)} + বাকিগুলো পরে`, `${taka(bill.itemsTotal)} + the rest later`),
                   ],
               [t('বাজার ক্রয় বাবদ মজুরী', 'Shopping fee'), bill.serviceFee],
-              [deliveryOptions.length > 1 && delivery ? t(`ডেলিভারী খরচ (${delivery.name.bn})`, `Delivery charge (${delivery.name.en})`) : t('ডেলিভারী খরচ', 'Delivery charge'), bill.deliveryFee],
+              [deliveryOptions.length > 1 && delivery ? t(`ডেলিভারী খরচ (${delivery.name.bn})`, `Delivery charge (${delivery.name.en})`) : t('ডেলিভারী খরচ', 'Delivery charge'), deliveryAmount(bill.deliveryFee, free.discount)],
             ]}
             totalLabel={t('Total Bill', 'Total bill')}
             total={
               priced === 'all'
-                ? bill.total
+                ? total
                 : priced === 'some'
-                  ? t(`${taka(bill.total)} + বাকি বাজারের দাম`, `${taka(bill.total)} + the rest of the goods`)
-                  : t(`${taka(bill.total)} + বাজারের দাম`, `${taka(bill.total)} + goods`)
+                  ? t(`${taka(total)} + বাকি বাজারের দাম`, `${taka(total)} + the rest of the goods`)
+                  : t(`${taka(total)} + বাজারের দাম`, `${taka(total)} + goods`)
             }
           />
           <ConfirmButton error={error} pending={placeOrder.isPending} onConfirm={confirm} label={t('অর্ডার পাঠান', 'Send order')} />
@@ -177,8 +179,8 @@ export function BazarScreen() {
       />
       <BazarCategories />
       <LineTable
-        // A পাইকারি list has no prices, so its larger amounts ("10 কেজি") get the room.
-        template={wholesale ? '1.5fr 1.15fr .9fr .6fr' : '1.7fr .8fr .9fr .8fr'}
+        // A পাইকারি list's larger amounts ("10 কেজি") and prices ("৳13000") need more of the room.
+        template={wholesale ? '1.35fr 1.15fr .85fr .95fr' : '1.7fr .8fr .9fr .8fr'}
         columns={columns}
         // A new table for the other list, so no open suggestion carries over.
         key={list}

@@ -30,7 +30,7 @@ export function pushMessage(
   const data = (row.data ?? {}) as NotificationData
   const admin = subscription.audience === 'ADMIN'
   const base = subscription.basePath
-  const url = data.orderId ? `${base}/orders/${encodeURIComponent(data.orderId)}` : data.offerId && !admin ? `${base}/offers` : `${base}/notifications`
+  const url = data.orderId ? `${base}/orders/${encodeURIComponent(data.orderId)}` : data.offerId && !admin ? `${base}/offers` : data.referral && !admin ? `${base}/refer` : `${base}/notifications`
   const en = subscription.lang === 'en'
   return {
     payload: {

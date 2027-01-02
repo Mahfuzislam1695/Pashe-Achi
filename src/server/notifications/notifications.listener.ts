@@ -2,13 +2,22 @@ import { Injectable, Logger } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
 import { SOCKET_EVENTS } from '@/shared'
 
-import { DOMAIN_EVENTS, type OrderCreatedEvent, type OrderQuotedEvent, type OrderStatusChangedEvent } from '../common/domain-events'
+import { DOMAIN_EVENTS, type FreeDeliveryGrantedEvent, type OrderCreatedEvent, type OrderQuotedEvent, type OrderStatusChangedEvent, type ReferralJoinedEvent, type ReferralQualifiedEvent } from '../common/domain-events'
 import { toOrderSummary } from '../orders/order.mapper'
-import { customerCancelledContent, customerConfirmedContent, orderCreatedContent, quotedContent, statusChangedContent } from './notification.content'
+import {
+  customerCancelledContent,
+  customerConfirmedContent,
+  freeDeliveryGrantedContent,
+  orderCreatedContent,
+  quotedContent,
+  referralJoinedContent,
+  referralQualifiedContent,
+  statusChangedContent,
+} from './notification.content'
 import { NotificationsGateway } from './notifications.gateway'
 import { NotificationsService } from './notifications.service'
 
-/** Turns order events into notifications for the right people, plus live list updates. */
+/** Turns order and referral events into notifications for the right people, plus live list updates. */
 @Injectable()
 export class NotificationsListener {
   private readonly logger = new Logger(NotificationsListener.name)
@@ -49,6 +58,23 @@ export class NotificationsListener {
       this.gateway.toUser(order.userId, SOCKET_EVENTS.orderUpdated, toOrderSummary(order))
       await this.notifications.notifyUser(order.userId, quotedContent(order, { previous, note, requote: from === 'QUOTED' }))
     })
+  }
+
+  // Refer & share: the customer hears when a friend joins, when one counts, and when they get free deliveries.
+
+  @OnEvent(DOMAIN_EVENTS.referralJoined, { async: true })
+  async onReferralJoined(event: ReferralJoinedEvent) {
+    await this.safely('referral.joined', async () => void (await this.notifications.notifyUser(event.referrerId, referralJoinedContent(event))))
+  }
+
+  @OnEvent(DOMAIN_EVENTS.referralQualified, { async: true })
+  async onReferralQualified(event: ReferralQualifiedEvent) {
+    await this.safely('referral.qualified', async () => void (await this.notifications.notifyUser(event.referrerId, referralQualifiedContent(event))))
+  }
+
+  @OnEvent(DOMAIN_EVENTS.freeDeliveryGranted, { async: true })
+  async onFreeDeliveryGranted(event: FreeDeliveryGrantedEvent) {
+    await this.safely('free_delivery.granted', async () => void (await this.notifications.notifyUser(event.userId, freeDeliveryGrantedContent(event))))
   }
 
   /** Notification failures are logged; they must never undo or fail the order change itself. */

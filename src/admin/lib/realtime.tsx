@@ -65,6 +65,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.orders })
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard })
       void queryClient.invalidateQueries({ queryKey: queryKeys.audit })
+      // An order can use a free delivery, and a delivered one can make a referral count.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.referrals })
     }
 
     socket.on('connect', () => void queryClient.invalidateQueries({ queryKey: queryKeys.notifications }))

@@ -864,8 +864,9 @@ img.brand-mark { width: 46px; height: 46px; border-radius: 0; background: none; 
 .line-row input { min-height: 44px; border-color: var(--field-line); border-radius: 10px; color: var(--ink); font-size: 13px; transition: border-color var(--ease), box-shadow var(--ease); }
 .field input:focus, .field select:focus, .input-wrap:focus-within, .line-row input:focus, .field-row input:focus { border-color: var(--blue); box-shadow: var(--ring); }
 .line-row input:disabled { border-style: dashed; border-color: var(--line-strong); background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
-/* A picked bazar product's price in the দর box: shown in full, not greyed like an empty box. */
-.line-row input:disabled.priced { border-style: solid; color: var(--ink); font-weight: 600; -webkit-text-fill-color: currentColor; opacity: 1; }
+/* A picked bazar product's price in the দর box: shown in full, not greyed like an empty box, with room
+   for a পাইকারি list's ৳13000 on a phone. */
+.line-row input:disabled.priced { padding-inline: 2px; text-align: center; border-style: solid; color: var(--ink); font-weight: 600; -webkit-text-fill-color: currentColor; opacity: 1; }
 /* A variety's rate while the amount can't be read ("৳345/কেজি"): staff price the line. */
 .line-row input:disabled.priced.rate { color: var(--muted); font-size: 11px; font-weight: 500; }
 .field .input-wrap input, .field .input-wrap input:focus { min-height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
@@ -1014,15 +1015,13 @@ input::placeholder { color: var(--muted-3); }
 .auth-consent { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; text-align: center; }
 .auth-consent .link-button { font-size: 12px; }
 
-/* Locations and map: the map sheet (Leaflet + OpenStreetMap) of Home and Profile, আমার লোকেশন in
-   Profile and the map links in an order (the order forms' address boxes are plain typed fields). Both versions; the web tweaks are in "Web version". */
+/* Locations: the sheet of Home and Profile where the customer types আমার লোকেশন (no map anywhere), and
+   the saved location in Profile. Both versions; the web tweaks are in "Web version". */
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color var(--ease), background-color var(--ease), color var(--ease); }
 .chip:hover { border-color: var(--blue-line); color: var(--blue); }
 .chip.active { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); }
 .chip svg { flex-shrink: 0; }
-/* ঠিকানা নিজে লিখুন / ম্যাপের ঠিকানা ব্যবহার করুন: in the map sheet. */
-.link-button.address-mode { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin-top: 4px; padding: 0; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 
 .sheet-layer { position: fixed; inset: 0; z-index: 40; display: flex; align-items: stretch; justify-content: center; background: color-mix(in srgb, var(--navy) 40%, transparent); overscroll-behavior: contain; }
 .sheet { display: flex; flex-direction: column; width: min(100%, 430px); height: 100dvh; overflow: hidden; background: var(--surface); outline: none; }
@@ -1035,37 +1034,18 @@ input::placeholder { color: var(--muted-3); }
 .sheet-fields .field { margin-bottom: 12px; }
 .sheet-foot { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .sheet-foot .primary-button, .sheet-foot .secondary-button { width: 100%; }
-
-.map-frame { position: relative; isolation: isolate; height: 44dvh; min-height: 240px; background: var(--surface-3); }
-.map-canvas, .map-frame .leaflet-container { width: 100%; height: 100%; font-family: inherit; }
-.map-loading { animation: map-pulse 1.2s ease-in-out infinite alternate; }
-@keyframes map-pulse { from { background: var(--surface-3); } to { background: var(--backdrop); } }
-.map-pin { position: absolute; top: 50%; left: 50%; z-index: 450; display: grid; color: var(--blue); transform: translate(-50%, -100%); pointer-events: none; filter: drop-shadow(0 4px 6px color-mix(in srgb, var(--navy) 30.2%, transparent)); }
-.map-pin svg { fill: var(--surface); }
-.map-pin::after { content: ''; position: absolute; bottom: -3px; left: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25.1%, transparent); transform: translateX(-50%); }
-.map-locate { position: absolute; top: 12px; right: 12px; z-index: 460; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--blue); font: inherit; font-size: 12px; font-weight: 600; box-shadow: var(--shadow-raised); cursor: pointer; }
-.map-locate:hover { border-color: var(--blue-line); }
-.map-locate:disabled { color: var(--muted); cursor: progress; }
-.map-hint { margin: 0; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--blue-tint); color: var(--blue-ink); font-size: 12px; }
-.map-status { min-height: 18px; margin: 6px 0 0; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.5; }
-.map-status span { color: var(--ink-2); }
-.map-status .link-button { padding: 0; font-size: 12px; cursor: pointer; }
-.map-address { display: flex; align-items: flex-start; gap: 8px; min-height: 48px; margin: 0; padding: 12px 14px; border-radius: var(--radius-control); background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
-.map-address svg { flex-shrink: 0; margin-top: 2px; color: var(--blue); }
-.map-address.empty { color: var(--muted); }
+/* In the location sheet the buttons come right after the boxes. */
+.sheet-body .sheet-foot { padding-top: 4px; border-top: 0; }
 
 .section-title { margin: 0 0 4px; color: var(--navy); font-size: 15px; }
 .section-note { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
-.my-location { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--blue-line); border-radius: 14px; background: var(--blue-tint); }
+.my-location { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--blue-line); border-radius: 14px; background: var(--blue-tint); }
 .my-location-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); }
 .my-location-text { min-width: 0; }
 .my-location-text strong { display: block; color: var(--navy); font-size: 13px; }
 .my-location-text p { margin: 2px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.my-location .link-button { display: inline-flex; align-items: center; gap: 4px; padding: 0; font-size: 12px; text-decoration: none; white-space: nowrap; }
 .my-location-actions { grid-template-columns: 1fr 1fr; }
 .link-button.danger-link { color: var(--danger-ink); }
-.map-link { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: var(--blue); font-size: 11px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-.map-link:hover { text-decoration: underline; }
 
 /* Quotes and offers: bazar and medicine are priced by staff (the customer confirms or cancels on the
    order page), and আজকের অফার (the offers page, the landing section). Both versions; tokens only. */
@@ -1311,10 +1291,6 @@ input::placeholder { color: var(--muted-3); }
 .home-bazar-head h2 { margin: 0; color: var(--navy); font-size: 17px; line-height: 1.3; }
 .home-bazar-head p { margin: 1px 0 0; color: var(--svc-ink); font-size: 12.5px; font-weight: 600; line-height: 1.4; }
 .home-bazar .home-bazar-head .menu-tile { width: 38px; height: 38px; border-radius: 12px; }
-.home-bazar-write { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 8px 14px; border: 1px solid var(--svc-line); border-radius: 14px; background: var(--svc-soft); color: var(--svc-ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; transition: box-shadow var(--ease); }
-.home-bazar-write:hover { box-shadow: var(--shadow-card); }
-.home-bazar-write > span { flex: 1; min-width: 0; }
-.home-bazar-write > svg { flex-shrink: 0; }
 .home-see-all { display: inline-flex; align-items: center; gap: 2px; color: var(--blue); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .home-see-all:hover { color: var(--blue-hover); }
 .home-categories { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -1370,7 +1346,8 @@ input::placeholder { color: var(--muted-3); }
 .category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .category-item { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); transition: border-color var(--ease), box-shadow var(--ease); }
 .category-item.added { border-color: var(--svc-line); box-shadow: 0 0 0 1px var(--svc-line); }
-.category-item-photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface-3); }
+.category-item-photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+img.category-item-photo { display: block; background: var(--surface-3); }
 .category-item > strong { padding: 9px 10px 0; color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.3; }
 .category-item > small { padding: 2px 10px 0; color: var(--muted); font-size: 12px; }
 .category-item > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; margin: auto 10px 10px; border: 1px solid var(--svc-line); border-radius: 10px; background: var(--svc-soft); color: var(--svc-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color var(--ease), color var(--ease); }
@@ -1428,6 +1405,107 @@ input::placeholder { color: var(--muted-3); }
 .lpg-table .add-row { margin-bottom: 12px; }
 .lpg-note { display: flex; gap: 8px; margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--svc-line, var(--line)); border-radius: 12px; background: var(--svc-soft, var(--surface-2)); color: var(--svc-ink, var(--ink-2)); font-size: 12px; font-weight: 500; line-height: 1.55; }
 .lpg-note svg { flex-shrink: 0; margin-top: 1px; }
+
+/* Refer & share (/refer, features/refer.tsx): the code on a coupon, the road to the next reward with a stop per
+   friend, the free deliveries the customer has, and the friends who joined. Home's invitation (.invite-card), a
+   free delivery on a bill (.bill-free) and the sign-up code box are here too. Violet (.tone-violet). Tokens only. */
+.refer-screen, .refer-main, .refer-side { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.refer-screen .page-card { margin: 0; }
+.refer-screen h3 { margin: 0; color: var(--navy); font-size: 16px; line-height: 1.35; }
+.refer-hero { position: relative; display: grid; gap: 14px; overflow: hidden; padding: 18px 16px 14px; border: 1px solid var(--violet-line); border-radius: var(--radius-card); background: var(--violet-soft); }
+.refer-hero-copy { padding-right: 104px; }
+.refer-hero h2 { margin: 0; color: var(--violet-ink); font-size: 23px; line-height: 1.3; text-wrap: balance; }
+.refer-hero-copy p { margin: 8px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.refer-hero > .service-art { position: absolute; top: 18px; right: 12px; width: 96px; height: auto; }
+/* The coupon: paper with a punched notch at each end of its perforation. */
+.refer-coupon { --notch: 9px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; border-radius: 14px; background: var(--surface); filter: drop-shadow(0 4px 12px color-mix(in srgb, var(--violet) 20%, transparent)); }
+.refer-coupon > div { padding: 12px 10px 12px 16px; }
+.refer-coupon small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
+.refer-coupon strong { display: block; margin-top: 2px; color: var(--violet-ink); font-family: var(--font-latin), ui-monospace, monospace; font-size: 29px; font-weight: 800; letter-spacing: .14em; line-height: 1.15; user-select: all; }
+html[lang='bn'] .refer-coupon strong { letter-spacing: .14em; }
+.refer-coupon button { position: relative; display: grid; gap: 4px; place-content: center; place-items: center; min-width: 96px; border: 0; border-left: 2px dashed var(--violet-line); border-radius: 0 14px 14px 0; background: none; color: var(--violet-ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background-color var(--ease); }
+.refer-coupon button:hover { background: var(--violet-tint); }
+.refer-coupon button::before, .refer-coupon button::after { content: ''; position: absolute; left: calc(var(--notch) * -1 - 1px); width: calc(var(--notch) * 2); height: var(--notch); background: var(--violet-soft); }
+.refer-coupon button::before { top: 0; border-radius: 0 0 var(--notch) var(--notch); }
+.refer-coupon button::after { bottom: 0; border-radius: var(--notch) var(--notch) 0 0; }
+.refer-share { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.refer-share > * { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 46px; padding: 0 10px; font-size: 13px; text-decoration: none; white-space: nowrap; }
+.refer-share > .primary-button:first-child { grid-column: 1 / -1; }
+.refer-share .primary-button { background: var(--violet); }
+.refer-share .primary-button:hover { background: var(--violet-ink); }
+.refer-share .secondary-button { border-color: var(--violet-line); color: var(--violet-ink); }
+.refer-failed { margin: 0; color: var(--danger-ink); font-size: 12px; font-weight: 600; }
+
+.refer-progress-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.refer-progress-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+.refer-progress-head p strong { color: var(--violet-ink); font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.refer-prize { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 999px; background: var(--sun); color: var(--navy); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.refer-road { margin-top: 12px; padding: 14px 12px; border-radius: 14px; background: var(--navy); }
+.refer-stops { position: relative; display: grid; gap: 10px 5px; }
+.refer-stops > span { display: grid; place-items: center; justify-self: center; width: 100%; max-width: 34px; aspect-ratio: 1; border: 1.5px solid color-mix(in srgb, var(--on-navy-2) 60%, transparent); border-radius: 50%; color: var(--on-navy-2); font-size: 12px; font-weight: 600; line-height: 1; }
+.refer-stops > .waiting { border: 2px dashed var(--sun); color: var(--sun); }
+.refer-stops > .counted { border-color: var(--sun); background: var(--sun); color: var(--navy); }
+.refer-bar { position: relative; height: 14px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--on-navy-2) 30%, transparent); }
+.refer-bar > * { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--sun); transition: width .4s ease; }
+.refer-bar > i { opacity: .4; }
+.refer-legend { margin: 10px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+.refer-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; }
+.refer-totals > div + div { border-left: 1px solid var(--line); }
+.refer-totals dt { color: var(--muted); font-size: 12px; }
+.refer-totals dd { margin: 2px 0 0; color: var(--navy); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.refer-balance-head { display: flex; align-items: center; gap: 12px; }
+.refer-balance-head > span { display: grid; flex-shrink: 0; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--surface-3); color: var(--muted); }
+.refer-balance-head strong { color: var(--muted); font-size: 24px; line-height: 1.2; }
+.refer-balance.has-some { border-color: var(--green-line); background: var(--green-soft); }
+.refer-balance.has-some .refer-balance-head > span { background: var(--green); color: #fff; }
+.refer-balance.has-some .refer-balance-head strong { color: var(--green-ink); }
+.refer-balance p { margin: 10px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+.refer-balance .refer-expiry { color: var(--orange-ink); font-weight: 600; }
+.refer-balance small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
+
+.refer-steps ol { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.refer-steps li { position: relative; min-height: 28px; padding: 3px 0 0 40px; color: var(--ink-2); font-size: 13px; line-height: 1.6; counter-increment: step; }
+.refer-steps li::before { content: counter(step); position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--violet-soft); color: var(--violet-ink); font-size: 13px; font-weight: 700; }
+html[lang='bn'] .refer-steps li::before { content: counter(step, bengali); }
+.refer-steps li:not(:last-child)::after { content: ''; position: absolute; top: 32px; bottom: -8px; left: 13px; border-left: 2px dashed var(--violet-line); }
+
+.refer-claim { display: grid; gap: 6px; }
+.refer-claim p:not(.form-error) { margin: 0; color: var(--muted); font-size: 13px; }
+.refer-claim-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.refer-claim-row .secondary-button { width: auto; }
+.refer-claim-row input, .auth-referral .input-wrap input:not(:placeholder-shown) { font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+
+.refer-friends ul { display: grid; gap: 2px; margin: 8px 0 0; padding: 0; list-style: none; }
+.refer-friends li { display: flex; align-items: center; gap: 11px; min-height: 54px; border-bottom: 1px solid var(--line); }
+.refer-friends li:last-child { border-bottom: 0; }
+.refer-friends li > span:not(.refer-initial) { display: grid; flex: 1; min-width: 0; }
+.refer-friends li strong { overflow: hidden; color: var(--navy); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.refer-friends li small { color: var(--muted); font-size: 12px; }
+.refer-initial { display: grid; flex-shrink: 0; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--violet-soft); color: var(--violet-ink); font-size: 14px; font-weight: 700; }
+.refer-friends em { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--warn-soft); color: var(--warn-ink); font-size: 12px; font-style: normal; font-weight: 600; white-space: nowrap; }
+.refer-friends em.counted { background: var(--status-completed-soft); color: var(--status-completed); }
+
+.invite-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--violet-line); border-radius: 14px; background: var(--violet-soft); color: var(--violet-ink); text-decoration: none; transition: border-color var(--ease), transform var(--ease); }
+.invite-card:hover { border-color: var(--violet); transform: translateY(-1px); }
+.invite-card .menu-tile { width: 42px; height: 42px; border-radius: 13px; }
+.invite-card > span { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.invite-card strong { font-size: 14px; line-height: 1.35; }
+.invite-card small { color: var(--ink-2); font-size: 12px; }
+.invite-card > svg { flex-shrink: 0; }
+
+/* A free delivery on a bill: the charge struck through, then ফ্রি. */
+.bill-line s, .quote-lines s, .fixed-rate s { color: var(--muted); font-weight: 500; }
+.bill-free { color: var(--green-ink); font-weight: 700; }
+.bill-free-note { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; padding: 8px 11px; border: 1px solid var(--green-line); border-radius: 10px; background: var(--green-soft); color: var(--green-ink); font-size: 12px; font-weight: 600; }
+.bill-free-note svg { flex-shrink: 0; }
+.quote-card .bill-free-note { margin: 0 0 12px; }
+.field-rows .bill-free-note { margin: 0 0 14px; }
+
+.auth-referral p { margin: 6px 0 0; color: var(--danger-ink); font-size: 12px; font-weight: 600; }
+.auth-referral p:empty { display: none; }
+.auth-referral p.valid { color: var(--green-ink); }
+.auth-form .auth-referral { margin-bottom: 17px; }
 
 /* Web version (/login, /bazar, /orders/…): every rule below is scoped to .mode-web, the class on the
    customer shells; the rules above are the phone design they start from. Last in the file so it wins.
@@ -1568,24 +1646,47 @@ input::placeholder { color: var(--muted-3); }
   .mode-web .category-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
   .mode-web .category-bar { bottom: 20px; justify-self: end; }
 
+  /* Refer & share: the code, the road and the friends on the left; the balance and the steps beside them. */
+  .mode-web .refer-screen { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto 1fr; gap: 20px; }
+  .mode-web .refer-main, .mode-web .refer-side { gap: 20px; }
+  .mode-web .refer-side { grid-row: 1 / span 2; grid-column: 2; }
+  .mode-web .refer-friends { grid-column: 1; align-self: start; }
+  .mode-web .refer-screen .page-card { padding: 22px 24px; }
+  .mode-web .refer-screen h3 { font-size: 17px; }
+  .mode-web .refer-hero { padding: 28px; gap: 20px; }
+  /* The copy keeps clear of the parcel, and is tall enough that the coupon starts below it. */
+  .mode-web .refer-hero-copy { min-height: 138px; max-width: 760px; padding-right: 182px; }
+  .mode-web .refer-hero h2 { font-size: 27px; }
+  .mode-web .refer-hero-copy p { font-size: 15px; }
+  .mode-web .refer-hero > .service-art { top: 24px; right: 24px; width: 160px; }
+  .mode-web .refer-coupon { max-width: 420px; }
+  .mode-web .refer-coupon strong { font-size: 34px; }
+  .mode-web .refer-share { display: flex; flex-wrap: wrap; }
+  .mode-web .refer-share > * { width: auto; padding: 0 14px; }
+  .mode-web .refer-sms { display: none; }
+  .mode-web .refer-stops > span { max-width: 40px; font-size: 14px; }
+  .mode-web .refer-road { padding: 18px 20px; }
+  .mode-web .refer-legend, .mode-web .refer-balance p, .mode-web .refer-steps li { font-size: 14px; }
+  .mode-web .invite-card { padding: 16px 20px; }
+  .mode-web .invite-card strong { font-size: 17px; }
+  .mode-web .invite-card small { font-size: 13px; }
+  .mode-web .bill-free-note { font-size: 13px; }
+
 }
 @media (min-width: 1024px) { .landing .contact-dock { right: 28px; bottom: 24px; left: auto; transform: none; } }
 @media (min-width: 1280px) { .mode-web .order-list { grid-template-columns: 1fr 1fr; } }
-/* The map sheet: a centred dialog on a wide screen (the app version keeps its full-height phone sheet). */
+/* The sheets: a centred dialog on a wide screen. */
 @media (min-width: 1024px) {
   .sheet-layer.mode-web { align-items: center; padding: 32px; }
-  .sheet-layer.mode-web .sheet { width: min(100%, 640px); height: auto; max-height: calc(100dvh - 64px); border-radius: var(--radius-card); box-shadow: var(--shadow-raised); }
-  .bazar-type-layer.mode-web .sheet { width: min(100%, 460px); }
+  .sheet-layer.mode-web .sheet { width: min(100%, 460px); height: auto; max-height: calc(100dvh - 64px); border-radius: var(--radius-card); box-shadow: var(--shadow-raised); }
   .mode-web .bazar-type-switch { max-width: 400px; }
   .mode-web .bazar-type-switch label { font-size: 23px; }
   .mode-web .wholesale-weight { font-size: 14px; }
-  .sheet-layer.mode-web .map-frame { height: 380px; }
   .sheet-layer.mode-web .sheet-head h2 { font-size: 18px; }
   .sheet-layer.mode-web .sheet-foot { grid-template-columns: auto auto; justify-content: end; }
   .sheet-layer.mode-web .sheet-foot .primary-button, .sheet-layer.mode-web .sheet-foot .secondary-button { width: auto; min-width: 140px; }
   .mode-web .my-location-text strong { font-size: 14px; }
   .mode-web .my-location-text p, .mode-web .section-note { font-size: 13px; }
-  .mode-web .map-address { font-size: 14px; }
   .mode-web .section-title { font-size: 17px; }
   .mode-web .offer-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
   .mode-web .offer-body h3 { font-size: 18px; }

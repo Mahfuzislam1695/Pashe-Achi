@@ -35,8 +35,7 @@ class LineColumn {
 /// bazar row picked from them, a tap on the quantity or variety box offers quick picks with their
 /// prices ([_ChoiceField]), and the price box shows the row's price (the variety's price times the
 /// amount), or the variety's rate while the amount can't be read. A [wholesale] (পাইকারি) bazar list
-/// suggests only what is also sold so, shows no prices anywhere, offers larger amounts and gives them
-/// the room.
+/// suggests only what is also sold so, at its পাইকারি prices, and offers larger amounts.
 class LineTable extends StatefulWidget {
   const LineTable({
     super.key,
@@ -147,13 +146,12 @@ class _LineTableState extends State<LineTable> {
   /// One numbered row. A bazar row picked from the products gets quick picks and its price.
   Widget _row(L10n l, int i, Map<String, String> row, Widget Function(int flex, Widget child) cell, int priceFlex) {
     final wholesale = widget.wholesale;
-    final picked = widget.suggest == ServiceId.bazar ? rowProduct(row) : null;
-    final product = picked != null && wholesale ? (quantity: picked.quantity, variants: [for (final variant in picked.variants) variant.unpriced]) : picked;
+    final product = widget.suggest == ServiceId.bazar ? rowProduct(row, wholesale: wholesale) : null;
     final price = product == null ? null : bazarLinePrice(product, quantity: row['quantity'], variety: row['variety']);
     final variantPrice = product == null ? null : pickVariant(product.variants, row['variety'])?.price;
     // A price known for the variety but not the amount ("বড় দেখে"): the rate, for staff to price the line.
     final shown = price != null ? '৳$price' : (product != null && variantPrice != null ? rateLabel(variantPrice, product.quantity) : null);
-    final varieties = product == null ? const <_Choice>[] : _varietyPicks(product, row, wholesale ? null : l.t('দর পরে', 'priced later'));
+    final varieties = product == null ? const <_Choice>[] : _varietyPicks(product, row, l.t('দর পরে', 'priced later'));
     final item = (row['name'] ?? '').trim();
     Widget box(int j) {
       final column = widget.columns[j];
@@ -211,7 +209,8 @@ class _LineTableState extends State<LineTable> {
         final l = ref.watch(l10nProvider);
         final tone = widget.tone;
         final rows = _rows;
-        final priceFlex = widget.wholesale ? 6 : 8;
+        // A পাইকারি list's prices are longer (৳13000).
+        final priceFlex = widget.wholesale ? 9 : 8;
         Widget cell(int flex, Widget child) => Expanded(flex: flex, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: child));
         // Headings wrap between words; a one-word heading too wide for its column ("Quantity")
         // shrinks instead of breaking in the middle of the word.
@@ -272,7 +271,7 @@ List<_Choice> _quantityPicks(PricedProduct product, Map<String, String> row, {re
 
 /// The variety box's quick picks: the product's named varieties, each with its price for the product's
 /// quantity, or [later] without one.
-List<_Choice> _varietyPicks(PricedProduct product, Map<String, String> row, String? later) => [
+List<_Choice> _varietyPicks(PricedProduct product, Map<String, String> row, String later) => [
   for (final variant in product.variants)
     if ((variant.variety ?? '').isNotEmpty)
       (
@@ -438,7 +437,7 @@ typedef _Suggestion = ({Product product, String? variety});
 /// (GET /products) show under it; picking one fills the row. A product with varieties shows once,
 /// with each variety its own line and price (owner's request: show the varieties), so picking one
 /// fills the variety too. Typing anything else still works. On a [wholesale] (পাইকারি) list only what is
-/// also sold so is suggested, without the prices (they are retail ones).
+/// also sold so is suggested, at its পাইকারি prices.
 class _ProductField extends ConsumerStatefulWidget {
   const _ProductField({
     required this.service,
@@ -500,7 +499,8 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
   @override
   Widget build(BuildContext context) {
     final l = ref.watch(l10nProvider);
-    String detailsOf(Product product) => (widget.wholesale ? product.unpriced : product).details;
+    // Shown at this list's prices; a pick hands over the product with both.
+    String detailsOf(Product product) => (widget.wholesale ? product.wholesalePriced : product).details;
     return RawAutocomplete<_Suggestion>(
       textEditingController: widget.controller,
       focusNode: _focus,
@@ -534,7 +534,7 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
                   for (final (i, option) in options.indexed)
                     if (option.variety != null) ...[
                       // A product with varieties: its name once, above its first variety.
-                      if (i == 0 || options.elementAt(i - 1).product.id != option.product.id) _SuggestionHead(product: option.product, hidePrices: widget.wholesale),
+                      if (i == 0 || options.elementAt(i - 1).product.id != option.product.id) _SuggestionHead(product: option.product),
                       _variantLine(l, option, () => onSelected(option)),
                     ] else
                     InkWell(
@@ -574,12 +574,13 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
 
   /// One of a product's varieties in the suggestions: its name and price, under the product's head.
   Widget _variantLine(L10n l, _Suggestion option, VoidCallback onTap) {
-    final variant = option.product.choices.firstWhere((v) => (v.variety ?? '') == option.variety, orElse: () => const ProductVariant());
+    final product = widget.wholesale ? option.product.wholesalePriced : option.product;
+    final variant = product.choices.firstWhere((v) => (v.variety ?? '') == option.variety, orElse: () => const ProductVariant());
     final label = varietyLabel(l, option.variety);
-    final price = widget.wholesale ? null : varietyPrice(l, variant);
+    final price = varietyPrice(l, variant);
     return Semantics(
       button: true,
-      label: [l.text(option.product.name), label, ?price].join(', '),
+      label: [l.text(option.product.name), label, price].join(', '),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -590,10 +591,8 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
             child: Row(
               children: [
                 Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: Kf.ink))),
-                if (price != null) ...[
-                  const SizedBox(width: 12),
-                  Text(price, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
-                ],
+                const SizedBox(width: 12),
+                Text(price, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
               ],
             ),
           ),
@@ -606,15 +605,14 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
 /// A product with varieties in the suggestions: its picture, name and what the prices are for. Not
 /// pickable itself; its varieties under it are.
 class _SuggestionHead extends ConsumerWidget {
-  const _SuggestionHead({required this.product, required this.hidePrices});
+  const _SuggestionHead({required this.product});
 
   final Product product;
-  final bool hidePrices;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
-    final per = hidePrices ? null : pricesPer(l, product);
+    final per = pricesPer(l, product);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 9, 12, 2),
       child: Row(
@@ -868,11 +866,57 @@ class DeliveryHoursNote extends ConsumerWidget {
 
 /// A bill line: a number as it is (the sketches print no currency on lines), or text still to come (orange).
 class BillLine {
-  const BillLine(this.label, {this.amount, this.pending});
+  const BillLine(this.label, {this.amount, this.pending, this.discount = 0});
 
   final String label;
   final int? amount;
   final String? pending;
+
+  /// What a free delivery takes off [amount]: the line shows both.
+  final int discount;
+}
+
+/// An amount, or with a free delivery the charge struck through and then ফ্রি (or what is left to pay).
+class ChargeText extends ConsumerWidget {
+  const ChargeText(this.amount, {super.key, this.discount = 0, required this.format, required this.style});
+
+  final int amount;
+  final int discount;
+  final String Function(int amount) format;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (discount <= 0) return Text(format(amount), style: style);
+    final l = ref.watch(l10nProvider);
+    final now = discount >= amount ? l.t('ফ্রি', 'Free') : format(amount - discount);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: format(amount),
+            style: const TextStyle(color: Kf.muted, fontWeight: FontWeight.w500, decoration: TextDecoration.lineThrough, decorationColor: Kf.muted),
+          ),
+          TextSpan(text: ' $now', style: const TextStyle(color: Kf.greenInk, fontWeight: FontWeight.w700)),
+        ],
+      ),
+      style: style,
+      semanticsLabel: l.t('${format(amount)}-এর বদলে $now', '$now instead of ${format(amount)}'),
+    );
+  }
+}
+
+/// Under a bill with a free delivery: what it saves.
+class FreeDeliveryNote extends ConsumerWidget {
+  const FreeDeliveryNote(this.discount, {super.key});
+
+  final int discount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(l10nProvider);
+    return NoteBox(icon: LucideIcons.gift, tone: NoteTone.green, text: l.t('ফ্রি ডেলিভারিতে ${l.taka(discount)} বাঁচল', 'Your free delivery saves ${l.taka(discount)}'));
+  }
 }
 
 /// The bill, right-aligned: its lines, a navy rule and the total (the website's BillSummary).
@@ -881,6 +925,8 @@ class BillSummary extends StatelessWidget {
 
   final List<BillLine> lines;
   final String totalLabel;
+
+  /// The bill, already less any free delivery.
   final String total;
 
   /// Lines formatted as money (the price card does this).
@@ -903,10 +949,15 @@ class BillSummary extends StatelessWidget {
                   children: [
                     Expanded(child: Text('${line.label}:', style: const TextStyle(fontSize: 13, color: Kf.ink2))),
                     const SizedBox(width: 12),
-                    Text(
-                      line.pending ?? (withCurrency?.call(line.amount ?? 0) ?? '${line.amount ?? 0}'),
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: line.pending != null ? Kf.orangeInk : Kf.ink),
-                    ),
+                    if (line.pending case final pending?)
+                      Text(pending, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Kf.orangeInk))
+                    else
+                      ChargeText(
+                        line.amount ?? 0,
+                        discount: line.discount,
+                        format: withCurrency ?? (amount) => '$amount',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Kf.ink),
+                      ),
                   ],
                 ),
               ),
@@ -920,6 +971,8 @@ class BillSummary extends StatelessWidget {
                 Expanded(child: Text(total, textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Kf.blue))),
               ],
             ),
+            for (final line in lines)
+              if (line.discount > 0) Padding(padding: const EdgeInsets.only(top: 10), child: FreeDeliveryNote(line.discount)),
           ],
         ),
       ),

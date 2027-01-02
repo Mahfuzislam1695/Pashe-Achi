@@ -1,4 +1,4 @@
-import type { ActorType, OrderStatus } from '@/shared'
+import type { ActorType, FreeDeliverySource, OrderStatus, QualifyEvent, ReferralProgress } from '@/shared'
 
 import type { OrderWithRelations } from '../orders/order.mapper'
 
@@ -12,6 +12,9 @@ export const DOMAIN_EVENTS = {
   orderQuoted: 'order.quoted',
   customerBlocked: 'customer.blocked',
   customerDeleted: 'customer.deleted',
+  referralJoined: 'referral.joined',
+  referralQualified: 'referral.qualified',
+  freeDeliveryGranted: 'free_delivery.granted',
 } as const
 
 export interface OrderCreatedEvent {
@@ -40,6 +43,28 @@ export interface OrderQuotedEvent {
   from: OrderStatus
   previous: QuotedBill
   note: string | null
+}
+
+/** A friend signed up with the customer's code; they count once `qualifyOn` happens. */
+export interface ReferralJoinedEvent {
+  referrerId: string
+  friendName: string
+  qualifyOn: QualifyEvent
+}
+
+/** A friend now counts; `deliveries` is what it earned (0 until the last friend of a set). */
+export interface ReferralQualifiedEvent {
+  referrerId: string
+  friendName: string
+  deliveries: number
+  progress: ReferralProgress
+}
+
+/** Free deliveries given outside an order: by staff, for joining with a code, or after staff eased the rules. */
+export interface FreeDeliveryGrantedEvent {
+  userId: string
+  count: number
+  source: FreeDeliverySource
 }
 
 /** customerBlocked and customerDeleted: the customer's open sockets are closed. */

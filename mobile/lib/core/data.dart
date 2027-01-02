@@ -21,6 +21,13 @@ final lpgProductsProvider = FutureProvider<LpgProducts>((ref) => ref.watch(apiPr
 /// Today's running offers (public).
 final offersProvider = FutureProvider<List<Offer>>((ref) => ref.watch(apiProvider).offers());
 
+/// Refer & share: the customer's code, their progress and their free deliveries. The forms' bills and the
+/// menu read it too, so it is refreshed with every order and every REFERRAL notification. Null signed out.
+final referralProvider = FutureProvider<ReferralSummary?>((ref) async {
+  if (ref.watch(customerIdProvider) == null) return null;
+  return ref.watch(apiProvider).referral();
+});
+
 /// One order, fresh from the server (the socket's order:updated refreshes it).
 final orderProvider = FutureProvider.autoDispose.family<OrderDetail, String>((ref, id) {
   ref.watch(customerIdProvider);
@@ -69,6 +76,14 @@ class OrdersNotifier extends PagedNotifier<OrderSummary> {
 }
 
 final ordersProvider = AsyncNotifierProvider<OrdersNotifier, PagedList<OrderSummary>>(OrdersNotifier.new);
+
+/// The friends who joined with the customer's code, newest first.
+class ReferralFriendsNotifier extends PagedNotifier<ReferralFriend> {
+  @override
+  Future<CursorPage<ReferralFriend>> fetch(String? cursor) => ref.read(apiProvider).referralFriends(cursor: cursor);
+}
+
+final referralFriendsProvider = AsyncNotifierProvider<ReferralFriendsNotifier, PagedList<ReferralFriend>>(ReferralFriendsNotifier.new);
 
 class NotificationsNotifier extends PagedNotifier<AppNotification> {
   @override

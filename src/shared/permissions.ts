@@ -10,6 +10,7 @@ export const PERMISSION_MODULES = {
   customers: ['view', 'block', 'edit_points'],
   catalog: ['view', 'edit', 'customer_signin'],
   offers: ['view', 'create', 'edit', 'delete', 'notify'],
+  referrals: ['view', 'edit', 'grant'],
   home: ['view', 'edit'],
   notifications: ['view', 'broadcast'],
   history: ['view'],

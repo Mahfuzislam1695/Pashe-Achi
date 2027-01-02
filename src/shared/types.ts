@@ -4,6 +4,7 @@ import type { OrderDeliveryDto } from './delivery-options'
 import type { GeoPoint } from './geo'
 import type { Permission } from './permissions'
 import type { Pricing } from './pricing'
+import type { FreeDeliverySource, FreeDeliveryState, ReferralProgram, ReferralProgress, ReferralStatus } from './referral'
 import type { BackupFormat } from './schemas/system'
 
 // Response bodies of the API. Dates are ISO 8601 strings; amounts are whole taka.
@@ -35,9 +36,8 @@ export interface CustomerDto {
 }
 
 /**
- * The customer's one location: the address (typed, or the map's for the pin), the house/flat/road
- * added in the map sheet, and the pin, null for both when there is none (signup on the website takes
- * the typed address alone; `toGeoPoint(lat, lng)` gives the pin).
+ * The customer's one location: the typed address, the house/flat/road, and the pin that app versions
+ * before 1.0.8 may set and read (null for both without one; nothing else shows it).
  */
 export interface CustomerLocationDto {
   address: string
@@ -46,7 +46,7 @@ export interface CustomerLocationDto {
   lng: number | null
 }
 
-/** GET /geo/reverse: the address for a pin, or null when the lookup found nothing or failed. */
+/** GET /geo/reverse (app versions before 1.0.8): the address for a pin, or null when the lookup found nothing or failed. */
 export interface ReverseGeocodeDto {
   address: string | null
 }
@@ -140,6 +140,8 @@ export interface CatalogDto {
    * `lpgDeliveryFee` are each list's default type's charge (`defaultDeliveryOption`).
    */
   deliveryOptions: Record<ListService, DeliveryOptionDto[]>
+  /** Refer & share: how many friends earn how many free deliveries, and where those may be used. */
+  referral: ReferralProgram
 }
 
 export interface OrderCustomerRef {
@@ -236,12 +238,17 @@ export interface OrderDetail extends OrderSummary {
   /** পাইকারি: the shop, organisation or house the goods go to; null on every other order, and on পাইকারি ones from apps without the box. */
   placeName: string | null
   address: string | null
-  /** The map pin for `address`, if the customer set one. */
+  /** The map pin for `address`, if an app version before 1.0.8 sent one. No screen shows it. */
   addressPin: GeoPoint | null
   note: string | null
   itemsTotal: number
   serviceFee: number
+  /** What the order pays for delivery: after a free delivery, so the bill's parts always add up to `total`. */
   deliveryFee: number
+  /** What a free delivery took off; the charge without it is `deliveryFee + deliveryDiscount`. */
+  deliveryDiscount: number
+  /** The order holds one of the customer's free deliveries (given back when it is cancelled). */
+  freeDelivery: boolean
   items: OrderItemDto[]
   shifting: ShiftingDetailDto | null
   parcel: ParcelDetailDto | null
@@ -260,6 +267,8 @@ export interface NotificationData {
   status?: OrderStatus
   /** OFFER notifications: open আজকের অফার. */
   offerId?: string
+  /** REFERRAL notifications: open the refer screen. */
+  referral?: boolean
 }
 
 /** আজকের অফার as customers (and the public landing page) see it: GET /offers. */
@@ -439,6 +448,8 @@ export interface ProductVariantDto {
   price: number | null
   /** LPG only. A gas's `price` is its refill's, and this a new cylinder's, full of gas; null when it isn't sold. */
   cylinderPrice?: number | null
+  /** Bazar: `price` is the খুচরা one, and this the পাইকারি one for the same quantity; null when staff set none or the product isn't sold so (`wholesalePriced`). */
+  wholesalePrice?: number | null
 }
 
 /**
@@ -519,6 +530,107 @@ export interface ProductCategoryDto {
 export interface ProductStatsDto {
   total: number
   byService: Record<ListService, number>
+}
+
+/** GET /referrals/check: whether a code is someone's, and their first name. */
+export interface ReferralCheckDto {
+  valid: boolean
+  name: string | null
+}
+
+/** GET /referrals/me: everything the refer screen and the forms' bills need. */
+export interface ReferralSummaryDto {
+  code: string
+  program: ReferralProgram
+  /** Friends who joined but don't count yet, and those who do. */
+  pending: number
+  qualified: number
+  /** Rewards earned so far. */
+  rewards: number
+  progress: ReferralProgress
+  freeDeliveries: {
+    /** Ready to use; the next order with a delivery charge takes one. */
+    available: number
+    used: number
+    /** When the first of them expires, or null when none does. */
+    nextExpiresAt: string | null
+  }
+  /** First name of the friend who invited this customer. */
+  referredBy: string | null
+  /** They can still add a friend's code: no inviter and no order yet, and the program is on. */
+  canClaim: boolean
+}
+
+/** GET /referrals/me/friends: a friend who joined with the customer's code. */
+export interface ReferralFriendDto {
+  id: string
+  /** First name only. */
+  name: string
+  status: ReferralStatus
+  joinedAt: string
+  qualifiedAt: string | null
+}
+
+/** A customer in the admin referral screens; `deleted` once they deleted their account. */
+export interface ReferralPersonDto {
+  id: string
+  name: string
+  mobile: string
+  deleted: boolean
+}
+
+/** GET /admin/referrals. */
+export interface AdminReferralDto {
+  id: string
+  status: ReferralStatus
+  code: string
+  referrer: ReferralPersonDto
+  referee: ReferralPersonDto
+  /** The friend's order that made them count; null while waiting, or under the "sign-up" rule. */
+  order: { id: string; code: string } | null
+  /** Already part of a reward. */
+  rewarded: boolean
+  createdAt: string
+  qualifiedAt: string | null
+}
+
+/** GET /admin/referrals/stats. `total` and `byStatus` follow the list's filters; the rest is the whole program so far. */
+export interface ReferralStatsDto {
+  total: number
+  byStatus: Record<ReferralStatus, number>
+  rewards: number
+  freeDeliveries: Record<FreeDeliveryState, number>
+  /** Taka of delivery charges waived on orders that weren't cancelled. */
+  waived: number
+  /** The five who brought the most counted friends. */
+  topReferrers: (ReferralPersonDto & { qualified: number })[]
+}
+
+/** One free delivery, as staff see it. */
+export interface FreeDeliveryDto {
+  id: string
+  source: FreeDeliverySource
+  state: FreeDeliveryState
+  note: string | null
+  /** The staff member who gave it. */
+  grantedBy: string | null
+  createdAt: string
+  expiresAt: string | null
+  usedAt: string | null
+  order: { id: string; code: string; discount: number } | null
+}
+
+/** GET /admin/customers/:id/referral. */
+export interface CustomerReferralDto {
+  code: string
+  referredBy: (ReferralPersonDto & { status: ReferralStatus }) | null
+  pending: number
+  qualified: number
+  rewards: number
+  progress: ReferralProgress
+  available: number
+  /** The latest 50, newest first. */
+  freeDeliveries: FreeDeliveryDto[]
 }
 
 /** GET /admin/offers/stats. */

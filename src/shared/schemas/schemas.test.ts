@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { isoDateInBd, normalizeMobile } from '../format'
 import { pickIssueCode } from '../messages'
 import { adminNextStatuses, isAwaitingPrice } from '../enums'
-import { joinAddress, mapLink, toGeoPoint } from '../geo'
+import { joinAddress, toGeoPoint } from '../geo'
 import { loginSchema, signupSchema } from './auth'
 import { customerLocationSchema, geoPointSchema, reverseGeocodeQuerySchema } from './locations'
 import { deliveryOptionSchema, updateDeliveryOptionSchema } from './admin'
@@ -24,7 +24,7 @@ import { deviceRemoveSchema, deviceTokenSchema, isPushEndpoint, pushSubscription
 const today = isoDateInBd()
 const schedule = { date: today, time: '09:30' }
 const codes = (result: { success: boolean; error?: { issues: { message: string }[] } }) => result.error?.issues.map(issue => issue.message) ?? []
-/** Every address is picked on the map, so orders carry a pin for each one. */
+/** App versions before 1.0.8 still send a map pin with an address. */
 const pin = { lat: 23.807, lng: 90.368 }
 
 describe('mobile numbers', () => {
@@ -204,6 +204,11 @@ describe('products', () => {
     expect(updateProductSchema.parse({ variants: [] })).toEqual({ variants: [] })
     // The service turns down a medicine product's varieties; the schema doesn't know the service on an edit.
     expect(productSchema.safeParse({ service: 'medicine', nameBn: 'নাপা', variants: [{ variety: 'ট্যাবলেট' }] }).success).toBe(true)
+    // A পাইকারি price beside the খুচরা one, or alone; never 0.
+    expect(productSchema.parse({ ...rui, variants: [{ price: 80, wholesalePrice: 65 }] }).variants).toEqual([{ price: 80, wholesalePrice: 65 }])
+    expect(productSchema.safeParse({ ...rui, variants: [{ wholesalePrice: 65 }] }).success).toBe(true)
+    for (const wholesalePrice of [0, -1, 1.5, '65']) expect(codes(productSchema.safeParse({ ...rui, variants: [{ price: 80, wholesalePrice }] }))).toContain('field.invalid')
+    expect(codes(productSchema.safeParse({ ...rui, variants: [{ wholesalePrice: null }] }))).toContain('field.invalid')
     for (const price of [-1, 1.5, '345']) expect(codes(productSchema.safeParse({ ...rui, variants: [{ variety: 'পুকুরের', price }] }))).toContain('field.invalid')
   })
 
@@ -384,7 +389,7 @@ describe('shifting order', () => {
 describe('customer location', () => {
   const home = { address: 'Mirpur 10, Dhaka', details: '  House 1, Road 2  ', ...pin }
 
-  it('accepts the map address, optional details and a pin', () => {
+  it('accepts the address, optional details and a pin', () => {
     expect(customerLocationSchema.parse(home)).toEqual({ ...home, details: 'House 1, Road 2' })
     expect(customerLocationSchema.parse({ ...home, details: undefined }).details).toBeUndefined()
   })
@@ -411,9 +416,8 @@ describe('customer location', () => {
     expect(reverseGeocodeQuerySchema.parse({ lat: '23.8', lng: '90.4' })).toEqual({ lat: 23.8, lng: 90.4, lang: 'bn' })
   })
 
-  it('builds a pin only from two set columns, and a maps link from it', () => {
+  it('builds a pin only from two set columns', () => {
     expect(toGeoPoint(23.8, 90.4)).toEqual({ lat: 23.8, lng: 90.4 })
     expect(toGeoPoint(23.8, null)).toBeNull()
-    expect(mapLink({ lat: 23.8, lng: 90.4 })).toBe('https://www.google.com/maps/search/?api=1&query=23.8,90.4')
   })
 })

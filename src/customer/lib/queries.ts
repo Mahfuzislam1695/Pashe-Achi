@@ -1,8 +1,8 @@
 'use client'
 
 import { isApiError } from '@/api-client'
-import type { CatalogDto, CustomerDto, CustomerLocationInput, ListService, MessageCode, OrderDetail } from '@/shared'
-import { pickIssueCode } from '@/shared'
+import type { CatalogDto, CustomerDto, CustomerLocationInput, FreeDeliveryService, ListService, MessageCode, OrderDetail } from '@/shared'
+import { freeDeliveryDiscount, isReferralCode, normalizeReferralCode, pickIssueCode } from '@/shared'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 
@@ -23,6 +23,10 @@ export const queryKeys = {
   products: (service: ListService, q: string, wholesale: boolean) => ['products', service, q, wholesale] as const,
   category: (id: string, wholesale: boolean) => ['products', 'category', id, wholesale] as const,
   lpgProducts: ['products', 'lpg-form'] as const,
+  referral: ['referral'] as const,
+  referralSummary: ['referral', 'summary'] as const,
+  referralFriends: ['referral', 'friends'] as const,
+  referralCheck: (code: string) => ['referral-check', code] as const,
 }
 
 const FIVE_MINUTES = 5 * 60 * 1000
@@ -57,6 +61,33 @@ export const useCategoryProducts = (id: string, wholesale: boolean) =>
 
 /** What the LPG form sells, with its exact prices. Read again on every visit: an order is only taken at today's prices. */
 export const useLpgProducts = () => useQuery({ queryKey: queryKeys.lpgProducts, queryFn: api.products.lpg, staleTime: 0 })
+
+/** Refer & share: the customer's code, progress and free deliveries. */
+export const useReferral = () => useQuery({ queryKey: queryKeys.referralSummary, queryFn: api.referrals.summary, staleTime: FIVE_MINUTES })
+
+export const useReferralFriends = () =>
+  useInfiniteQuery({
+    queryKey: queryKeys.referralFriends,
+    queryFn: ({ pageParam }) => api.referrals.friends({ cursor: pageParam, limit: 20 }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: page => page.nextCursor ?? undefined,
+  })
+
+/** Whose code the sign-up form holds; asked only for a whole code. */
+export function useReferralCheck(typed: string) {
+  const code = normalizeReferralCode(typed)
+  return useQuery({ queryKey: queryKeys.referralCheck(code), queryFn: () => api.referrals.check(code), enabled: isReferralCode(code), staleTime: FIVE_MINUTES, retry: false })
+}
+
+/**
+ * What the customer's next free delivery takes off this order's delivery charge (0 without one). The API
+ * uses it by itself; the form shows it, and says so with `freeDelivery`, so nobody is charged a bill
+ * they didn't see. `refreshing` while the balance is read again after a refused order.
+ */
+export function useFreeDelivery(service: FreeDeliveryService, fee: number): { discount: number; refreshing: boolean } {
+  const { data, isFetching } = useReferral()
+  return { discount: data && data.freeDeliveries.available > 0 ? freeDeliveryDiscount(fee, service, data.program) : 0, refreshing: isFetching }
+}
 
 /**
  * The signed-in customer and the catalog. Only call this below the (main) layout, which renders
@@ -107,13 +138,16 @@ export function usePlaceOrder<TInput>(send: (input: TInput) => Promise<OrderDeta
   return useMutation({
     mutationFn: send,
     onSuccess: async () => {
+      // The order may have used a free delivery.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.referral })
       await queryClient.invalidateQueries({ queryKey: queryKeys.orders })
       router.push(paths.orders)
     },
-    // A delivery type or vehicle staff just switched off, or an LPG price they changed: the form shows what is offered now.
+    // A delivery type or vehicle staff just switched off, an LPG price they changed, or a free delivery that is gone: the form shows what is offered now.
     onError: error => {
       if (!isApiError(error)) return
       if (['delivery.unavailable', 'vehicle.unavailable', 'lpg.price_changed'].includes(error.code)) void queryClient.invalidateQueries({ queryKey: queryKeys.catalog })
+      if (error.code === 'lpg.price_changed' || error.code === 'free_delivery.unavailable') void queryClient.invalidateQueries({ queryKey: queryKeys.referral })
       if (error.code === 'lpg.price_changed' || error.code === 'lpg.unavailable') void queryClient.invalidateQueries({ queryKey: queryKeys.lpgProducts })
     },
   })

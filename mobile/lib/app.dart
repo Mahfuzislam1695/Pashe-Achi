@@ -26,8 +26,8 @@ class KingfisherApp extends ConsumerWidget {
       supportedLocales: const [Locale('bn', 'BD'), Locale('en', 'GB')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: ref.watch(routerProvider),
-      // flutter_map still builds on package:flutter/material; the bridge gives it this app's theme and
-      // localizations until it moves to material_ui.
+      // For packages that still build on package:flutter/material: the bridge gives them this app's theme
+      // and localizations until they move to material_ui.
       // ignore: deprecated_member_use
       builder: (context, child) => MaterialUiCompatibilityBridge(
         // Edge to edge (Android 15+): dark status-bar icons over the white screens; app bars set their own.

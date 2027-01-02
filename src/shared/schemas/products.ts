@@ -6,7 +6,7 @@ import { amount, optionalText, pageQuery, requiredText } from './common'
 
 // Products: what the bazar and medicine lists suggest as the customer types, and (bazar) what a Home
 // category's page lists. Staff set them up on /admin/products. A bazar product has varieties, each
-// with an optional price for its usual quantity: the দর box shows the picked variety's price times
+// with an optional price for its usual quantity (and another for buying it পাইকারি): the দর box shows the picked variety's price times
 // the amount (bazar-price.ts), and the order line starts from it. Staff still confirm every line in
 // the quote. Medicine products have no varieties. LPG products are what the LPG form sells: their
 // varieties are the sizes, and those prices are exact, so staff confirm nothing. A gas company's size
@@ -15,10 +15,17 @@ import { amount, optionalText, pageQuery, requiredText } from './common'
 /** At most this many varieties per product. */
 export const MAX_PRODUCT_VARIANTS = 12
 
-/** A variety and its price (৳) for the product's quantity; one of the two is needed. An LPG gas's size may also have the price of a new cylinder with gas (any other product with one is `field.invalid`). */
+/** A price that is left out rather than 0. */
+const optionalPrice = amount().min(1, { error: 'field.invalid' }).nullable().optional()
+
+/**
+ * A variety and its price (৳) for the product's quantity; a name or a price is needed. A bazar variety may
+ * also have a পাইকারি price for the same quantity, and an LPG gas's size the price of a new cylinder with
+ * gas (any other product with one of those is `field.invalid`).
+ */
 export const productVariantSchema = z
-  .object({ variety: optionalText(80), price: amount().nullable().optional(), cylinderPrice: amount().min(1, { error: 'field.invalid' }).nullable().optional() })
-  .refine(variant => !!variant.variety || (variant.price !== undefined && variant.price !== null), { error: 'field.invalid' })
+  .object({ variety: optionalText(80), price: amount().nullable().optional(), wholesalePrice: optionalPrice, cylinderPrice: optionalPrice })
+  .refine(variant => !!variant.variety || (variant.price ?? variant.wholesalePrice ?? null) !== null, { error: 'field.invalid' })
 
 const productVariants = z
   .array(productVariantSchema, { error: 'field.invalid' })

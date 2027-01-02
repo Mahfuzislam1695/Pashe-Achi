@@ -33,6 +33,7 @@ const PAGES: [string, Permission][] = [
   ['/admin/catalog', 'catalog.view'],
   ['/admin/products', 'catalog.view'],
   ['/admin/offers', 'offers.view'],
+  ['/admin/referrals', 'referrals.view'],
   ['/admin/notifications', 'notifications.view'],
   ['/admin/history', 'history.view'],
   ['/admin/staff', 'staff.view'],

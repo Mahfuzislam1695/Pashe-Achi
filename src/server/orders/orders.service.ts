@@ -4,6 +4,7 @@ import {
   adminNextStatuses,
   type AuditChange,
   bazarLinePrice,
+  type Bill,
   calcBazar,
   calcLpg,
   calcMedicine,
@@ -17,6 +18,7 @@ import {
   type CreateShiftingOrderInput,
   CUSTOMER_CANCELLABLE,
   DEFAULT_PRICING,
+  freeDeliveryDiscount,
   type GeoPoint,
   isoDateInBd,
   isQuotedService,
@@ -42,6 +44,7 @@ import {
   type ShiftingQuoteInput,
   timeInBd,
   type UpdateOrderStatusInput,
+  wholesalePriced,
 } from '@/shared'
 
 import type { AuditActor } from '../audit/actor'
@@ -52,6 +55,7 @@ import { DOMAIN_EVENTS, type OrderCreatedEvent, type OrderQuotedEvent, type Orde
 import { bdDayRange, offsetArgs, pageArgs, toPage, toPaged } from '../common/pagination'
 import type { Prisma } from '../generated/prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
+import { type ReferralNews, ReferralsService } from '../referrals/referrals.service'
 import { ORDER_SORT_ORDER, orderTotals, statusGroupArgs } from './order-stats'
 import { orderInclude, type OrderWithRelations, summaryInclude, toOrderDetail, toOrderSummary } from './order.mapper'
 
@@ -64,8 +68,24 @@ const pinColumns = <P extends string>(prefix: P, pin: GeoPoint | undefined) =>
   ({ [`${prefix}Lat`]: pin?.lat ?? null, [`${prefix}Lng`]: pin?.lng ?? null }) as Record<`${P}Lat` | `${P}Lng`, number | null>
 
 /** What a quote reads: the lines (bazar, medicine) or the shifting details (the vehicle rent). */
-const quotableInclude = { items: { orderBy: { position: 'asc' } }, shifting: true } satisfies Prisma.OrderInclude
+const quotableInclude = { items: { orderBy: { position: 'asc' } }, shifting: true, freeDelivery: { select: { id: true } } } satisfies Prisma.OrderInclude
 type QuotableOrder = Prisma.OrderGetPayload<{ include: typeof quotableInclude }>
+
+/** An order about to be written: everything but its bill, which a free delivery may change, and its timeline. */
+type NewOrder = Omit<Prisma.OrderCreateInput, 'events' | 'deliveryDiscount' | 'freeDelivery' | keyof Bill>
+interface PlaceOptions {
+  userId: string
+  bill: Bill
+  /** The customer's bill showed the delivery free, so without a free delivery the order is refused. */
+  freeDelivery?: boolean | undefined
+  /** Medicine: the prescription to attach. */
+  uploadId?: string | undefined
+}
+/** An order's bill after a free delivery, and the free delivery it takes (null without one). */
+interface WaivedBill {
+  bill: Bill & { deliveryDiscount: number }
+  freeDeliveryId: string | null
+}
 
 /**
  * Places and manages orders. Every fee and total is computed here from the current Pricing row
@@ -80,16 +100,16 @@ export class OrdersService {
     private readonly catalog: CatalogService,
     private readonly events: EventEmitter2,
     private readonly audit: AuditService,
+    private readonly referrals: ReferralsService,
   ) {}
 
   // Customer: place orders
 
   async createBazar(userId: string, input: CreateBazarOrderInput, actor: AuditActor): Promise<OrderDetail> {
     const wholesale = input.wholesale ?? false
-    // The products' prices are retail ones, so a পাইকারি order's lines all start unpriced.
-    const [pricing, delivery, rate] = await Promise.all([this.catalog.getPricing(), this.listDelivery('bazar', input), this.productRates(wholesale ? [] : input.items)])
-    // The bill is the fees (the delivery type's charge) until staff send the quote; a খুচরা line picked
-    // from the products starts at its variety's price times the amount, which staff confirm in the quote.
+    const [pricing, delivery, rate] = await Promise.all([this.catalog.getPricing(), this.listDelivery('bazar', input), this.productRates(input.items, wholesale)])
+    // The bill is the fees (the delivery type's charge) until staff send the quote; a line picked from the
+    // products starts at its variety's খুচরা or পাইকারি price times the amount, which staff confirm in the quote.
     const bill = calcBazar(pricing, [], delivery.fee ?? pricing.bazarDeliveryFee)
     return this.place({
       user: { connect: { id: userId } },
@@ -102,7 +122,6 @@ export class OrdersService {
       ...pinColumns('address', input.addressPin),
       note: blankToNull(input.note),
       ...delivery.columns,
-      ...bill,
       items: {
         create: input.items.map((item, index) => ({
           position: index + 1,
@@ -112,23 +131,24 @@ export class OrdersService {
           price: rate(item),
         })),
       },
-    }, actor)
+    }, actor, { userId, bill, freeDelivery: input.freeDelivery })
   }
 
   /**
    * The price a bazar line starts at, for the product the customer picked from the suggestions while
    * the line still carries its name: the variety's price times the amount (`bazarLinePrice`, as the
    * দর box showed it). Customers never send a price; an unknown or inactive product, a renamed line,
-   * a variety or amount the product has no price for starts unpriced.
+   * a variety or amount the product has no price for starts unpriced. A `wholesale` order has the
+   * পাইকারি prices, of products sold so, and never a খুচরা one.
    */
-  private async productRates(items: CreateBazarOrderInput['items']): Promise<(item: CreateBazarOrderInput['items'][number]) => number | null> {
+  private async productRates(items: CreateBazarOrderInput['items'], wholesale: boolean): Promise<(item: CreateBazarOrderInput['items'][number]) => number | null> {
     const ids = [...new Set(items.flatMap(item => (item.productId ? [item.productId] : [])))]
     if (!ids.length) return () => null
     const products = await this.prisma.product.findMany({
-      where: { id: { in: ids }, service: 'bazar', isActive: true },
-      select: { id: true, nameBn: true, nameEn: true, quantity: true, variants: { select: { variety: true, price: true }, orderBy: [{ position: 'asc' }, { id: 'asc' }] } },
+      where: { id: { in: ids }, service: 'bazar', isActive: true, ...(wholesale ? { wholesale: true } : {}) },
+      select: { id: true, nameBn: true, nameEn: true, quantity: true, variants: { select: { variety: true, price: true, wholesalePrice: true }, orderBy: [{ position: 'asc' }, { id: 'asc' }] } },
     })
-    const byId = new Map(products.map(product => [product.id, product]))
+    const byId = new Map(products.map(product => [product.id, wholesale ? wholesalePriced(product) : product]))
     return item => {
       const product = item.productId ? byId.get(item.productId) : undefined
       const name = item.name.trim()
@@ -153,7 +173,6 @@ export class OrdersService {
       contactMobile: user.mobile,
       note: blankToNull(input.note),
       ...scheduleData(input.schedule),
-      ...bill,
       shifting: {
         create: {
           loadingArea: input.loadingArea,
@@ -172,7 +191,7 @@ export class OrdersService {
           unloadingRatePerFloor: pricing.unloadingRatePerFloor,
         },
       },
-    }, actor)
+    }, actor, { userId, bill })
   }
 
   async createMedicine(userId: string, input: CreateMedicineOrderInput, actor: AuditActor): Promise<OrderDetail> {
@@ -189,7 +208,6 @@ export class OrdersService {
         ...pinColumns('address', input.addressPin),
         note: blankToNull(input.note),
         ...delivery.columns,
-        ...bill,
         items: {
           create: input.items.map((item, index) => ({
             position: index + 1,
@@ -202,7 +220,7 @@ export class OrdersService {
         },
       },
       actor,
-      input.prescriptionUploadId ? { uploadId: input.prescriptionUploadId, ownerId: userId } : undefined,
+      { userId, bill, freeDelivery: input.freeDelivery, uploadId: input.prescriptionUploadId },
     )
   }
 
@@ -218,7 +236,6 @@ export class OrdersService {
       contactMobile: user.mobile,
       note: blankToNull(input.note),
       ...scheduleData(input.schedule),
-      ...calcParcel(pricing),
       parcel: {
         create: {
           product: input.product,
@@ -230,7 +247,7 @@ export class OrdersService {
           receiverMobile: input.receiverMobile,
         },
       },
-    }, actor)
+    }, actor, { userId, bill: calcParcel(pricing), freeDelivery: input.freeDelivery })
   }
 
   /**
@@ -245,7 +262,10 @@ export class OrdersService {
       const lines = await this.lpgLines(tx, input.items)
       const delivery = await this.listDelivery('lpg', input, tx)
       const bill = calcLpg(DEFAULT_PRICING, lines, delivery.fee ?? DEFAULT_PRICING.lpgDeliveryFee)
-      if (bill.total !== input.total) throw AppException.conflict('lpg.price_changed')
+      const waived = await this.waive(tx, 'lpg', { userId, bill, freeDelivery: input.freeDelivery })
+      // An app from before free deliveries doesn't know of the waiver: it sends, and showed, the bill without it.
+      const seen = input.total === waived.bill.total || (!input.freeDelivery && input.total === bill.total)
+      if (!seen) throw AppException.conflict('lpg.price_changed')
       return this.write(tx, {
         user: { connect: { id: userId } },
         service: 'lpg',
@@ -255,9 +275,8 @@ export class OrdersService {
         ...pinColumns('address', input.addressPin),
         note: blankToNull(input.note),
         ...delivery.columns,
-        ...bill,
         items: { create: lines.map((line, index) => ({ ...line, position: index + 1, quantity: `${line.count} pcs`, price: lpgLinePrice(line) })) },
-      }, actor)
+      }, actor, waived)
     })
     return this.placed(order)
   }
@@ -309,14 +328,36 @@ export class OrdersService {
     }
   }
 
-  /** Places an order in its own transaction, then announces it. */
-  private async place(data: Omit<Prisma.OrderCreateInput, 'events'>, actor: AuditActor, attach?: { uploadId: string; ownerId: string }): Promise<OrderDetail> {
-    return this.placed(await this.prisma.$transaction(tx => this.write(tx, data, actor, attach)))
+  /** Places an order in its own transaction, using up a free delivery if the customer has one, then announces it. */
+  private async place(data: NewOrder, actor: AuditActor, options: PlaceOptions): Promise<OrderDetail> {
+    return this.placed(
+      await this.prisma.$transaction(async tx => {
+        const waived = await this.waive(tx, data.service, options)
+        return this.write(tx, data, actor, waived, options.uploadId ? { uploadId: options.uploadId, ownerId: options.userId } : undefined)
+      }),
+    )
+  }
+
+  /**
+   * The bill after the customer's free delivery, if they have one that works on this service: it waives
+   * the delivery charge (or up to the program's limit) and is theirs until `write` ties it to the order.
+   */
+  private async waive(tx: Prisma.TransactionClient, service: ServiceId, { userId, bill, freeDelivery }: PlaceOptions): Promise<WaivedBill> {
+    const free = await this.referrals.reserve(tx, userId, service, bill.deliveryFee)
+    if (!free) {
+      if (freeDelivery) throw AppException.conflict('free_delivery.unavailable')
+      return { bill: { ...bill, deliveryDiscount: 0 }, freeDeliveryId: null }
+    }
+    return {
+      bill: { ...bill, deliveryFee: bill.deliveryFee - free.discount, deliveryDiscount: free.discount, total: bill.total - free.discount },
+      freeDeliveryId: free.id,
+    }
   }
 
   /** Writes the order, its first timeline entry, its history entry and (for medicine) claims the prescription upload, in the caller's transaction. */
-  private async write(tx: Prisma.TransactionClient, data: Omit<Prisma.OrderCreateInput, 'events'>, actor: AuditActor, attach?: { uploadId: string; ownerId: string }): Promise<OrderWithRelations> {
-    const created = await tx.order.create({ data: { ...data, events: { create: { to: 'PENDING', actor: 'CUSTOMER' } } } })
+  private async write(tx: Prisma.TransactionClient, data: NewOrder, actor: AuditActor, { bill, freeDeliveryId }: WaivedBill, attach?: { uploadId: string; ownerId: string }): Promise<OrderWithRelations> {
+    const created = await tx.order.create({ data: { ...data, ...bill, events: { create: { to: 'PENDING', actor: 'CUSTOMER' } } } })
+    if (freeDeliveryId) await this.referrals.use(tx, freeDeliveryId, created.id)
     if (attach) {
       const { count } = await tx.upload.updateMany({
         where: { id: attach.uploadId, ownerId: attach.ownerId, orderId: null },
@@ -329,7 +370,7 @@ export class OrdersService {
       actor,
       entity: { type: 'ORDER', id: created.id, label: orderCode(created.number) },
       // Bazar, medicine and shifting have no total until staff price them.
-      meta: { service: created.service, ...(created.wholesale ? { wholesale: true } : {}), ...(isQuotedService(created.service) ? {} : { total: created.total }) },
+      meta: { service: created.service, ...(created.wholesale ? { wholesale: true } : {}), ...(created.deliveryDiscount ? { deliveryDiscount: created.deliveryDiscount } : {}), ...(isQuotedService(created.service) ? {} : { total: created.total }) },
     }, tx)
     return tx.order.findUniqueOrThrow({ where: { id: created.id }, include: orderInclude })
   }
@@ -417,11 +458,14 @@ export class OrdersService {
    * QUOTED and the customer is asked to confirm or cancel. Staff may send a new price while it is
    * QUOTED; once the customer confirms, the bill is locked (order.bill_locked). Customers' own
    * lines keep their name and quantity: only the price (and order) of an existing line changes.
+   * `deliveryFee` is the real charge: a free delivery on the order comes off it here.
    */
   async quote(actor: AuditActor, id: string, input: QuoteOrderInput): Promise<OrderDetail> {
     return this.sendQuote(actor, id, ['bazar', 'medicine'], input.note, async (tx, current) => {
       const serviceFee = input.serviceFee ?? current.serviceFee
-      const deliveryFee = input.deliveryFee ?? current.deliveryFee
+      const chargeBefore = current.deliveryFee + current.deliveryDiscount
+      const charge = input.deliveryFee ?? chargeBefore
+      const deliveryDiscount = current.freeDelivery ? freeDeliveryDiscount(charge, current.service, await this.catalog.getReferralProgram(tx)) : 0
       if (current.service === 'medicine' && serviceFee !== 0) throw AppException.badRequest('quote.fees')
 
       const existing = new Map(current.items.map(item => [item.id, item]))
@@ -457,8 +501,9 @@ export class OrdersService {
       }
 
       if (serviceFee !== current.serviceFee) changes.push({ field: 'serviceFee', from: current.serviceFee, to: serviceFee })
-      if (deliveryFee !== current.deliveryFee) changes.push({ field: 'deliveryFee', from: current.deliveryFee, to: deliveryFee })
-      return { itemsTotal: input.items.reduce((sum, line) => sum + line.price, 0), serviceFee, deliveryFee, changes }
+      if (charge !== chargeBefore) changes.push({ field: 'deliveryFee', from: chargeBefore, to: charge })
+      if (deliveryDiscount !== current.deliveryDiscount) changes.push({ field: 'deliveryDiscount', from: current.deliveryDiscount, to: deliveryDiscount })
+      return { itemsTotal: input.items.reduce((sum, line) => sum + line.price, 0), serviceFee, deliveryFee: charge - deliveryDiscount, deliveryDiscount, changes }
     })
   }
 
@@ -477,6 +522,7 @@ export class OrdersService {
         itemsTotal: input.vehicleRate,
         serviceFee: current.serviceFee,
         deliveryFee: current.deliveryFee,
+        deliveryDiscount: current.deliveryDiscount,
         changes: before === input.vehicleRate ? [] : [{ field: 'vehicleRate', from: before, to: input.vehicleRate }],
       }
     })
@@ -492,7 +538,7 @@ export class OrdersService {
     id: string,
     services: readonly ServiceId[],
     rawNote: string | undefined,
-    price: (tx: Prisma.TransactionClient, current: QuotableOrder) => Promise<Omit<QuotedBill, 'total'> & { changes: AuditChange[] }>,
+    price: (tx: Prisma.TransactionClient, current: QuotableOrder) => Promise<Omit<QuotedBill, 'total'> & { deliveryDiscount: number; changes: AuditChange[] }>,
   ): Promise<OrderDetail> {
     const { order, from, previous } = await this.prisma.$transaction(async tx => {
       // Hold the row until commit: a confirm arriving now waits, then sees the new version and fails.
@@ -528,7 +574,9 @@ export class OrdersService {
   /**
    * Moves an order between statuses and records it in the timeline and the history log. The update
    * only applies if the status is still `from` (and, for a confirm, the quote is still the one the
-   * customer saw), so two people acting at once can't both succeed.
+   * customer saw), so two people acting at once can't both succeed. A cancelled order gives its free
+   * delivery back, and a booked or completed one may make the customer count for the friend who
+   * brought them (refer & share).
    */
   private async changeStatus(
     id: string,
@@ -537,7 +585,7 @@ export class OrdersService {
     by: { actor: AuditActor; note: string | null },
     expect?: { total: number; quoteVersion: number },
   ): Promise<OrderWithRelations> {
-    const order = await this.prisma.$transaction(async tx => {
+    const { order, news } = await this.prisma.$transaction(async tx => {
       const { count } = await tx.order.updateMany({ where: { id, status: from, ...expect }, data: { status: to } })
       if (count !== 1) {
         const now = expect ? await tx.order.findUnique({ where: { id }, select: { status: true } }) : null
@@ -545,7 +593,12 @@ export class OrdersService {
       }
       const adminId = by.actor.type === 'ADMIN' ? by.actor.id : null
       await tx.orderStatusEvent.create({ data: { orderId: id, from, to, note: by.note, actor: by.actor.type, adminId } })
-      const updated = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude })
+      let updated = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude })
+      // Cancelled, or booked with a bill whose delivery staff made free anyway: the free delivery wasn't used.
+      if (updated.freeDelivery && (to === 'CANCELLED' || (to === 'BOOKED' && !updated.deliveryDiscount))) {
+        await this.referrals.giveBack(tx, id)
+        updated = { ...updated, freeDelivery: null }
+      }
       await this.audit.record({
         action: 'ORDER_STATUS_CHANGED',
         actor: by.actor,
@@ -553,9 +606,11 @@ export class OrdersService {
         changes: [{ field: 'status', from, to }],
         note: by.note,
       }, tx)
-      return updated
+      const news: ReferralNews[] = to === 'BOOKED' || to === 'COMPLETED' ? await this.referrals.qualify(tx, updated, to === 'BOOKED' ? 'booked' : 'completed') : []
+      return { order: updated, news }
     })
     this.events.emit(DOMAIN_EVENTS.orderStatusChanged, { order, from, to, note: by.note, by: by.actor.type } satisfies OrderStatusChangedEvent)
+    this.referrals.announce(news)
     return order
   }
 

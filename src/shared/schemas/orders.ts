@@ -29,6 +29,13 @@ const deliveryOptionId = z.string().min(1).max(64).optional()
  */
 const listSchedule = scheduleSchema.optional()
 
+/**
+ * The customer's bill showed the delivery free. The API uses up a free delivery by itself (apps that send
+ * nothing get it too); this only makes it refuse the order (free_delivery.unavailable) when none is left,
+ * instead of charging for a delivery the customer saw as free.
+ */
+const freeDelivery = z.boolean({ error: 'field.invalid' }).optional()
+
 export const createBazarOrderSchema = z
   .object({
     /** পাইকারি; false or left out (app 1.0.2 and older) is খুচরা. */
@@ -45,6 +52,7 @@ export const createBazarOrderSchema = z
     deliveryOptionId,
     schedule: listSchedule,
     items: z.array(bazarItemSchema).min(1, { error: 'bazar.details' }).max(60, { error: 'field.invalid' }),
+    freeDelivery,
     note: optionalText(500),
   })
   // A পাইকারি list weighs at least 10 kg in all. `when` makes this run even if other fields failed
@@ -88,6 +96,7 @@ export const createMedicineOrderSchema = z
     schedule: listSchedule,
     prescriptionUploadId: z.string().min(1).max(64).optional(),
     items: z.array(medicineItemSchema).max(60, { error: 'field.invalid' }),
+    freeDelivery,
     note: optionalText(500),
   })
   // A prescription or at least one medicine row. `when` makes this run even if other fields
@@ -109,6 +118,7 @@ export const createParcelOrderSchema = z.object({
   dropoffPin: optionalPin,
   receiverMobile: mobile('parcel.details'),
   schedule: scheduleSchema,
+  freeDelivery,
   note: optionalText(500),
 })
 export type CreateParcelOrderInput = z.infer<typeof createParcelOrderSchema>
@@ -130,7 +140,8 @@ export const lpgItemSchema = z.object({
 /**
  * LPG prices are exact, so there is no quote to confirm later: `total` is the bill the customer saw,
  * and the API refuses the order (lpg.price_changed) when its own bill differs. It is only compared,
- * never stored.
+ * never stored. With a free delivery it is the bill after the waiver; app versions before 1.0.9 send
+ * the one before it, which is taken too.
  */
 export const createLpgOrderSchema = z.object({
   address: requiredText('lpg.details', 300),
@@ -140,6 +151,7 @@ export const createLpgOrderSchema = z.object({
   schedule: listSchedule,
   items: z.array(lpgItemSchema).min(1, { error: 'lpg.details' }).max(30, { error: 'field.invalid' }),
   total: amount(),
+  freeDelivery,
   note: optionalText(500),
 })
 export type CreateLpgOrderInput = z.infer<typeof createLpgOrderSchema>
@@ -151,7 +163,7 @@ export const FORM_ERROR_PRIORITY = {
   medicine: ['medicine.rows', 'medicine.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   parcel: ['parcel.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   lpg: ['lpg.items', 'lpg.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
-  signup: ['auth.signup', 'mobile.invalid', 'location.address', 'password.required', 'password.short'],
+  signup: ['auth.signup', 'mobile.invalid', 'location.address', 'password.required', 'password.short', 'referral.invalid'],
   login: ['auth.login', 'mobile.invalid', 'password.required', 'auth.no_account'],
   profile: ['profile.name', 'profile.mobile', 'mobile.invalid'],
   location: ['location.address'],

@@ -38,14 +38,28 @@ import {
   type OrderStatus,
   type Pricing,
   type ServiceId,
+  DEFAULT_REFERRAL_PROGRAM,
+  referralFriendName,
+  referralProgress,
 } from '@/shared'
 import bcrypt from 'bcryptjs'
 
-import type { AuditActor } from '../src/server/audit/actor'
+import { type AuditActor, SYSTEM_ACTOR } from '../src/server/audit/actor'
 import { type AuditEntry, toAuditRow } from '../src/server/audit/audit.mapper'
 import type { Admin, Prisma, PrismaClient, Vehicle } from '../src/server/generated/prisma/client'
-import { customerCancelledContent, customerConfirmedContent, offerContent, orderCreatedContent, quotedContent, statusChangedContent } from '../src/server/notifications/notification.content'
+import {
+  customerCancelledContent,
+  customerConfirmedContent,
+  freeDeliveryGrantedContent,
+  offerContent,
+  orderCreatedContent,
+  quotedContent,
+  referralJoinedContent,
+  referralQualifiedContent,
+  statusChangedContent,
+} from '../src/server/notifications/notification.content'
 import { type NotificationContent, toNotificationRow } from '../src/server/notifications/notification.mapper'
+import { newReferralCode } from '../src/server/referrals/referral-code'
 import { seedLpg } from './seed-lpg'
 
 const DEMO_PASSWORD = 'demo1234'
@@ -628,7 +642,7 @@ export async function seedDemo(prisma: PrismaClient) {
         const joinedAt = bdAt(dayAgo(spec.joined), int(10, 21), int(0, 59))
         const location = `${spec.area}, ঢাকা`
         const pin = areaPin(spec.area)
-        const user = await tx.user.create({ data: { name: spec.name, mobile: spec.mobile, location, locationLat: pin.lat, locationLng: pin.lng, lang: spec.lang, passwordHash, createdAt: joinedAt } })
+        const user = await tx.user.create({ data: { name: spec.name, mobile: spec.mobile, location, locationLat: pin.lat, locationLng: pin.lng, lang: spec.lang, passwordHash, referralCode: await newReferralCode(tx), createdAt: joinedAt } })
         const customer: DemoCustomer = { ...spec, id: user.id, location, actor: actorFor(user, spec.device) }
         customers.push(customer)
         audit.push({ action: 'CUSTOMER_SIGNED_UP', actor: customer.actor, entity: { type: 'CUSTOMER', id: user.id, label: user.name }, at: joinedAt })
@@ -921,6 +935,41 @@ export async function seedDemo(prisma: PrismaClient) {
         })
         audit.push({ action: 'STAFF_PASSWORD_RESET', actor: superAdmin, entity, at: bdAt(passwordResetDay, 7, 36) })
       }
+
+      // Refer & share: the demo customer brought everyone who joined after him. Each counts from their
+      // first delivered order, and the manager gave him a free delivery two days ago.
+      const { referralCode: rahimCode } = await tx.user.findUniqueOrThrow({ where: { id: rahim.id }, select: { referralCode: true } })
+      const friends = await Promise.all(customers.filter(customer => customer.id !== rahim.id).map(async friend => ({
+        friend,
+        joinedAt: (await tx.user.findUniqueOrThrow({ where: { id: friend.id }, select: { createdAt: true } })).createdAt,
+        delivered: await tx.orderStatusEvent.findFirst({ where: { to: 'COMPLETED', order: { userId: friend.id } }, orderBy: { createdAt: 'asc' }, select: { orderId: true, createdAt: true } }),
+      })))
+      friends.sort((a, b) => (a.delivered?.createdAt.getTime() ?? Infinity) - (b.delivered?.createdAt.getTime() ?? Infinity))
+      let counted = 0
+      for (const { friend, joinedAt, delivered } of friends) {
+        await tx.referral.create({
+          data: { referrerId: rahim.id, refereeId: friend.id, code: rahimCode, createdAt: joinedAt, ...(delivered ? { status: 'QUALIFIED', qualifiedAt: delivered.createdAt, qualifyingOrderId: delivered.orderId } : {}) },
+        })
+        const entity = { type: 'REFERRAL' as const, id: rahim.id, label: rahim.name }
+        const friendName = referralFriendName(friend.name)
+        audit.push({ action: 'REFERRAL_JOINED', actor: friend.actor, entity, meta: { code: rahimCode, friend: friend.name }, at: joinedAt })
+        notify({ userId: rahim.id }, referralJoinedContent({ referrerId: rahim.id, friendName, qualifyOn: DEFAULT_REFERRAL_PROGRAM.qualifyOn }), joinedAt)
+        if (!delivered) continue
+        counted += 1
+        audit.push({ action: 'REFERRAL_QUALIFIED', actor: SYSTEM_ACTOR, entity, meta: { friend: friend.name }, at: delivered.createdAt })
+        notify({ userId: rahim.id }, referralQualifiedContent({ referrerId: rahim.id, friendName, deliveries: 0, progress: referralProgress(counted, 0, DEFAULT_REFERRAL_PROGRAM) }), delivered.createdAt)
+      }
+      const givenAt = bdAt(dayAgo(2), 12, 10)
+      await tx.freeDelivery.create({ data: { userId: rahim.id, source: 'STAFF', adminId: staff.manager.id, note: 'দেরিতে ডেলিভারির জন্য', createdAt: givenAt } })
+      audit.push({
+        action: 'FREE_DELIVERY_GRANTED',
+        actor: staff.manager,
+        entity: { type: 'REFERRAL', id: rahim.id, label: rahim.name },
+        changes: [{ field: 'freeDeliveries', from: null, to: 1 }],
+        note: 'দেরিতে ডেলিভারির জন্য',
+        at: givenAt,
+      })
+      notify({ userId: rahim.id }, freeDeliveryGrantedContent({ userId: rahim.id, count: 1, source: 'STAFF' }), givenAt)
 
       // Staff sign in before their first action of the day and sign out after their last.
       const activity = new Map<string, { first: Date; last: Date }>()

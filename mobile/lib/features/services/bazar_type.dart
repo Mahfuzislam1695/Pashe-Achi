@@ -10,17 +10,17 @@ import '../../ui/widgets.dart';
 import 'drafts.dart';
 
 // কাঁচা বাজার's two ways to buy (owner's request; the website's components/bazar-type.tsx). পাইকারি
-// (wholesale) needs 10 kg in all and shows no prices, since the products' prices are retail ones; খুচরা
-// (retail) is the form as it always was. They are apart: every product is sold খুচরা and only the ones
-// staff choose পাইকারি, and each has its own list. The menu asks which one, Home has a section for each,
-// and the form has the switch. The choice is BazarDraft.wholesale.
+// (wholesale) needs 10 kg in all and has its own prices; খুচরা (retail) is the form as it always was.
+// They are apart: every product is sold খুচরা and only the ones staff choose পাইকারি, and each has its own
+// list. The menu asks which one, Home has a section for each, and the form has the switch. The choice
+// is BazarDraft.wholesale.
 
 /// Each kind's icon, in the sheet and on Home's sections.
 IconData bazarTypeIcon({required bool wholesale}) => wholesale ? LucideIcons.warehouse : LucideIcons.shoppingBasket;
 
 /// What each kind means, in the sheet and under Home's section headings.
 String bazarTypeHint(L10n l, {required bool wholesale}) => wholesale
-    ? l.t('সর্বনিম্ন ${l.digits(minWholesaleKg)} কেজি, দাম আমরা জানাব', 'At least $minWholesaleKg kg, we send you the price')
+    ? l.t('সর্বনিম্ন ${l.digits(minWholesaleKg)} কেজি, পাইকারি দরে', 'At least $minWholesaleKg kg, at wholesale prices')
     : l.t('যতটুকু দরকার, ততটুকুই', 'As little as you need');
 
 /// Brings out the পাইকারি or the খুচরা list; the other one waits as it is.

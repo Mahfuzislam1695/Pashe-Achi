@@ -57,11 +57,15 @@ const blankToNull = (value: string | null | undefined) => value?.trim() || null
 const productImage = (product: Product) => (product.imageKey ? `/${API_PREFIX}/products/${product.id}/image?v=${product.imageUpdatedAt?.getTime() ?? 0}` : null)
 
 const toVariantDto = (variant: ProductVariant): ProductVariantDto => ({ variety: variant.variety, price: variant.price })
+/** A bazar variety with its পাইকারি price, which customers see only while the product is sold so. */
+const toBazarVariantDto = (variant: ProductVariant, wholesale: boolean): ProductVariantDto => ({ ...toVariantDto(variant), wholesalePrice: wholesale ? variant.wholesalePrice : null })
 /** An LPG gas's size, with the price of a new cylinder of it. */
 const toGasSizeDto = (variant: ProductVariant): ProductVariantDto => ({ ...toVariantDto(variant), cylinderPrice: variant.cylinderPrice })
 
 export const toProductDto = (product: ProductWithVariants): ProductDto => {
-  const variants = product.variants.map(product.lpgKind === 'GAS' ? toGasSizeDto : toVariantDto)
+  const variants = product.variants.map(variant =>
+    product.service === 'bazar' ? toBazarVariantDto(variant, product.wholesale) : product.lpgKind === 'GAS' ? toGasSizeDto(variant) : toVariantDto(variant),
+  )
   return {
     id: product.id,
     service: product.service as ListService,
@@ -80,6 +84,8 @@ export const toProductDto = (product: ProductWithVariants): ProductDto => {
 
 const toAdminProductDto = (product: ProductRow): AdminProductDto => ({
   ...toProductDto(product),
+  // Staff see the পাইকারি prices of a product switched to খুচরা only too, so switching it back keeps them.
+  ...(product.service === 'bazar' ? { variants: product.variants.map(variant => toBazarVariantDto(variant, true)) } : {}),
   nameBn: product.nameBn,
   nameEn: product.nameEn,
   keywords: product.keywords,
@@ -168,7 +174,7 @@ const productData = (input: UpdateProductInput) => ({
 
 /** The varieties a write sends, in the order sent; a blank variety is stored as null. */
 const variantRows = (variants: NonNullable<UpdateProductInput['variants']>) =>
-  variants.map((variant, position) => ({ position, variety: blankToNull(variant.variety), price: variant.price ?? null, cylinderPrice: variant.cylinderPrice ?? null }))
+  variants.map((variant, position) => ({ position, variety: blankToNull(variant.variety), price: variant.price ?? null, wholesalePrice: variant.wholesalePrice ?? null, cylinderPrice: variant.cylinderPrice ?? null }))
 
 /** A second product with the same Bangla name in the service (the unique index). */
 const isNameTaken = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002'
@@ -182,7 +188,7 @@ type Tx = Prisma.TransactionClient
 /**
  * Products: what the LPG form sells, what the bazar and medicine lists suggest as the customer types, and (bazar) what a Home
  * category's page lists, with an optional picture. Staff set them up on /admin/products (Catalog's
- * permissions); every change writes a history entry. A bazar product's varieties may have prices,
+ * permissions); every change writes a history entry. A bazar product's varieties may have prices, one খুচরা and one পাইকারি,
  * which start an order line's price (orders.service.ts productRates); staff confirm it in the quote. An
  * LPG product's sizes have exact prices, which are what the order is billed (orders.service.ts createLpg).
  */
@@ -397,9 +403,10 @@ export class ProductsService {
   }
 }
 
-/** Varieties and their prices are for bazar (the দর box) and LPG (the sizes); medicine lines are always priced by staff. */
+/** Varieties and their prices are for bazar (the দর box) and LPG (the sizes); medicine lines are always priced by staff. Only bazar has পাইকারি prices. */
 function checkVariants(service: ServiceId, variants: UpdateProductInput['variants']) {
   if (variants?.length && service !== 'bazar' && service !== 'lpg') throw AppException.badRequest('field.invalid')
+  if (service !== 'bazar' && variants?.some(variant => variant.wholesalePrice)) throw AppException.badRequest('field.invalid')
 }
 
 /** Every LPG product is a gas refill or an accessory, and nothing else is (the database checks it too). */

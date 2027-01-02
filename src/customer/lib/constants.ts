@@ -9,6 +9,9 @@ export const SESSION_COOKIE = 'pa_rt'
 /** Where a signed-in customer lands. */
 export const HOME_PATH = '/home'
 
+/** Refer & share. */
+export const REFER_PATH = '/refer'
+
 /** The public page with the Kingfisher app's links (Google Play and the APK). */
 export const DOWNLOAD_PATH = '/app-download'
 

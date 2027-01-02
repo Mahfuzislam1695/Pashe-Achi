@@ -34,6 +34,20 @@ void main() {
       }
     });
 
+    test('a line\'s price on a খুচরা list and on a পাইকারি one', () {
+      for (final entry in cases['wholesalePrices'] as List<dynamic>) {
+        final json = entry as Map<String, dynamic>;
+        final product = json['product'] as Map<String, dynamic>;
+        final line = json['line'] as Map<String, dynamic>;
+        final row = {
+          ...productRowKeys(Product.fromJson({'id': 'p', 'name': {'bn': 'আলু'}, ...product})),
+          'quantity': line['quantity'] as String,
+          'variety': (line['variety'] as String?) ?? '',
+        };
+        expect([rowPrice(row, wholesale: false), rowPrice(row, wholesale: true)], [json['price'], json['wholesalePrice']], reason: '$line');
+      }
+    });
+
     test('the quantity box\'s quick picks', () {
       for (final entry in cases['choices'] as List<dynamic>) {
         final [product as String, choices as List<dynamic>] = entry as List<dynamic>;
@@ -69,18 +83,21 @@ void main() {
         'quantity': '1 কেজি',
         'variants': [
           {'variety': 'পুকুরের', 'price': 345},
-          {'variety': 'নদীর', 'price': 480},
+          {'variety': 'নদীর', 'price': 480, 'wholesalePrice': 400},
           {'variety': 'চাষের', 'price': null},
         ],
       });
       expect([several.variety, several.details], ['পুকুরের', '1 কেজি · ৳345–৳480']);
-      // As a পাইকারি list shows it: the varieties without their (retail) prices.
-      expect([several.unpriced.details, for (final variant in several.unpriced.variants) (variant.variety, variant.price)], ['1 কেজি', ('পুকুরের', null), ('নদীর', null), ('চাষের', null)]);
+      // As a পাইকারি list shows it: at its পাইকারি prices, and none (never the খুচরা one) where staff set none.
+      final bulk = several.wholesalePriced;
+      expect([bulk.details, for (final variant in bulk.variants) (variant.variety, variant.price)], ['1 কেজি · ৳400', ('পুকুরের', null), ('নদীর', 400), ('চাষের', null)]);
 
       // A picked row keeps what its price needs, and loses it when the item box is typed over.
       final row = {...productRow(several, 'রুই'), 'quantity': '2 কেজি', 'variety': 'নদীর'};
-      expect([rowPrice(productRow(several, 'রুই')), rowPrice(row), rowPrice({...row, 'variety': 'চাষের'})], [345, 960, null]);
-      expect(rowPrice(dropProduct(row)), isNull);
+      expect([rowPrice(productRow(several, 'রুই'), wholesale: false), rowPrice(row, wholesale: false), rowPrice({...row, 'variety': 'চাষের'}, wholesale: false)], [345, 960, null]);
+      // It keeps both prices, whichever list it goes on.
+      expect([rowPrice(productRow(several, 'রুই'), wholesale: true), rowPrice(row, wholesale: true)], [null, 800]);
+      expect(rowPrice(dropProduct(row), wholesale: false), isNull);
       expect(dropProduct({...row, 'price': '350'}).keys, unorderedEquals(['name', 'quantity', 'variety']));
     });
   });

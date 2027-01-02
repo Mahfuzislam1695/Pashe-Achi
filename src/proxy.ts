@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 
 import { SESSION_COOKIE as ADMIN_SESSION_COOKIE } from '@/admin/lib/constants'
-import { ACCOUNT_DELETION_PATH, DOWNLOAD_PATH, HOME_PATH, PRIVACY_PATH, SESSION_COOKIE as CUSTOMER_SESSION_COOKIE } from '@/customer/lib/constants'
+import { ACCOUNT_DELETION_PATH, DOWNLOAD_PATH, HOME_PATH, PRIVACY_PATH, REFER_PATH, SESSION_COOKIE as CUSTOMER_SESSION_COOKIE } from '@/customer/lib/constants'
 
 /** Open to everyone, signed in or not: the landing page, the app download page, the privacy policy and the account-deletion page. */
 const PUBLIC_PATHS = new Set(['/', DOWNLOAD_PATH, PRIVACY_PATH, ACCOUNT_DELETION_PATH])
@@ -18,7 +18,7 @@ const ADMIN_LOGIN = '/admin/login'
  * - /, /app-download, /privacy and /account-deletion: open to everyone (the landing page shows
  *   "Open app" to a signed-in customer).
  * - Everything else is the customer site: a signed-in customer on /login or /signup goes to `next`
- *   or /bazar; a signed-out customer on any other screen goes to /login with ?next=….
+ *   or /home (with a friend's code, /signup?ref=…, to /refer); a signed-out customer on any other screen goes to /login with ?next=….
  * The old /app/… links never get here: next.config.mjs redirects them first.
  */
 export function proxy(request: NextRequest) {
@@ -44,7 +44,9 @@ export function proxy(request: NextRequest) {
     if (!hasSession) return NextResponse.next()
     // Only same-site paths are followed, so ?next= can't send anyone to another site.
     const next = request.nextUrl.searchParams.get('next')
-    return redirect(next && next.startsWith('/') && !next.startsWith('//') ? next : HOME_PATH)
+    if (next && next.startsWith('/') && !next.startsWith('//')) return redirect(next)
+    const ref = request.nextUrl.searchParams.get('ref')
+    return redirect(ref ? `${REFER_PATH}?ref=${encodeURIComponent(ref)}` : HOME_PATH)
   }
   if (!hasSession) return redirect('/login', pathname + search)
   return NextResponse.next()

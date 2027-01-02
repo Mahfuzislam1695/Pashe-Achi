@@ -3,13 +3,12 @@
 import {
   adminNextStatuses,
   ASAP_LABEL,
-  directionsLink,
   FORM_ERROR_PRIORITY,
-  type GeoPoint,
+  FREE_DELIVERY_LABEL,
+  freeDeliveryDiscount,
   isAwaitingPrice,
   can,
   isQuotedService,
-  mapLink,
   type MessageCode,
   ORDER_STATUS_LABELS,
   type OrderDetail,
@@ -22,7 +21,7 @@ import {
   validateForm,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ExternalLink, FileDown, FileText, MapPin, Phone, Plus, Route, Send, Trash2, Zap } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FileDown, FileText, Phone, Plus, Send, Trash2, Zap } from 'lucide-react'
 import Link from 'next/link'
 import { use, useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -58,18 +57,6 @@ function Order({ params }: { params: Promise<{ id: string }> }) {
       <ErrorNote code={order.isError ? errorCode(order.error) : null} />
       {order.data && <OrderView order={order.data} />}
     </>
-  )
-}
-
-/** Opens an address's pin in Google Maps (on a rider's phone, the Maps app with directions). */
-function MapLink({ pin }: { pin: GeoPoint | null }) {
-  const { t } = useLang()
-  if (!pin) return null
-  return (
-    <a href={mapLink(pin)} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-brand-700 hover:underline">
-      <MapPin className="size-3.5" />
-      {t('ম্যাপে দেখুন', 'Open in map')}
-    </a>
   )
 }
 
@@ -144,10 +131,7 @@ function OrderView({ order }: { order: OrderDetail }) {
               {order.address && (
                 <>
                   <dt className="text-muted">{t('ঠিকানা', 'Address')}</dt>
-                  <dd className="font-medium">
-                    {order.address}
-                    <MapLink pin={order.addressPin} />
-                  </dd>
+                  <dd className="font-medium">{order.address}</dd>
                 </>
               )}
               <dt className="text-muted">{t('যোগাযোগ', 'Contact')}</dt>
@@ -162,12 +146,10 @@ function OrderView({ order }: { order: OrderDetail }) {
                   <dt className="text-muted">Loading Area</dt>
                   <dd className="font-medium">
                     {order.shifting.loadingArea} · {t('ফ্লোর', 'floor')} {order.shifting.loadingFloor}
-                    <MapLink pin={order.shifting.loadingPin} />
                   </dd>
                   <dt className="text-muted">Unloading Area</dt>
                   <dd className="font-medium">
                     {order.shifting.unloadingArea} · {t('ফ্লোর', 'floor')} {order.shifting.unloadingFloor}
-                    <MapLink pin={order.shifting.unloadingPin} />
                   </dd>
                   <dt className="text-muted">{t('গাড়ী', 'Vehicle')}</dt>
                   <dd className="font-medium">
@@ -188,15 +170,9 @@ function OrderView({ order }: { order: OrderDetail }) {
                     {order.parcel.weight ? ` · ${order.parcel.weight}` : ''}
                   </dd>
                   <dt className="text-muted">{t('গ্রহণ', 'Pickup')}</dt>
-                  <dd className="font-medium">
-                    {order.parcel.pickupAddress}
-                    <MapLink pin={order.parcel.pickupPin} />
-                  </dd>
+                  <dd className="font-medium">{order.parcel.pickupAddress}</dd>
                   <dt className="text-muted">{t('পৌঁছানো', 'Drop-off')}</dt>
-                  <dd className="font-medium">
-                    {order.parcel.dropoffAddress}
-                    <MapLink pin={order.parcel.dropoffPin} />
-                  </dd>
+                  <dd className="font-medium">{order.parcel.dropoffAddress}</dd>
                   <dt className="text-muted">{t('গ্রহীতা', 'Receiver')}</dt>
                   <dd>
                     <a href={`tel:${order.parcel.receiverMobile}`} className="font-medium text-brand-700 hover:underline">
@@ -269,7 +245,8 @@ function OrderView({ order }: { order: OrderDetail }) {
                 order.itemsTotal > 0 && <BillRow label={goodsLabel} value={taka(order.itemsTotal)} />
               )}
               {order.serviceFee > 0 && <BillRow label={order.service === 'shifting' ? t('লেবার ও ফ্লোর', 'Labour and floors') : t('বাজার ক্রয় বাবদ মজুরী', 'Shopping fee')} value={taka(order.serviceFee)} />}
-              {order.deliveryFee > 0 && <BillRow label={t('ডেলিভারী খরচ', 'Delivery charge')} value={taka(order.deliveryFee)} />}
+              {order.deliveryFee + order.deliveryDiscount > 0 && <BillRow label={t('ডেলিভারী খরচ', 'Delivery charge')} value={taka(order.deliveryFee + order.deliveryDiscount)} />}
+              {order.deliveryDiscount > 0 && <BillRow label={text(FREE_DELIVERY_LABEL)} value={`−${taka(order.deliveryDiscount)}`} />}
               <div className="mt-1 flex justify-between border-t-2 border-ink pt-2 text-base font-semibold">
                 <dt>{t('মোট', 'Total')}</dt>
                 <dd className="tabular-nums">
@@ -380,7 +357,9 @@ const linesOf = (order: OrderDetail): QuoteLine[] =>
     unitPrice: item.unitPrice,
   }))
 
-const feesOf = (order: OrderDetail) => ({ serviceFee: String(order.serviceFee), deliveryFee: String(order.deliveryFee) })
+/** The delivery charge before a free delivery; the order's own fee is what is left to pay. */
+const deliveryCharge = (order: OrderDetail) => order.deliveryFee + order.deliveryDiscount
+const feesOf = (order: OrderDetail) => ({ serviceFee: String(order.serviceFee), deliveryFee: String(deliveryCharge(order)) })
 /** A blank fee is sent as null, so the form reports quote.fees instead of quietly keeping the old one. */
 const feeValue = (value: string) => (value.trim() ? toAmount(value) : null)
 
@@ -406,7 +385,10 @@ function ItemsCard({ order, onUpdated, canPrice }: { order: OrderDetail; onUpdat
     setLines(linesOf(order))
     setFees(feesOf(order))
   }, [order])
-  const total = lines.reduce((sum, line) => sum + toAmount(line.price), 0) + (hasShoppingFee ? toAmount(fees.serviceFee) : 0) + toAmount(fees.deliveryFee)
+  // The customer's free delivery on this order comes off whatever charge is set here, as the API works it out.
+  const program = useCatalog().data?.referral
+  const waived = order.freeDelivery && program ? freeDeliveryDiscount(toAmount(fees.deliveryFee), order.service, program) : 0
+  const total = lines.reduce((sum, line) => sum + toAmount(line.price), 0) + (hasShoppingFee ? toAmount(fees.serviceFee) : 0) + toAmount(fees.deliveryFee) - waived
   const editFee = (field: 'serviceFee' | 'deliveryFee', value: string) => {
     setFees(current => ({ ...current, [field]: value }))
     setError(null)
@@ -540,9 +522,14 @@ function ItemsCard({ order, onUpdated, canPrice }: { order: OrderDetail; onUpdat
             <FeeInput
               label={order.service === 'medicine' ? t('ডেলিভারী চার্জ', 'Delivery charge') : t('ডেলিভারী খরচ', 'Delivery charge')}
               value={fees.deliveryFee}
-              was={order.deliveryFee}
+              was={deliveryCharge(order)}
               onChange={value => editFee('deliveryFee', value)}
             />
+            {order.freeDelivery && (
+              <p className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success-ink sm:col-span-2">
+                {t(`গ্রাহকের ফ্রি ডেলিভারি আছে: পুরো চার্জটাই লিখুন, বিল থেকে ${taka(waived)} বাদ যাবে।`, `The customer has a free delivery: enter the full charge, and ${taka(waived)} comes off the bill.`)}
+              </p>
+            )}
           </div>
           <Field label={t('গ্রাহকের জন্য নোট (ঐচ্ছিক)', 'Note for the customer (optional)')}>
             <Input maxLength={500} value={note} onChange={e => setNote(e.target.value)} placeholder={t('যেমন: দেশি আলু পাওয়া যায়নি, ডায়মন্ড দেওয়া হলো', 'e.g. No local potatoes today, priced Diamond instead')} />
@@ -565,7 +552,7 @@ function ItemsCard({ order, onUpdated, canPrice }: { order: OrderDetail; onUpdat
 
 /**
  * A shifting order's price, until the customer confirms: staff check the road distance between the
- * two pins and send the vehicle rent, starting from the vehicle's Catalog rate. Labour and floors
+ * two addresses and send the vehicle rent, starting from the vehicle's Catalog rate. Labour and floors
  * stay at the rates the order was placed with. The customer then confirms or cancels.
  */
 function VehicleQuoteCard({ order, onUpdated }: { order: OrderDetail; onUpdated: (order: OrderDetail) => void }) {
@@ -581,7 +568,6 @@ function VehicleQuoteCard({ order, onUpdated }: { order: OrderDetail; onUpdated:
   // Start again from the sent rent (or the Catalog rate) whenever the order changes or the Catalog loads.
   useEffect(() => setRent(saved === null ? '' : String(saved)), [order, saved])
   const total = toAmount(rent) + order.serviceFee + order.deliveryFee
-  const route = shifting.loadingPin && shifting.unloadingPin ? directionsLink(shifting.loadingPin, shifting.unloadingPin) : null
 
   const send = useMutation({
     mutationFn: () => {
@@ -601,17 +587,7 @@ function VehicleQuoteCard({ order, onUpdated }: { order: OrderDetail; onUpdated:
   })
 
   return (
-    <Card
-      title={t('গাড়ী ভাড়া', 'Vehicle rent')}
-      actions={
-        route && (
-          <a href={route} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
-            <Route className="size-4" />
-            {t('দূরত্ব দেখুন', 'See the distance')}
-          </a>
-        )
-      }
-    >
+    <Card title={t('গাড়ী ভাড়া', 'Vehicle rent')}>
       <p className="mb-3 rounded-lg bg-canvas px-3 py-2 text-sm text-muted">
         {requoting
           ? t('ভাড়া পাঠানো হয়েছে; গ্রাহকের কনফার্মের অপেক্ষায়। বদলাতে হলে নতুন ভাড়া পাঠান।', 'Rent sent; waiting for the customer. To change it, send a new one.')

@@ -53,6 +53,10 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
   /// The draft's delivery type, or the default when it is gone from the Catalog.
   DeliveryOption? _delivery(MedicineDraft d, Catalog catalog) => pickDeliveryOption(catalog.deliveryOptionsOf(ServiceId.medicine), d.deliveryOptionId);
 
+  /// What the customer's next free delivery takes off this order's delivery charge.
+  int _freeDelivery(ReferralSummary? referral, Catalog catalog, DeliveryOption? delivery) =>
+      referral?.discountOn(ServiceId.medicine, delivery?.fee ?? catalog.pricing.medicineDeliveryFee) ?? 0;
+
   String? _check(MedicineDraft d, Catalog catalog) => validateMedicine(
     place: d.place,
     contactMobile: d.mobile,
@@ -135,6 +139,7 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
     if (catalog == null) return;
     if (_check(draft, catalog) != null) return setState(() => _showError = true);
     final delivery = _delivery(draft, catalog);
+    final free = _freeDelivery(ref.read(referralProvider).value, catalog, delivery);
     setState(() {
       _busy = true;
       _serverError = null;
@@ -148,6 +153,7 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
             deliveryOptionId: delivery?.id,
             // An এখনই type takes no date or time: the order is for today, now.
             schedule: (delivery?.asap ?? false) ? null : draft.schedule,
+            freeDelivery: free > 0,
             prescriptionUploadId: draft.prescription?.id,
             items: [
               for (final row in draft.rows.where(isRowStarted))
@@ -168,7 +174,8 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
       final code = sendErrorCode(error, formErrorPriority['medicine']!);
       // A type staff just switched off: the picker shows what is offered now.
       if (code == 'delivery.unavailable') ref.invalidate(catalogProvider);
-      setState(() => _serverError = code);
+      if (code == 'free_delivery.unavailable') await reloadFreeDeliveries(ref);
+      if (mounted) setState(() => _serverError = code);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -184,6 +191,8 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
     final options = catalog.deliveryOptionsOf(ServiceId.medicine);
     final delivery = _delivery(draft, catalog);
     final bill = calcMedicine(catalog.pricing, const [], deliveryFee: delivery?.fee);
+    final free = _freeDelivery(ref.watch(referralProvider).value, catalog, delivery);
+    final total = l.taka(bill.total - free);
     final code = _serverError ?? (_showError ? _check(draft, catalog) : null);
     final prescription = draft.prescription;
 
@@ -294,10 +303,11 @@ class _MedicineScreenState extends ConsumerState<MedicineScreen> {
                   ? l.t('ডেলিভারী চার্জ (${delivery.name.bn})', 'Delivery charge (${delivery.name.en})')
                   : l.t('ডেলিভারী চার্জ', 'Delivery charge'),
               amount: bill.deliveryFee,
+              discount: free,
             ),
           ],
           totalLabel: 'Total',
-          total: l.t('${l.taka(bill.total)} + ঔষুধের দাম', '${l.taka(bill.total)} + medicine'),
+          total: l.t('$total + ঔষুধের দাম', '$total + medicine'),
         ),
         const SizedBox(height: 14),
         const QuoteNotice(ServiceId.medicine),

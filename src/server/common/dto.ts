@@ -3,6 +3,8 @@ import {
   backupQuerySchema,
   broadcastSchema,
   categoryProductsQuerySchema,
+  checkReferralQuerySchema,
+  claimReferralSchema,
   changePasswordSchema,
   confirmOrderSchema,
   createAdminSchema,
@@ -18,6 +20,7 @@ import {
   deliveryOptionSchema,
   deviceRemoveSchema,
   deviceTokenSchema,
+  grantFreeDeliverySchema,
   idParamSchema,
   auditStatsQuerySchema,
   customerStatsQuerySchema,
@@ -34,6 +37,8 @@ import {
   listOffersQuerySchema,
   listProductsQuerySchema,
   listOrdersQuerySchema,
+  listReferralFriendsQuerySchema,
+  listReferralsQuerySchema,
   listStaffQuerySchema,
   notificationStatsQuerySchema,
   offerStatsQuerySchema,
@@ -48,6 +53,8 @@ import {
   pushRemoveSchema,
   pushSubscriptionSchema,
   quoteOrderSchema,
+  referralProgramSchema,
+  referralStatsQuerySchema,
   refreshSchema,
   reverseGeocodeQuerySchema,
   roleSchema,
@@ -118,6 +125,14 @@ export class ProductSearchQueryDto extends createZodDto(productSearchQuerySchema
 export class CategoryProductsQueryDto extends createZodDto(categoryProductsQuerySchema) {}
 export class ListProductsQueryDto extends createZodDto(listProductsQuerySchema) {}
 export class ProductStatsQueryDto extends createZodDto(productStatsQuerySchema) {}
+
+export class CheckReferralQueryDto extends createZodDto(checkReferralQuerySchema) {}
+export class ClaimReferralDto extends createZodDto(claimReferralSchema) {}
+export class ListReferralFriendsQueryDto extends createZodDto(listReferralFriendsQuerySchema) {}
+export class ListReferralsQueryDto extends createZodDto(listReferralsQuerySchema) {}
+export class ReferralStatsQueryDto extends createZodDto(referralStatsQuerySchema) {}
+export class ReferralProgramDto extends createZodDto(referralProgramSchema) {}
+export class GrantFreeDeliveryDto extends createZodDto(grantFreeDeliverySchema) {}
 
 export class CreateAdminDto extends createZodDto(createAdminSchema) {}
 export class UpdateAdminDto extends createZodDto(updateAdminSchema) {}

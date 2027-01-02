@@ -2,7 +2,7 @@
 
 import { SERVICE_IDS, SERVICE_LABELS, SERVICE_NAV_LABELS, type ServiceId } from '@/shared'
 import { useQueryClient } from '@tanstack/react-query'
-import { BadgePercent, Bell, ChevronRight, ClipboardList, House, LogOut, Menu, RotateCw, UserRound, X } from 'lucide-react'
+import { BadgePercent, Bell, ChevronRight, ClipboardList, Gift, House, LogOut, Menu, RotateCw, UserRound, X } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
@@ -12,7 +12,7 @@ import { DraftsProvider } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
 import { forgetCustomerPush, PushProvider } from '@/customer/lib/push'
-import { useCatalog, useMe, useOffers, useUnreadCount } from '@/customer/lib/queries'
+import { useCatalog, useMe, useOffers, useReferral, useUnreadCount } from '@/customer/lib/queries'
 import { RealtimeProvider } from '@/customer/lib/realtime'
 import { BazarTypeProvider, useBazarType } from './bazar-type'
 import { DeveloperCredit } from './developer-credit'
@@ -78,6 +78,10 @@ function Frame({ children }: { children: React.ReactNode }) {
   const user = useMe().data!
   const unread = useUnreadCount().data?.count ?? 0
   const offerCount = useOffers().data?.length ?? 0
+  const referral = useReferral().data
+  const freeDeliveries = referral?.freeDeliveries.available ?? 0
+  // With the program off, the menu keeps it only for someone who still has a free delivery.
+  const showRefer = !!referral && (referral.program.enabled || freeDeliveries > 0)
   const [menuOpen, setMenuOpen] = useState(false)
   const { ask } = useBazarType()
 
@@ -100,7 +104,9 @@ function Frame({ children }: { children: React.ReactNode }) {
           ? t('নোটিফিকেশন', 'Notifications')
           : isActive(paths.offers)
             ? t('আজকের অফার', "Today's offers")
-            : t('প্রোফাইল', 'Profile')
+            : isActive(paths.refer)
+              ? t('রেফার করুন', 'Refer & share')
+              : t('প্রোফাইল', 'Profile')
   const go = (path: string) => {
     setMenuOpen(false)
     router.push(path)
@@ -178,6 +184,19 @@ function Frame({ children }: { children: React.ReactNode }) {
             <span>{t('আজকের অফার', "Today's offers")}</span>
             {offerCount > 0 && <span className="nav-count">{digits(offerCount)}</span>}
           </button>
+          {showRefer && (
+            <button className={`nav-item tone-violet ${isActive(paths.refer) ? 'active' : ''}`} onClick={() => go(paths.refer)}>
+              <i className="menu-tile">
+                <Gift size={18} />
+              </i>
+              <span>{t('রেফার করুন', 'Refer & share')}</span>
+              {freeDeliveries > 0 && (
+                <span className="nav-count" aria-label={t(`${digits(freeDeliveries)}টি ফ্রি ডেলিভারি আছে`, `${freeDeliveries} free deliveries ready`)}>
+                  {digits(freeDeliveries)}
+                </span>
+              )}
+            </button>
+          )}
           <p className="nav-label account-label">{t('অ্যাকাউন্ট', 'ACCOUNT')}</p>
           <button className={`nav-item tone-blue ${isActive(paths.orders) ? 'active' : ''}`} onClick={() => go(paths.orders)}>
             <i className="menu-tile">

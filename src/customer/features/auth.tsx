@@ -10,13 +10,14 @@ import {
   type MessageCode,
   MOBILE_PATTERN,
   normalizeMobile,
+  normalizeReferralCode,
   SERVICE_IDS,
   SERVICE_LABELS,
   signupSchema,
   validateForm,
 } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Eye, EyeOff, Headset, House, LockKeyhole, LogIn, Phone, UserPlus, UserRound } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, Gift, Headset, House, LockKeyhole, LogIn, Phone, UserPlus, UserRound } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -28,7 +29,7 @@ import { AppName, BrandText, ContactDock, Field, FormError, LangToggle, Logo } f
 import { api } from '@/customer/lib/api'
 import { useLang } from '@/customer/lib/i18n'
 import { webPaths as paths } from '@/customer/lib/paths'
-import { errorCode, queryKeys, useCatalog } from '@/customer/lib/queries'
+import { errorCode, queryKeys, useCatalog, useReferralCheck } from '@/customer/lib/queries'
 
 /**
  * The signed-out frame (/login, /signup): the painting of a delivery at the door, the form and the caption. On a wide
@@ -94,27 +95,48 @@ const safeNext = () => {
   return next && next.startsWith('/') && !next.startsWith('//') && next !== paths.login && next !== paths.signup ? next : paths.home
 }
 
-/** `fontClass` carries the public pages' fonts (src/app/fonts.ts). */
-export function AuthScreen({ mode, fontClass = '' }: { mode: 'login' | 'signup'; fontClass?: string }) {
+/** The optional code of the friend who invited them; a whole code is checked at once and names that friend. */
+function ReferralCodeField({ value, onChange, invalid }: { value: string; onChange: (event: React.ChangeEvent<HTMLInputElement>) => void; invalid: boolean }) {
+  const { t } = useLang()
+  const check = useReferralCheck(value).data
+  return (
+    <div className="auth-referral">
+      <Field label={t('রেফার কোড (থাকলে)', 'Referral code (if you have one)')}>
+        <div className="input-wrap">
+          <Gift size={17} />
+          <input value={value} onChange={onChange} placeholder="K7M2QP" maxLength={120} autoCapitalize="characters" autoComplete="off" spellCheck={false} aria-invalid={invalid || check?.valid === false} />
+        </div>
+      </Field>
+      <p role="status" className={check?.valid ? 'valid' : undefined}>
+        {check && (check.valid ? t(`✓ ${check.name}-এর আমন্ত্রণ`, `✓ Invited by ${check.name}`) : t('এই কোডটি কারো নয়। মিলিয়ে দেখুন।', "This code isn't anyone's. Please check it."))}
+      </p>
+    </div>
+  )
+}
+
+/** `fontClass` carries the public pages' fonts (src/app/fonts.ts); `referralCode` is the code of the link that opened the page. */
+export function AuthScreen({ mode, fontClass = '', referralCode = '' }: { mode: 'login' | 'signup'; fontClass?: string; referralCode?: string }) {
   const { t, lang, setLang } = useLang()
   const router = useRouter()
   const queryClient = useQueryClient()
   const isSignup = mode === 'signup'
   // `address` is the signup's location, typed (signup needs it).
-  const [form, setForm] = useState({ name: '', mobile: '', address: '', password: '' })
+  const [form, setForm] = useState({ name: '', mobile: '', address: '', password: '', referralCode: normalizeReferralCode(referralCode).slice(0, 12) })
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<MessageCode | null>(null)
   const catalog = useCatalog().data
   const support = catalog?.support
   // The super admin's switch: off, the mobile number alone signs up and logs in.
   const passwordOn = catalog?.customerAuth.password ?? false
+  // The code box shows only while refer & share is on.
+  const referralOn = isSignup && (catalog?.referral.enabled ?? false)
   const priority = isSignup ? FORM_ERROR_PRIORITY.signup : FORM_ERROR_PRIORITY.login
 
   const submitMutation = useMutation({
     mutationFn: async () => {
       const password = passwordOn ? form.password : undefined
       if (isSignup) {
-        const check = validateForm(signupSchema, { name: form.name, mobile: form.mobile, password, location: { address: form.address }, lang }, priority)
+        const check = validateForm(signupSchema, { name: form.name, mobile: form.mobile, password, location: { address: form.address }, lang, referralCode: referralOn ? form.referralCode : undefined }, priority)
         if (!check.success) throw check.code
         return api.auth.signup(check.data)
       }
@@ -218,6 +240,7 @@ export function AuthScreen({ mode, fontClass = '' }: { mode: 'login' | 'signup';
             </div>
           </Field>
         )}
+        {referralOn && <ReferralCodeField {...bind('referralCode')} invalid={error === 'referral.invalid'} />}
         <FormError code={error} />
         <button type="submit" className="primary-button wide" disabled={submitMutation.isPending}>
           {isSignup ? <UserPlus size={17} /> : <LogIn size={17} />}
@@ -234,7 +257,7 @@ export function AuthScreen({ mode, fontClass = '' }: { mode: 'login' | 'signup';
         )}
         <p className="switch-auth">
           <BrandText text={isSignup ? t('আগে থেকেই অ্যাকাউন্ট আছে?', 'Already have an account?') : t('নতুন গ্রাহক?', `New to ${APP_NAME.en}?`)} />{' '}
-          <Link className="link-button" href={isSignup ? paths.login : paths.signup}>
+          <Link className="link-button" href={`${isSignup ? paths.login : paths.signup}${form.referralCode ? `?ref=${encodeURIComponent(form.referralCode)}` : ''}`}>
             {isSignup ? t('লগইন', 'Login') : t('সাইন আপ', 'Sign up')}
           </Link>
         </p>

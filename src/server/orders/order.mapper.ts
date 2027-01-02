@@ -14,6 +14,7 @@ export const orderInclude = {
   parcel: true,
   uploads: { orderBy: { createdAt: 'asc' } },
   events: { orderBy: { createdAt: 'asc' }, include: { admin: { select: { name: true } } } },
+  freeDelivery: { select: { id: true } },
 } satisfies Prisma.OrderInclude
 
 export type OrderWithUser = Prisma.OrderGetPayload<{ include: typeof summaryInclude }>
@@ -54,6 +55,8 @@ export function toOrderDetail(order: OrderWithRelations, withCustomer = false): 
     itemsTotal: order.itemsTotal,
     serviceFee: order.serviceFee,
     deliveryFee: order.deliveryFee,
+    deliveryDiscount: order.deliveryDiscount,
+    freeDelivery: order.freeDelivery !== null,
     items: order.items.map(item => ({
       id: item.id,
       position: item.position,

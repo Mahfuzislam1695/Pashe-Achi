@@ -28,6 +28,7 @@ class ServiceFrame extends ConsumerWidget {
         ref.invalidate(catalogProvider);
         ref.invalidate(offersProvider);
         ref.invalidate(lpgProductsProvider);
+        ref.invalidate(referralProvider);
         try {
           await ref.read(catalogProvider.future);
         } catch (_) {
@@ -135,10 +136,23 @@ class SendOrderButton extends ConsumerWidget {
 Future<void> afterOrderPlaced(BuildContext context, WidgetRef ref) async {
   final l = ref.read(l10nProvider);
   ref.invalidate(ordersProvider);
+  // The order may have used a free delivery, and a friend's code can't be added any more.
+  ref.invalidate(referralProvider);
   final messenger = ScaffoldMessenger.of(context);
   messenger.showSnackBar(SnackBar(content: Text(l.t('অর্ডার পাঠানো হয়েছে।', 'Order sent.'))));
   context.push('/orders');
   await ref.read(pushProvider).offerAfterOrder();
+}
+
+/// The server refused an order whose bill had the delivery free (free_delivery.unavailable: another order
+/// used it, or it expired). The button stays busy until the new bill is there, so nobody sends the old one again.
+Future<void> reloadFreeDeliveries(WidgetRef ref) async {
+  ref.invalidate(referralProvider);
+  try {
+    await ref.read(referralProvider.future);
+  } catch (_) {
+    // The message still says what happened; pulling down tries again.
+  }
 }
 
 /// The code a failed send shows, in the form's order.

@@ -3,7 +3,7 @@
 import { calcShifting, createShiftingOrderSchema, FORM_ERROR_PRIORITY, type MessageCode, type ScheduleInput, toAmount, validateForm } from '@/shared'
 import { useState } from 'react'
 
-import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
+import { AddressField, fromMyLocation } from '@/customer/components/address-field'
 import { ServiceBanner } from '@/customer/components/banner'
 import { DeliveryHoursNotice, DeliverySchedule, EMPTY_SCHEDULE } from '@/customer/components/delivery-schedule'
 import { BillSummary, ConfirmButton, Field, QuoteNotice, ServiceCard } from '@/customer/components/ui'
@@ -13,8 +13,8 @@ import { useLang } from '@/customer/lib/i18n'
 import { errorCode, usePlaceOrder, useSession } from '@/customer/lib/queries'
 
 type ShiftingDraft = {
-  loading: AddressValue
-  unloading: AddressValue
+  loading: string
+  unloading: string
   schedule: ScheduleInput
   vehicleId: string
   labourers: string
@@ -46,7 +46,7 @@ export function ShiftingScreen() {
   const { pricing, vehicles } = catalog
   const [draft, setDraft] = useDraft<ShiftingDraft>('shifting', () => ({
     loading: fromMyLocation(user.location),
-    unloading: null,
+    unloading: '',
     schedule: EMPTY_SCHEDULE,
     vehicleId: vehicles[0]?.id ?? '',
     labourers: '1',
@@ -68,10 +68,8 @@ export function ShiftingScreen() {
   const check = validateForm(
     createShiftingOrderSchema,
     {
-      loadingArea: addressText(draft.loading),
-      unloadingArea: addressText(draft.unloading),
-      loadingPin: addressPin(draft.loading),
-      unloadingPin: addressPin(draft.unloading),
+      loadingArea: draft.loading,
+      unloadingArea: draft.unloading,
       schedule: draft.schedule,
       vehicleId: vehicle?.id ?? '',
       labourers: toAmount(draft.labourers),
@@ -87,7 +85,7 @@ export function ShiftingScreen() {
     if (!check.success) return setShowError(true)
     placeOrder.mutate(check.data, {
       onSuccess: () => {
-        setDraft(current => ({ ...current, loading: fromMyLocation(user.location), unloading: null, schedule: EMPTY_SCHEDULE }))
+        setDraft(current => ({ ...current, loading: fromMyLocation(user.location), unloading: '', schedule: EMPTY_SCHEDULE }))
         setShowError(false)
       },
     })

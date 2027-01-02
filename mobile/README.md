@@ -111,7 +111,7 @@ Without the key, the cloud builds are marked UNSIGNED and are for testing only. 
 
 What the app already does for Play's rules:
 - Targets Android 16 (API 36), with 16 KB memory pages supported.
-- Asks for location only when the customer taps "Current location" on the map pin page, in the foreground. Addresses are typed; the pin is optional.
+- Never asks for the phone's location: addresses are typed, and there is no map (since 1.0.8).
 - Picks photos with the system photo picker, so it has no storage or media permission.
 - Asks for notifications when they are useful (after the first order), never at launch.
 - Has no advertising ID and no ads.
@@ -122,7 +122,7 @@ What the app already does for Play's rules:
 
 The project is set up for iOS:
 - bundle id `com.kingfisherbd24.app`, iOS 15 or newer
-- location, camera and photo reasons, in English and Bangla
+- camera and photo reasons, in English and Bangla
 - push entitlement and background notifications
 
 Building and publishing needs a Mac with Xcode and an Apple Developer account ($99 a year):
@@ -134,7 +134,7 @@ Building and publishing needs a Mac with Xcode and an Apple Developer account ($
 
 ## Before each release: a check on a phone
 
-1. **Sign in.** Install the APK, sign up with a new number (type the location: no map, no location prompt), and log out and back in. In Profile → আমার লোকেশন, add a map pin with "Current location", save, then remove it and save again.
+1. **Sign in.** Install the APK, sign up with a new number (type the location: no location prompt), and log out and back in. In Profile → আমার লোকেশন, change the address, save, and check an order form starts with it.
 2. **Place one order per service:**
    - Fresh market with two lines
    - House shifting with a vehicle and counts
@@ -143,4 +143,5 @@ Building and publishing needs a Mac with Xcode and an Apple Developer account ($
 3. **Answer a price.** In the admin panel, send a price for the bazar order. The phone should pop up "price ready". Tap the popup: the order opens with the price card. Confirm it.
 4. **Switch language.** Bangla ↔ English from the top bar: the screens, the date picker and new notifications follow it.
 5. **Notifications.** On the Notifications screen, turn popups off and back on.
-6. **Delete account.** With no running orders: Profile → Delete account. The app returns to the welcome screen with "Your account has been deleted."
+6. **Refer & share.** From the menu, copy and share the code. Sign up with it on another phone (the box under the location says whose code it is): the friend shows on the list as waiting. With a free delivery from the admin panel's customer page, a parcel order's bill shows the charge struck through.
+7. **Delete account.** With no running orders: Profile → Delete account. The app returns to the welcome screen with "Your account has been deleted."

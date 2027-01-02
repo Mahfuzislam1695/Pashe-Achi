@@ -218,7 +218,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
   }
 }
 
-/// আমার লোকেশন: the one location orders start from, typed, with an optional map pin.
+/// আমার লোকেশন: the one location orders start from, typed.
 class _MyLocation extends ConsumerStatefulWidget {
   const _MyLocation({required this.customer});
 
@@ -276,13 +276,6 @@ class _MyLocationState extends ConsumerState<_MyLocation> {
                     children: [
                       if (location.details.isNotEmpty) Text(location.details, style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.ink)),
                       Text(location.address, style: const TextStyle(fontSize: 13, color: Kf.ink2, height: 1.45)),
-                      if (location.pin case final pin?)
-                        TextButton.icon(
-                          style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 36)),
-                          onPressed: () => openLink(pin.mapLink),
-                          icon: const Icon(LucideIcons.externalLink, size: 13),
-                          label: Text(l.t('ম্যাপে দেখুন', 'Open map')),
-                        ),
                     ],
                   ),
                 ),

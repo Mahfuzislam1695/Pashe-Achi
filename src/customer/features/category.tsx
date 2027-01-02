@@ -1,7 +1,7 @@
 'use client'
 
 import { isApiError } from '@/api-client'
-import { orderServiceLabel, pickVariant, unpriced } from '@/shared'
+import { orderServiceLabel, pickVariant, wholesalePriced } from '@/shared'
 import { ArrowLeft, Check, ChevronRight, Plus, Search, ShoppingBasket } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
@@ -22,8 +22,8 @@ const FILTER_FROM = 7
  * under the tile on /admin/products, each added to (or taken off) the bazar list with its usual
  * quantity, and the way to the list. A product with varieties lists them with their prices (owner's
  * request: show the varieties); the chosen one goes on the list, and choosing another while it is on
- * the list changes that row. For the পাইকারি list only what is also sold so shows, without prices (they
- * are retail ones); once the customer has chosen পাইকারি or খুচরা, the head says which, since Home opens
+ * the list changes that row. For the পাইকারি list only what is also sold so shows, at its পাইকারি
+ * prices; once the customer has chosen পাইকারি or খুচরা, the head says which, since Home opens
  * this page from both of its bazar sections. Opened before that it shows the খুচরা products, so adding one
  * chooses খুচরা. Staff still price the list; the customer can write anything else on it.
  * The bar replaces the Chat/Call dock here.
@@ -79,7 +79,7 @@ export function CategoryScreen({ id }: { id: string }) {
           <h1 id="category-title">{text(category.name)}</h1>
           <small>
             {wholesale
-              ? t(`${digits(products.length)} টি পণ্য · যোগ করলে পাইকারি লিস্টে যাবে, দাম আমরা জানাব`, `${products.length} items · added ones go on your wholesale list, we send the price`)
+              ? t(`${digits(products.length)} টি পণ্য · যোগ করলে পাইকারি লিস্টে যাবে`, `${products.length} items · added ones go on your wholesale list`)
               : t(`${digits(products.length)} টি পণ্য · যোগ করলে বাজারের লিস্টে যাবে`, `${products.length} items · added ones go on your bazar list`)}
           </small>
         </div>
@@ -99,12 +99,14 @@ export function CategoryScreen({ id }: { id: string }) {
         {shown.map(product => {
           const name = text(product.name)
           const added = picks.has(name)
-          const varieties = varietiesOf(product)
+          // The prices of this list; what goes on it is the product as it came.
+          const priced = wholesale ? wholesalePriced(product) : product
+          const varieties = varietiesOf(priced)
           // On the list, its row's variety (priced as the form prices it); else this card's choice.
           const variety = (added ? picks.variety(name) : undefined) ?? chosen[product.id] ?? product.variants[0]?.variety ?? ''
           const checked = varieties.length ? pickVariant(varieties, variety) : null
           const choose = (value: string) => (added ? picks.setVariety(name, value) : setChosen(current => ({ ...current, [product.id]: value })))
-          const details = !varieties.length ? productDetails(wholesale ? unpriced(product) : product) : product.quantity && !wholesale ? t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`) : ''
+          const details = !varieties.length ? productDetails(priced) : product.quantity ? t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`) : ''
           const onList = checked ? t(`লিস্টে আছে · ${varietyLabel(checked.variety, t)}`, `On the list · ${varietyLabel(checked.variety, t)}`) : t('লিস্টে আছে', 'On the list')
           return (
             <li key={product.id} className={`category-item ${added ? 'added' : ''}`}>
@@ -119,7 +121,7 @@ export function CategoryScreen({ id }: { id: string }) {
                       <label key={index} className={on ? 'on' : undefined}>
                         <input type="radio" name={`variety-${product.id}`} checked={on} onChange={() => choose(variant.variety ?? '')} />
                         <span>{varietyLabel(variant.variety, t)}</span>
-                        {!wholesale && <b>{varietyPrice(variant, t)}</b>}
+                        <b>{varietyPrice(variant, t)}</b>
                       </label>
                     )
                   })}

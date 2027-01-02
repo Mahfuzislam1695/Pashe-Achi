@@ -90,6 +90,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   void _refresh() {
     ref.invalidate(orderProvider(widget.id));
     ref.invalidate(ordersProvider);
+    // Cancelling gives a free delivery back.
+    ref.invalidate(referralProvider);
   }
 
   @override
@@ -171,16 +173,17 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   List<BillLine> _lines(L10n l, OrderDetail order, {required bool awaiting}) {
     final goods = awaiting ? BillLine('', pending: l.t('দাম আসছে', 'Price coming')) : BillLine('', amount: order.itemsTotal);
     BillLine named(BillLine line, String label) => BillLine(label, amount: line.amount, pending: line.pending);
+    BillLine delivery(String label) => BillLine(label, amount: order.deliveryCharge, discount: order.deliveryDiscount);
     return switch (order.service) {
       ServiceId.bazar => [
         named(goods, l.t('সর্বমোট বাজারের দাম', 'Total bazar cost')),
         BillLine(l.t('বাজার ক্রয় বাবদ মজুরী', 'Shopping fee'), amount: order.serviceFee),
-        BillLine(l.t('ডেলিভারী খরচ', 'Delivery charge'), amount: order.deliveryFee),
+        delivery(l.t('ডেলিভারী খরচ', 'Delivery charge')),
       ],
-      ServiceId.medicine => [named(goods, l.t('ঔষুধ মূল্য', 'Medicine cost')), BillLine(l.t('ডেলিভারী চার্জ', 'Delivery charge'), amount: order.deliveryFee)],
+      ServiceId.medicine => [named(goods, l.t('ঔষুধ মূল্য', 'Medicine cost')), delivery(l.t('ডেলিভারী চার্জ', 'Delivery charge'))],
       ServiceId.shifting => [named(goods, l.t('গাড়ী ভাড়া', 'Vehicle rent')), BillLine(l.t('লেবার ও ফ্লোর', 'Labour and floors'), amount: order.serviceFee)],
-      ServiceId.parcel => [BillLine(l.t('ডেলিভারী খরচ', 'Delivery charge'), amount: order.deliveryFee)],
-      ServiceId.lpg => [BillLine(l.t('LPG মূল্য', 'LPG cost'), amount: order.itemsTotal), BillLine(l.t('ডেলিভারী খরচ', 'Delivery charge'), amount: order.deliveryFee)],
+      ServiceId.parcel => [delivery(l.t('ডেলিভারী খরচ', 'Delivery charge'))],
+      ServiceId.lpg => [BillLine(l.t('LPG মূল্য', 'LPG cost'), amount: order.itemsTotal), delivery(l.t('ডেলিভারী খরচ', 'Delivery charge'))],
     };
   }
 
@@ -270,7 +273,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   Widget _details(L10n l, OrderDetail order) {
     final rows = <Widget>[];
-    void add(String label, String value, {GeoPoint? pin}) => rows.add(_DetailRow(label: label, value: value, pin: pin));
+    void add(String label, String value) => rows.add(_DetailRow(label: label, value: value));
     // The delivery type comes first; an এখনই order shows "যত দ্রুত সম্ভব" in place of the time it was placed.
     final delivery = order.delivery;
     final when = delivery != null && delivery.asap ? l.text(asapLabel) : '${l.formatDate(order.scheduledDate)} · ${order.scheduledTime}';
@@ -279,12 +282,12 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       delivery == null ? when : '${l.text(delivery.name)} · $when',
     );
     if (order.placeName != null) add(l.t('প্রতিষ্ঠান', 'Shop / place'), order.placeName!);
-    if (order.address != null) add(l.t('ঠিকানা', 'Address'), order.address!, pin: order.addressPin);
+    if (order.address != null) add(l.t('ঠিকানা', 'Address'), order.address!);
     if (order.contactMobile.isNotEmpty) add(l.t('মোবা', 'Mobile'), order.contactMobile);
     final shifting = order.shifting;
     if (shifting != null) {
-      add('Loading Area', shifting.loadingArea, pin: shifting.loadingPin);
-      add('Unloading Area', shifting.unloadingArea, pin: shifting.unloadingPin);
+      add('Loading Area', shifting.loadingArea);
+      add('Unloading Area', shifting.unloadingArea);
       add(l.t('গাড়ী', 'Vehicle'), '${l.text(shifting.vehicleName)}${shifting.vehicleRate != null ? ' · ${l.taka(shifting.vehicleRate!)}' : ''}');
       add(l.t('লেবার', 'Labourers'), '${shifting.labourers}');
       add(l.t('ফ্লোর', 'Floors'), '${shifting.loadingFloor} → ${shifting.unloadingFloor}');
@@ -292,8 +295,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final parcel = order.parcel;
     if (parcel != null) {
       add(l.t('পণ্য', 'Product'), '${parcel.product}${parcel.weight != null ? ' · ${parcel.weight}' : ''}');
-      add(l.t('গ্রহণ', 'Pickup'), parcel.pickupAddress, pin: parcel.pickupPin);
-      add(l.t('পৌঁছানো', 'Drop-off'), parcel.dropoffAddress, pin: parcel.dropoffPin);
+      add(l.t('গ্রহণ', 'Pickup'), parcel.pickupAddress);
+      add(l.t('পৌঁছানো', 'Drop-off'), parcel.dropoffAddress);
       add(l.t('গ্রহীতা', 'Receiver'), parcel.receiverMobile);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
@@ -386,45 +389,21 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   }
 }
 
-class _DetailRow extends ConsumerWidget {
-  const _DetailRow({required this.label, required this.value, this.pin});
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
 
   final String label;
   final String value;
-  final GeoPoint? pin;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = ref.watch(l10nProvider);
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(width: 104, child: Text(label, style: const TextStyle(fontSize: 12.5, color: Kf.muted))),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(value.isEmpty ? '—' : value, style: const TextStyle(fontSize: 13.5, color: Kf.ink, height: 1.45)),
-                if (pin != null)
-                  InkWell(
-                    onTap: () => openLink(pin!.mapLink),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(LucideIcons.mapPin, size: 13, color: Kf.blue),
-                          const SizedBox(width: 4),
-                          Text(l.t('ম্যাপ', 'Map'), style: const TextStyle(fontSize: 12.5, color: Kf.blue, fontWeight: FontWeight.w600)),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          Expanded(child: Text(value.isEmpty ? '—' : value, style: const TextStyle(fontSize: 13.5, color: Kf.ink, height: 1.45))),
         ],
       ),
     );

@@ -30,6 +30,7 @@ export function fcmMessage(
       type: row.type,
       ...(data.orderId ? { orderId: data.orderId } : {}),
       ...(data.offerId ? { offerId: data.offerId } : {}),
+      ...(data.referral ? { referral: 'true' } : {}),
     },
     android: {
       priority: isOrder ? 'HIGH' : 'NORMAL',

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,7 @@ import '../../core/format.dart';
 import '../../core/i18n.dart';
 import '../../core/messages.dart';
 import '../../core/models.dart';
+import '../../core/referral.dart';
 import '../../core/session.dart';
 import '../../core/validation.dart';
 import '../../ui/theme.dart';
@@ -212,10 +215,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final _mobile = TextEditingController();
   final _password = TextEditingController();
   final _address = TextEditingController();
+  final _code = TextEditingController();
   final _mobileFocus = FocusNode();
   bool _showPassword = false;
   bool _busy = false;
   String? _error;
+
+  /// Whose the friend's code in the box is, asked after a pause in typing; null while that isn't known.
+  ReferralCheck? _codeCheck;
+  Timer? _codeWait;
 
   @override
   void initState() {
@@ -237,6 +245,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     _mobile.dispose();
     _password.dispose();
     _address.dispose();
+    _code.dispose();
+    _codeWait?.cancel();
     _mobileFocus.dispose();
     super.dispose();
   }
@@ -245,10 +255,27 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (_error != null) setState(() => _error = null);
   }
 
-  Future<void> _submit(bool passwordOn) async {
+  void _codeChanged(String value) {
+    _changed();
+    _codeWait?.cancel();
+    if (_codeCheck != null) setState(() => _codeCheck = null);
+    final code = normalizeReferralCode(value);
+    if (!isReferralCode(code)) return;
+    _codeWait = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final check = await ref.read(apiProvider).checkReferral(code);
+        if (mounted && normalizeReferralCode(_code.text) == code) setState(() => _codeCheck = check);
+      } catch (_) {
+        // Only a courtesy: signing up checks the code itself.
+      }
+    });
+  }
+
+  Future<void> _submit({required bool passwordOn, required bool codeOn}) async {
     final password = passwordOn ? _password.text : null;
+    final referralCode = codeOn ? _code.text : '';
     final check = widget.signup
-        ? validateSignup(name: _name.text, mobile: _mobile.text, location: _address.text, password: password, passwordOn: passwordOn)
+        ? validateSignup(name: _name.text, mobile: _mobile.text, location: _address.text, password: password, passwordOn: passwordOn, referralCode: referralCode)
         : validateLogin(mobile: _mobile.text, password: password, passwordOn: passwordOn);
     if (check != null) return setState(() => _error = check);
     setState(() {
@@ -258,7 +285,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final session = ref.read(sessionProvider.notifier);
     try {
       if (widget.signup) {
-        await session.signup(name: _name.text.trim(), mobile: normalizeMobile(_mobile.text), location: Place(address: _address.text.trim()), password: password);
+        await session.signup(
+          name: _name.text.trim(),
+          mobile: normalizeMobile(_mobile.text),
+          location: Place(address: _address.text.trim()),
+          password: password,
+          referralCode: referralCode.trim().isEmpty ? null : normalizeReferralCode(referralCode),
+        );
       } else {
         await session.login(mobile: normalizeMobile(_mobile.text), password: password);
       }
@@ -276,6 +309,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final catalog = ref.watch(catalogProvider).value;
     final passwordOn = catalog?.passwordOn ?? false;
     final signup = widget.signup;
+    final codeOn = signup && (catalog?.referral.enabled ?? false);
+    void submit() => _submit(passwordOn: passwordOn, codeOn: codeOn);
 
     return Scaffold(
       backgroundColor: Kf.surface,
@@ -345,7 +380,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               maxLength: 16,
                               // Digits (Latin or Bangla), +, spaces and dashes; +880 and the rest are normalised.
                               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9০-৯+\s-]'))],
-                              onSubmitted: (_) => passwordOn || signup ? null : _submit(passwordOn),
+                              onSubmitted: (_) => passwordOn || signup ? null : submit(),
                               decoration: const InputDecoration(hintText: '01XXXXXXXXX', prefixIcon: Icon(LucideIcons.phone, size: 17), counterText: ''),
                             ),
                           ),
@@ -358,9 +393,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 controller: _address,
                                 onChanged: (_) => _changed(),
                                 maxLength: 300,
-                                textInputAction: passwordOn ? TextInputAction.next : TextInputAction.done,
+                                textInputAction: passwordOn || codeOn ? TextInputAction.next : TextInputAction.done,
                                 autofillHints: const [AutofillHints.fullStreetAddress],
-                                onSubmitted: (_) => passwordOn ? null : _submit(passwordOn),
+                                onSubmitted: (_) => passwordOn || codeOn ? null : submit(),
                                 decoration: InputDecoration(
                                   hintText: l.t('যেমন: বাসা ১২, রোড ৫, মিরপুর ১০, ঢাকা', 'e.g. House 12, Road 5, Mirpur 10, Dhaka'),
                                   prefixIcon: const Icon(LucideIcons.house, size: 17),
@@ -377,8 +412,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 controller: _password,
                                 onChanged: (_) => _changed(),
                                 obscureText: !_showPassword,
+                                textInputAction: codeOn ? TextInputAction.next : TextInputAction.done,
                                 autofillHints: [signup ? AutofillHints.newPassword : AutofillHints.password],
-                                onSubmitted: (_) => _submit(passwordOn),
+                                onSubmitted: (_) => codeOn ? null : submit(),
                                 decoration: InputDecoration(
                                   hintText: l.t('পাসওয়ার্ড দিন', 'Enter password'),
                                   prefixIcon: const Icon(LucideIcons.lockKeyhole, size: 17),
@@ -391,13 +427,43 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               ),
                             ),
                           ],
+                          if (codeOn) ...[
+                            const SizedBox(height: 14),
+                            LabeledField(
+                              label: l.t('রেফার কোড (থাকলে)', 'Referral code (if you have one)'),
+                              child: TextField(
+                                controller: _code,
+                                onChanged: _codeChanged,
+                                // Room for a pasted link, which the code is read out of.
+                                maxLength: 120,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                textCapitalization: TextCapitalization.characters,
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => submit(),
+                                decoration: const InputDecoration(hintText: 'K7M2QP', prefixIcon: Icon(LucideIcons.gift, size: 17), counterText: ''),
+                              ),
+                            ),
+                            if (_codeCheck case final check?) ...[
+                              const SizedBox(height: 6),
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  check.valid
+                                      ? l.t('✓ ${check.name}-এর আমন্ত্রণ', '✓ Invited by ${check.name}')
+                                      : l.t('এই কোডটি কারো নয়। মিলিয়ে দেখুন।', "This code isn't anyone's. Please check it."),
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: check.valid ? Kf.greenInk : Kf.dangerInk),
+                                ),
+                              ),
+                            ],
+                          ],
                           const SizedBox(height: 16),
                           if (_error != null) ...[FormErrorBox(code: _error), const SizedBox(height: 12)],
                           PrimaryButton(
                             label: signup ? l.t('সাইন আপ', 'Sign up') : l.t('লগইন', 'Login'),
                             icon: signup ? LucideIcons.userPlus : LucideIcons.logIn,
                             busy: _busy,
-                            onPressed: () => _submit(passwordOn),
+                            onPressed: submit,
                           ),
                           if (signup) ...[
                             const SizedBox(height: 12),

@@ -1,6 +1,6 @@
 'use client'
 
-import { APP_DOWNLOADS, APP_LOGO_LARGE, APP_NAME, APP_TAGLINE, describeDeliveryHours, HEAD_OFFICE, ORDER_STATUS_LABELS, SERVICE_IDS, SERVICE_LABELS, type ServiceId } from '@/shared'
+import { APP_DOWNLOADS, APP_LOGO_LARGE, APP_NAME, APP_TAGLINE, describeDeliveryHours, HEAD_OFFICE, ORDER_STATUS_LABELS, QUALIFY_EVENT_LABELS, SERVICE_IDS, SERVICE_LABELS, type ServiceId } from '@/shared'
 import { BadgeCheck, BellRing, ChevronDown, Clock, Download, Headset, Languages, LogIn, MapPin, Menu, MessageCircle, Phone, ReceiptText, Smartphone, UserPlus, X } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -14,6 +14,7 @@ import { useLang } from '@/customer/lib/i18n'
 import { webPaths as paths } from '@/customer/lib/paths'
 import { useCatalog, useOffers } from '@/customer/lib/queries'
 import { OfferCard } from './offers'
+import { useReferralWords } from './refer'
 
 const SECTIONS = ['offers', 'services', 'how', 'pricing', 'app', 'faq'] as const
 
@@ -467,7 +468,7 @@ function Steps() {
   const { t } = useLang()
   const steps: [string, string][] = [
     [t('সেবা বেছে নিন', 'Choose a service'), t('বাজার, বাসা বদল, ঔষুধ, পার্সেল বা LPG — যেটা দরকার।', 'Bazar, shifting, medicine, a parcel or LPG: whatever you need.')],
-    [t('লিস্ট বা তথ্য দিন', 'Fill in your list'), t('ম্যাপে ঠিকানা, সময় আর লিস্ট দিন।', 'Pick the address on the map, then add the time and your list.')],
+    [t('লিস্ট বা তথ্য দিন', 'Fill in your list'), t('ঠিকানা, সময় আর লিস্ট লিখুন।', 'Type the address, the time and your list.')],
     [
       t('দাম জেনে কনফার্ম করুন', 'Get the price, then confirm'),
       t(
@@ -513,8 +514,8 @@ function AppSection() {
             </li>
             <li>
               <Smartphone size={22} />
-              <strong>{t('ম্যাপে ঠিকানা, এক ট্যাপে কল', 'Map addresses, one-tap call')}</strong>
-              <span>{t('ঠিকানা ম্যাপ থেকে বসান, আর Chat বা Call চাপলেই আমাদের পাবেন।', 'Pick every address on the map, and reach us with Chat or Call.')}</span>
+              <strong>{t('ঠিকানা একবার, এক ট্যাপে কল', 'Type your address once, one-tap call')}</strong>
+              <span>{t('একবার লিখে রাখলে অর্ডারে আগে থেকেই বসে, আর Chat বা Call চাপলেই আমাদের পাবেন।', 'Save it once and your orders start with it; reach us with Chat or Call.')}</span>
             </li>
             <li>
               <Languages size={22} />
@@ -654,7 +655,9 @@ function SupportCard() {
 
 /** Common questions. The answers only state rules the app enforces. */
 function Faq() {
-  const { t } = useLang()
+  const { t, text } = useLang()
+  const program = useCatalog().data?.referral
+  const words = useReferralWords()
   const items: [string, string][] = [
     [
       t('কীভাবে অর্ডার করব?', 'How do I place an order?'),
@@ -695,6 +698,17 @@ function Faq() {
         'Order history shows the status of every order, and you get a notification at each change.',
       ),
     ],
+    ...(program?.enabled
+      ? [
+          [
+            t('বন্ধুকে আনলে কী পাব?', 'What do I get for bringing friends?'),
+            t(
+              `${words.headline(program)}। অ্যাকাউন্টের “রেফার করুন” থেকে আপনার কোড পাঠান; ${program.qualifyOn === 'signup' ? 'বন্ধু সাইন আপ করলেই' : `বন্ধুর ${text(QUALIFY_EVENT_LABELS[program.qualifyOn])}`} গোনা হবে। ফ্রি ডেলিভারি পরের অর্ডারে নিজে থেকেই ব্যবহার হয়।`,
+              `${words.headline(program)}. Send your code from “Refer & share” in your account; a friend counts ${text(QUALIFY_EVENT_LABELS[program.qualifyOn]).toLowerCase()}. Your next order uses a free delivery by itself.`,
+            ),
+          ] satisfies [string, string],
+        ]
+      : []),
   ]
   return (
     <div className="lp-faq">

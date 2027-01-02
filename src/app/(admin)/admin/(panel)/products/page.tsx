@@ -32,9 +32,9 @@ import { queryKeys, useCurrentAdmin, useProductCategories, useProducts, useProdu
 import { pick, useUrlFilters } from '@/admin/lib/url-state'
 import { cn, errorCode } from '@/admin/lib/utils'
 
-/** One variety (LPG: size) row of the form; `price` '' leaves a bazar variety for staff to price in each order, and `cylinderPrice` '' (LPG gas) means no new cylinder of the size is sold. */
-type VariantDraft = { variety: string; price: string; cylinderPrice: string }
-const EMPTY_VARIANT: VariantDraft = { variety: '', price: '', cylinderPrice: '' }
+/** One variety (LPG: size) row of the form; `price` or `wholesalePrice` (পাইকারি) '' leaves a bazar variety for staff to price in each such order, and `cylinderPrice` '' (LPG gas) means no new cylinder of the size is sold. */
+type VariantDraft = { variety: string; price: string; wholesalePrice: string; cylinderPrice: string }
+const EMPTY_VARIANT: VariantDraft = { variety: '', price: '', wholesalePrice: '', cylinderPrice: '' }
 
 type Draft = {
   service: ListService
@@ -80,7 +80,9 @@ const draftOf = (product: AdminProductDto): Draft => ({
   company: product.company ?? '',
   category: product.category ?? '',
   keywords: product.keywords ?? '',
-  variants: product.variants.length ? product.variants.map(variant => ({ variety: variant.variety ?? '', price: String(variant.price ?? ''), cylinderPrice: String(variant.cylinderPrice ?? '') })) : [EMPTY_VARIANT],
+  variants: product.variants.length
+    ? product.variants.map(variant => ({ variety: variant.variety ?? '', price: String(variant.price ?? ''), wholesalePrice: String(variant.wholesalePrice ?? ''), cylinderPrice: String(variant.cylinderPrice ?? '') }))
+    : [EMPTY_VARIANT],
   lpgKind: product.lpgKind ?? 'GAS',
   homeCategoryId: product.homeCategoryId ?? '',
   wholesale: product.wholesale,
@@ -90,11 +92,19 @@ const draftOf = (product: AdminProductDto): Draft => ({
 
 const amountOf = (text: string) => (text.trim() === '' ? null : toAmount(text))
 
-/** The variety rows with something in them; an empty price is null (staff price that variety in each order). Only an LPG gas has new cylinders. */
+/**
+ * The variety rows with something in them; an empty price is null (staff price that variety in each order).
+ * Only bazar has পাইকারি prices, kept while the product is খুচরা only, and only an LPG gas has new cylinders.
+ */
 const variantsOf = (draft: Draft) =>
   draft.variants
-    .map(variant => ({ variety: variant.variety, price: amountOf(variant.price), ...(draft.service === 'lpg' && draft.lpgKind === 'GAS' ? { cylinderPrice: amountOf(variant.cylinderPrice) } : {}) }))
-    .filter(variant => variant.variety.trim() || variant.price !== null || variant.cylinderPrice)
+    .map(variant => ({
+      variety: variant.variety,
+      price: amountOf(variant.price),
+      wholesalePrice: draft.service === 'bazar' ? amountOf(variant.wholesalePrice) : null,
+      cylinderPrice: draft.service === 'lpg' && draft.lpgKind === 'GAS' ? amountOf(variant.cylinderPrice) : null,
+    }))
+    .filter(variant => variant.variety.trim() || variant.price !== null || variant.wholesalePrice !== null || variant.cylinderPrice)
 
 /** The boxes a service's list has: bazar has varieties with prices, LPG a kind and sizes with prices, medicine a company and a category. */
 const bodyOf = (draft: Draft) => ({
@@ -113,8 +123,8 @@ const bodyOf = (draft: Draft) => ({
 /**
  * Products (পণ্য): what the bazar and medicine lists suggest as the customer types an item, and (bazar,
  * with a category) what a Home category's page lists, with an optional picture. A bazar product has
- * varieties, each with an optional price for its quantity: customers pick one, the দর box shows its
- * price times the amount, and the order line starts from it; staff still confirm every line in the
+ * varieties, each with an optional price for its quantity (and another পাইকারি, when it is sold so):
+ * customers pick one, the দর box shows its price times the amount, and the order line starts from it; staff still confirm every line in the
  * quote. LPG products are what the LPG form sells, billed at exactly these prices with no quote, so one
  * is only on while every size has a price; a gas company's size also has a new cylinder's, when it sells
  * one. Catalog's permissions cover them.
@@ -144,8 +154,8 @@ function Products() {
       <PageHeader
         title={t('পণ্য', 'Products')}
         subtitle={t(
-          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের সব পণ্য খুচরায় বিক্রি হয়; পাইকারিতে শুধু সেগুলো, যেগুলোর “পাইকারি” চালু করবেন। বাজারের পণ্যের প্রতিটি জাতের দর দেওয়া যায়: গ্রাহক জাত ও পরিমাণ বাছলে দর ঘরে মোট দাম দেখেন (২ কেজি নিলে দ্বিগুণ), আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়। LPG-র পণ্যগুলো LPG ফর্মে বিক্রি হয়, আর এখানকার দামই চূড়ান্ত বিল।',
-          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. Every bazar product is sold retail; wholesale sells only the ones you switch “Wholesale” on for. Each variety of a bazar product can have a price: when a customer picks the variety and quantity, their price box shows the total (twice for 2 kg), which starts that order’s price; each order is still priced from its page. LPG products are sold on the LPG form, and the prices here are the final bill.',
+          'গ্রাহক বাজার বা ঔষুধের লিস্টে লিখতে শুরু করলে এই পণ্যগুলো সাজেস্ট হয়। বাজারের পণ্যকে হোমের একটি ক্যাটাগরি (মাছ, মাংস …) দিলে সেই ক্যাটাগরির পাতায় ছবিসহ দেখা যায়। বাজারের সব পণ্য খুচরায় বিক্রি হয়; পাইকারিতে শুধু সেগুলো, যেগুলোর “পাইকারি” চালু করবেন। বাজারের পণ্যের প্রতিটি জাতের দর দেওয়া যায়, খুচরার একটি আর পাইকারির আলাদা একটি: গ্রাহক জাত ও পরিমাণ বাছলে দর ঘরে মোট দাম দেখেন (২ কেজি নিলে দ্বিগুণ), আর অর্ডারের দাম সেখান থেকে শুরু হয়; দাম আগের মতো অর্ডারের পাতা থেকে ঠিক করে পাঠানো হয়। LPG-র পণ্যগুলো LPG ফর্মে বিক্রি হয়, আর এখানকার দামই চূড়ান্ত বিল।',
+          'These are suggested as customers type in the bazar and medicine lists. A bazar product given a Home category (fish, meat …) shows on that category’s page, with its picture. Every bazar product is sold retail; wholesale sells only the ones you switch “Wholesale” on for. Each variety of a bazar product can have a retail price and a separate wholesale one: when a customer picks the variety and quantity, their price box shows the total (twice for 2 kg), which starts that order’s price; each order is still priced from its page. LPG products are sold on the LPG form, and the prices here are the final bill.',
         )}
         actions={
           editable && editing === null ? (
@@ -218,7 +228,7 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
       product.lpgKind && text(LPG_KIND_LABELS[product.lpgKind]),
       ...(product.service === 'medicine'
         ? [product.company, product.category]
-        : product.lpgKind === 'GAS'
+        : product.lpgKind === 'GAS' || product.wholesale
           ? []
           : product.variants.map(variant => [variant.variety, variant.price === null ? null : `৳${variant.price}`].filter(Boolean).join(' '))),
       // Off until it has prices: say what is missing.
@@ -325,6 +335,7 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
                       ))}
                     </ul>
                   )}
+                  {product.wholesale && <BothPrices product={product} />}
                 </Td>
                 <Td className="tabular-nums">{product.sortOrder}</Td>
                 <Td>{product.isActive ? <Badge tone="brand">{t('চালু', 'Shown')}</Badge> : <Badge>{t('বন্ধ', 'Hidden')}</Badge>}</Td>
@@ -376,6 +387,25 @@ function ProductList({ editable, onEdit, className }: { editable: boolean; onEdi
   )
 }
 
+/** A product sold both ways: each variety's খুচরা and পাইকারি price, or that staff have set no পাইকারি one. */
+function BothPrices({ product }: { product: AdminProductDto }) {
+  const { t } = useLang()
+  const noWholesale = <span className="text-warning-ink">{t('পাইকারি দর দেওয়া হয়নি', 'no wholesale price yet')}</span>
+  if (!product.variants.length) return <p className="mt-1 text-xs">{noWholesale}</p>
+  return (
+    <ul className="mt-1 grid gap-0.5 text-xs tabular-nums">
+      {product.variants.map((variant, index) => (
+        <li key={index}>
+          {variant.variety && <span className="font-semibold text-ink">{variant.variety} </span>}
+          {t('খুচরা', 'Retail')} {variant.price === null ? '—' : `৳${variant.price}`}
+          {' · '}
+          {variant.wholesalePrice ? `${t('পাইকারি', 'Wholesale')} ৳${variant.wholesalePrice}` : noWholesale}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** One tap puts a bazar product on sale পাইকারি too, or takes it off; খুচরা always has it. */
 function WholesaleToggle({ product, disabled, loading, onToggle }: { product: AdminProductDto; disabled: boolean; loading: boolean; onToggle: () => void }) {
   const { t } = useLang()
@@ -403,13 +433,15 @@ function WholesaleToggle({ product, disabled, loading, onToggle }: { product: Ad
 /**
  * জাত ও দর: a bazar product's varieties, each with its price for the product's quantity (রুই মাছ, 1
  * কেজি: পুকুরের 345, নদীর 480). The first is the one a customer's pick starts with; ↑ moves a variety
- * up. An empty price leaves that variety for staff to price in each order. LPG has সাইজ ও দাম instead:
+ * up. An empty price leaves that variety for staff to price in each order. A product also sold পাইকারি
+ * (`wholesale`) has two prices a variety, both for the same quantity. LPG has সাইজ ও দাম instead:
  * its sizes (12 kg, 35 kg), each at the exact price of one; a product without sizes has one unnamed row.
  * A gas company's size has two prices, the refill and a new cylinder with its gas.
  */
-function VariantRows({ variants, quantity, onChange, lpgKind }: { variants: VariantDraft[]; quantity: string; onChange: (variants: VariantDraft[]) => void; lpgKind?: LpgKind }) {
+function VariantRows({ variants, quantity, onChange, lpgKind, wholesale }: { variants: VariantDraft[]; quantity: string; onChange: (variants: VariantDraft[]) => void; lpgKind?: LpgKind | undefined; wholesale: boolean }) {
   const { t } = useLang()
   const gas = lpgKind === 'GAS'
+  const twoPrices = gas || wholesale
   // "প্রতি 1 কেজি" / "per 1 kg": what every price here is for.
   const per = lpgKind
     ? t('প্রতি পিস', 'for one')
@@ -426,10 +458,10 @@ function VariantRows({ variants, quantity, onChange, lpgKind }: { variants: Vari
       <legend className="mb-1.5 text-xs font-semibold text-muted">{lpgKind ? t('সাইজ ও দাম *', 'Sizes and prices *') : t('জাত ও দর', 'Varieties and prices')}</legend>
       {variants.map((variant, index) => (
         // Rows are edited in place, added at the end and moved by swapping, so the index is a fine key.
-        // A gas's two prices go under its size: the form is a narrow column.
-        <div key={index} className={cn('grid items-end gap-2', gas ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] not-first-of-type:mt-2' : 'grid-cols-[minmax(0,1fr)_7.5rem_auto_auto]')}>
+        // Two prices go under the variety or size: the form is a narrow column.
+        <div key={index} className={cn('grid items-end gap-2', twoPrices ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] not-first-of-type:mt-2' : 'grid-cols-[minmax(0,1fr)_7.5rem_auto_auto]')}>
           <Input
-            className={gas ? 'col-span-2' : undefined}
+            className={twoPrices ? 'col-span-2' : undefined}
             aria-label={`${t(noun.bn, noun.en)} ${index + 1}`}
             value={variant.variety}
             maxLength={80}
@@ -437,8 +469,8 @@ function VariantRows({ variants, quantity, onChange, lpgKind }: { variants: Vari
             placeholder={example(index)}
           />
           <PriceInput
-            caption={gas ? t('রিফিল', 'Refill') : undefined}
-            label={gas ? t(`সাইজ ${index + 1}-এর রিফিলের দাম`, `Size ${index + 1} refill price`) : t(`${noun.bn} ${index + 1}-এর দর (${per})`, `${noun.en} ${index + 1} price (${per})`)}
+            caption={gas ? t('রিফিল', 'Refill') : wholesale ? t('খুচরা', 'Retail') : undefined}
+            label={gas ? t(`সাইজ ${index + 1}-এর রিফিলের দাম`, `Size ${index + 1} refill price`) : wholesale ? t(`জাত ${index + 1}-এর খুচরা দর (${per})`, `Variety ${index + 1} retail price (${per})`) : t(`${noun.bn} ${index + 1}-এর দর (${per})`, `${noun.en} ${index + 1} price (${per})`)}
             value={variant.price}
             onChange={price => set(index, { price })}
             placeholder={gas ? '2135' : index === 0 && !lpgKind ? '345' : t('দর', 'Price')}
@@ -450,6 +482,15 @@ function VariantRows({ variants, quantity, onChange, lpgKind }: { variants: Vari
               value={variant.cylinderPrice}
               onChange={cylinderPrice => set(index, { cylinderPrice })}
               placeholder={t('নেই', 'None')}
+            />
+          )}
+          {wholesale && (
+            <PriceInput
+              caption={t('পাইকারি', 'Wholesale')}
+              label={t(`জাত ${index + 1}-এর পাইকারি দর (${per})`, `Variety ${index + 1} wholesale price (${per})`)}
+              value={variant.wholesalePrice}
+              onChange={wholesalePrice => set(index, { wholesalePrice })}
+              placeholder={index === 0 ? '300' : t('দর', 'Price')}
             />
           )}
           <Button size="icon" variant="ghost" aria-label={t(`${noun.bn} ${index + 1} ওপরে নিন`, `Move ${noun.en.toLowerCase()} ${index + 1} up`)} title={t('ওপরে নিন', 'Move up')} disabled={index === 0} onClick={() => moveUp(index)}>
@@ -488,10 +529,19 @@ function VariantRows({ variants, quantity, onChange, lpgKind }: { variants: Vari
             ]
               .filter(Boolean)
               .join(' ')
-          : t(
-          `দর ${per}। প্রথম জাতটি আগে বাছাই থাকে, গ্রাহক অন্যটি বেছে নিতে পারেন। দর খালি রাখলে সেই জাতের দাম অর্ডারে ঠিক করে পাঠাবেন।`,
-          `Prices are ${per}. The first variety is chosen at first; customers can pick another. Leave a price empty to price that variety in each order.`,
-        )}
+          : [
+              t(
+                `দর ${per}। প্রথম জাতটি আগে বাছাই থাকে, গ্রাহক অন্যটি বেছে নিতে পারেন। দর খালি রাখলে সেই জাতের দাম অর্ডারে ঠিক করে পাঠাবেন।`,
+                `Prices are ${per}. The first variety is chosen at first; customers can pick another. Leave a price empty to price that variety in each order.`,
+              ),
+              wholesale &&
+                t(
+                  'পাইকারি লিস্টে শুধু পাইকারি দরই দেখা যায়; সেটি খালি থাকলে খুচরা দর নয়, “দর পরে” দেখায়।',
+                  'A wholesale list shows only the wholesale price; while that is empty it says “priced later”, never the retail price.',
+                ),
+            ]
+              .filter(Boolean)
+              .join(' ')}
       </p>
     </fieldset>
   )
@@ -647,7 +697,20 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
             </Field>
           </div>
         )}
-        {(bazar || lpg) && <VariantRows variants={draft.variants} quantity={draft.quantity} lpgKind={lpg ? draft.lpgKind : undefined} onChange={variants => edit('variants', variants)} />}
+        {bazar && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={draft.wholesale} onChange={e => edit('wholesale', e.target.checked)} />
+            <span>
+              {t('পাইকারিতেও বিক্রি হয়', 'Also sold wholesale')}
+              <span className="block text-xs text-muted">
+                {t('খুচরায় সব পণ্যই থাকে। টিক দিলে পাইকারির সাজেশন ও ক্যাটাগরিতেও দেখাবে, নিচে দেওয়া পাইকারি দরে।', 'Retail has every product. Tick it to show this one in the wholesale suggestions and categories too, at the wholesale prices you set below.')}
+              </span>
+            </span>
+          </label>
+        )}
+        {(bazar || lpg) && (
+          <VariantRows variants={draft.variants} quantity={draft.quantity} lpgKind={lpg ? draft.lpgKind : undefined} wholesale={bazar && draft.wholesale} onChange={variants => edit('variants', variants)} />
+        )}
         {!lpg && (
           <p className="-mt-1 text-xs text-muted">
             {t('গ্রাহক পণ্যটি বাছলে এগুলো লিস্টের খালি ঘরে বসে; গ্রাহক বদলাতে পারেন।', 'When a customer picks the product, these fill the empty boxes of the row; the customer can change them.')}
@@ -668,17 +731,6 @@ function ProductForm({ product, service, homeCategoryId, onDone }: { product: Ad
               ))}
             </Select>
           </Field>
-        )}
-        {bazar && (
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={draft.wholesale} onChange={e => edit('wholesale', e.target.checked)} />
-            <span>
-              {t('পাইকারিতেও বিক্রি হয়', 'Also sold wholesale')}
-              <span className="block text-xs text-muted">
-                {t('খুচরায় সব পণ্যই থাকে। টিক দিলে পাইকারির সাজেশন ও ক্যাটাগরিতেও দেখাবে, দাম ছাড়া।', 'Retail has every product. Tick it to show this one in the wholesale suggestions and categories too, without its price.')}
-              </span>
-            </span>
-          </label>
         )}
         {!lpg && (
           <PicturePicker

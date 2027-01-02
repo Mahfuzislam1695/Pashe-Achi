@@ -10,17 +10,14 @@ export const geoPointSchema = z.object({
 })
 
 /**
- * An order address's map pin, optional: the website's address boxes take typed text alone (owner's
- * choice) and send the pin of the customer's saved location only while its text is unchanged; the
- * app sends one for every address.
+ * An order address's map pin, optional: only app versions before 1.0.8 send one. Addresses are typed
+ * everywhere else (owner's choice: no map).
  */
 export const optionalPin = geoPointSchema.optional()
 
 /**
- * The customer's own location (signup, PUT /me/location). `address` is what the customer typed
- * (signup's box, or ঠিকানা নিজে লিখুন in the map sheet) or what the map gave for the pin; `details`
- * is the house, flat or road added in the map sheet. The pin is optional (signup on the website has
- * no map; the map sheet and the app always send one), but it is both coordinates or neither.
+ * The customer's own location (signup, PUT /me/location), as they typed it: the address, and the
+ * house, flat or road. Only app versions before 1.0.8 send a pin: both coordinates or neither.
  */
 export const customerLocationSchema = z
   .object(
@@ -35,7 +32,7 @@ export const customerLocationSchema = z
   .refine(value => (value.lat === undefined) === (value.lng === undefined), { error: 'field.invalid', path: ['lng'] })
 export type CustomerLocationInput = z.infer<typeof customerLocationSchema>
 
-/** GET /geo/reverse: the address text for a pin. */
+/** GET /geo/reverse (app versions before 1.0.8): the address text for a pin. */
 export const reverseGeocodeQuerySchema = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180),

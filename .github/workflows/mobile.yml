@@ -5,7 +5,7 @@
 name: Mobile app
 
 on:
-  # The app's tests also run the shared cases in src/shared/*.cases.json (bazar prices, LPG search).
+  # The app's tests also run the shared cases in src/shared/*.cases.json (bazar prices, LPG search, referral rules).
   push:
     branches: [main]
     paths: ['mobile/**', 'src/shared/*.cases.json', '.github/workflows/mobile.yml']

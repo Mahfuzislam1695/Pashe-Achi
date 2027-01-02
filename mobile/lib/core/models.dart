@@ -1,6 +1,7 @@
 // The API's response shapes (src/shared/types.ts), parsed by hand.
 import 'domain.dart';
 import 'i18n.dart';
+import 'referral.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -10,56 +11,26 @@ String _str(Object? value) => value == null ? '' : '$value';
 String? _strOrNull(Object? value) => value == null || '$value'.isEmpty ? null : '$value';
 List<Json> _list(Object? value) => [for (final item in (value as List?) ?? const []) item as Json];
 
-class GeoPoint {
-  const GeoPoint(this.lat, this.lng);
-
-  static GeoPoint? tryParse(Object? json) {
-    if (json is! Map) return null;
-    final lat = json['lat'], lng = json['lng'];
-    return lat is num && lng is num ? GeoPoint(lat.toDouble(), lng.toDouble()) : null;
-  }
-
-  final double lat;
-  final double lng;
-
-  Json toJson() => {'lat': lat, 'lng': lng};
-
-  /// Google Maps for this pin (src/shared/geo.ts mapLink).
-  Uri get mapLink => Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng');
-
-  @override
-  bool operator ==(Object other) => other is GeoPoint && other.lat == lat && other.lng == lng;
-
-  @override
-  int get hashCode => Object.hash(lat, lng);
-}
-
-/// Dhaka, where a map opens when there is no pin yet (src/shared/geo.ts DHAKA_CENTER).
-const dhakaCenter = GeoPoint(23.8103, 90.4125);
-
-/// An address: the text the customer typed, the house/flat/road they added, and an optional map pin
-/// (null without one, as on the website). The value of every address box, and the customer's one
-/// location.
+/// An address: the text the customer typed, and the house/flat/road they added. The value of every
+/// address box, and the customer's one location.
 class Place {
-  const Place({required this.address, this.details = '', this.pin});
+  const Place({required this.address, this.details = ''});
 
-  /// The customer's location as the API sends it (`lat`/`lng` are null without a pin); null when
-  /// there is no address.
+  /// The customer's location as the API sends it; null when there is no address.
   static Place? tryParse(Object? json) {
     if (json is! Map) return null;
     final address = _str(json['address']);
     if (address.trim().isEmpty) return null;
-    return Place(address: address, details: _str(json['details']), pin: GeoPoint.tryParse(json));
+    return Place(address: address, details: _str(json['details']));
   }
 
   final String address;
   final String details;
-  final GeoPoint? pin;
 
   /// "details, address" (src/shared/geo.ts joinAddress).
   String get text => details.trim().isEmpty ? address : '${details.trim()}, $address';
 
-  Json toJson() => {'address': address, if (details.trim().isNotEmpty) 'details': details.trim(), ...?pin?.toJson()};
+  Json toJson() => {'address': address, if (details.trim().isNotEmpty) 'details': details.trim()};
 }
 
 class Customer {
@@ -189,6 +160,7 @@ class Catalog {
     required this.deliveryHours,
     required this.passwordOn,
     this.deliveryOptions = const {},
+    this.referral = const ReferralProgram(enabled: false),
   });
 
   factory Catalog.fromJson(Json json) {
@@ -209,6 +181,7 @@ class Catalog {
         for (final service in ServiceId.values.where((service) => service.isList))
           service: [for (final option in _list(options[service.name])) DeliveryOption.fromJson(option)],
       },
+      referral: ReferralProgram.fromJson(json['referral']),
     );
   }
 
@@ -223,6 +196,9 @@ class Catalog {
 
   /// The list services' active delivery types, in list order (none from a server before them).
   final Map<ServiceId, List<DeliveryOption>> deliveryOptions;
+
+  /// Refer & share's rules (off on a server from before it).
+  final ReferralProgram referral;
 
   List<DeliveryOption> deliveryOptionsOf(ServiceId service) => deliveryOptions[service] ?? const [];
 }
@@ -323,8 +299,6 @@ class ShiftingInfo {
   const ShiftingInfo({
     required this.loadingArea,
     required this.unloadingArea,
-    this.loadingPin,
-    this.unloadingPin,
     required this.vehicleName,
     this.vehicleRate,
     required this.labourers,
@@ -335,8 +309,6 @@ class ShiftingInfo {
   factory ShiftingInfo.fromJson(Json json) => ShiftingInfo(
     loadingArea: _str(json['loadingArea']),
     unloadingArea: _str(json['unloadingArea']),
-    loadingPin: GeoPoint.tryParse(json['loadingPin']),
-    unloadingPin: GeoPoint.tryParse(json['unloadingPin']),
     vehicleName: Bilingual.fromJson(json['vehicleName']),
     vehicleRate: _intOrNull(json['vehicleRate']),
     labourers: _int(json['labourers']),
@@ -346,8 +318,6 @@ class ShiftingInfo {
 
   final String loadingArea;
   final String unloadingArea;
-  final GeoPoint? loadingPin;
-  final GeoPoint? unloadingPin;
   final Bilingual vehicleName;
 
   /// The rent staff set by distance; null until they send it.
@@ -358,15 +328,13 @@ class ShiftingInfo {
 }
 
 class ParcelInfo {
-  const ParcelInfo({required this.product, this.weight, required this.pickupAddress, required this.dropoffAddress, this.pickupPin, this.dropoffPin, required this.receiverMobile});
+  const ParcelInfo({required this.product, this.weight, required this.pickupAddress, required this.dropoffAddress, required this.receiverMobile});
 
   factory ParcelInfo.fromJson(Json json) => ParcelInfo(
     product: _str(json['product']),
     weight: _strOrNull(json['weight']),
     pickupAddress: _str(json['pickupAddress']),
     dropoffAddress: _str(json['dropoffAddress']),
-    pickupPin: GeoPoint.tryParse(json['pickupPin']),
-    dropoffPin: GeoPoint.tryParse(json['dropoffPin']),
     receiverMobile: _str(json['receiverMobile']),
   );
 
@@ -374,8 +342,6 @@ class ParcelInfo {
   final String? weight;
   final String pickupAddress;
   final String dropoffAddress;
-  final GeoPoint? pickupPin;
-  final GeoPoint? dropoffPin;
   final String receiverMobile;
 }
 
@@ -420,11 +386,11 @@ class OrderDetail extends OrderSummary {
     required this.contactMobile,
     this.placeName,
     this.address,
-    this.addressPin,
     this.note,
     required this.itemsTotal,
     required this.serviceFee,
     required this.deliveryFee,
+    this.deliveryDiscount = 0,
     required this.items,
     this.shifting,
     this.parcel,
@@ -452,11 +418,11 @@ class OrderDetail extends OrderSummary {
       contactMobile: _str(json['contactMobile']),
       placeName: _strOrNull(json['placeName']),
       address: _strOrNull(json['address']),
-      addressPin: GeoPoint.tryParse(json['addressPin']),
       note: _strOrNull(json['note']),
       itemsTotal: _int(json['itemsTotal']),
       serviceFee: _int(json['serviceFee']),
       deliveryFee: _int(json['deliveryFee']),
+      deliveryDiscount: _int(json['deliveryDiscount']),
       items: [for (final item in _list(json['items'])) OrderLine.fromJson(item)],
       shifting: json['shifting'] is Map ? ShiftingInfo.fromJson(json['shifting'] as Json) : null,
       parcel: json['parcel'] is Map ? ParcelInfo.fromJson(json['parcel'] as Json) : null,
@@ -473,11 +439,15 @@ class OrderDetail extends OrderSummary {
   /// A পাইকারি order's shop, organisation or house; null otherwise, and on orders from before it was asked.
   final String? placeName;
   final String? address;
-  final GeoPoint? addressPin;
   final String? note;
   final int itemsTotal;
   final int serviceFee;
+
+  /// What the order pays for delivery: 0 when a free delivery covers it all.
   final int deliveryFee;
+
+  /// What a free delivery took off; 0 without one.
+  final int deliveryDiscount;
   final List<OrderLine> items;
   final ShiftingInfo? shifting;
   final ParcelInfo? parcel;
@@ -489,12 +459,15 @@ class OrderDetail extends OrderSummary {
   final bool canConfirm;
   final int quoteVersion;
 
+  /// The delivery charge before a free delivery.
+  int get deliveryCharge => deliveryFee + deliveryDiscount;
+
   /// The note staff sent with the latest price.
   String? get quoteNote => events.lastWhere((e) => e.to == OrderStatus.quoted, orElse: () => const OrderEvent(id: '', to: OrderStatus.pending, createdAt: '')).note;
 }
 
 class AppNotification {
-  const AppNotification({required this.id, required this.type, required this.title, required this.body, this.orderId, this.offerId, this.readAt, required this.createdAt});
+  const AppNotification({required this.id, required this.type, required this.title, required this.body, this.orderId, this.offerId, this.referral = false, this.readAt, required this.createdAt});
 
   factory AppNotification.fromJson(Json json) {
     final data = (json['data'] as Json?) ?? const {};
@@ -505,6 +478,7 @@ class AppNotification {
       body: Bilingual.fromJson(json['body']),
       orderId: _strOrNull(data['orderId']),
       offerId: _strOrNull(data['offerId']),
+      referral: data['referral'] == true,
       readAt: _strOrNull(json['readAt']),
       createdAt: _str(json['createdAt']),
     );
@@ -512,19 +486,22 @@ class AppNotification {
 
   final String id;
 
-  /// ORDER_STATUS, ORDER_BILL, ANNOUNCEMENT, OFFER (ORDER_CREATED goes to staff only).
+  /// ORDER_STATUS, ORDER_BILL, ANNOUNCEMENT, OFFER, REFERRAL (ORDER_CREATED goes to staff only).
   final String type;
   final Bilingual title;
   final Bilingual body;
   final String? orderId;
   final String? offerId;
+
+  /// About refer & share (a friend joined or counts, a free delivery came): a tap opens /refer.
+  final bool referral;
   final String? readAt;
   final String createdAt;
 
   bool get isUnread => readAt == null;
 
   AppNotification markedRead() =>
-      AppNotification(id: id, type: type, title: title, body: body, orderId: orderId, offerId: offerId, readAt: DateTime.now().toUtc().toIso8601String(), createdAt: createdAt);
+      AppNotification(id: id, type: type, title: title, body: body, orderId: orderId, offerId: offerId, referral: referral, readAt: DateTime.now().toUtc().toIso8601String(), createdAt: createdAt);
 }
 
 class Offer {
@@ -668,6 +645,94 @@ class HomeContent {
   final Map<String, HomeSection> sections;
 }
 
+/// Whether a code typed at sign-up is a customer's, and their first name (GET /referrals/check).
+class ReferralCheck {
+  const ReferralCheck({required this.valid, this.name});
+
+  factory ReferralCheck.fromJson(Json json) => ReferralCheck(valid: json['valid'] == true, name: _strOrNull(json['name']));
+
+  final bool valid;
+  final String? name;
+}
+
+/// The customer's refer & share (GET /referrals/me): their code, how far the next reward is, and the
+/// free deliveries they have, which the forms' bills use.
+class ReferralSummary {
+  const ReferralSummary({
+    required this.code,
+    required this.program,
+    required this.pending,
+    required this.qualified,
+    required this.rewards,
+    required this.progress,
+    required this.available,
+    required this.used,
+    this.nextExpiresAt,
+    this.referredBy,
+    required this.canClaim,
+  });
+
+  factory ReferralSummary.fromJson(Json json) {
+    final progress = json['progress'] as Json;
+    final free = json['freeDeliveries'] as Json;
+    return ReferralSummary(
+      code: _str(json['code']),
+      program: ReferralProgram.fromJson(json['program']),
+      pending: _int(json['pending']),
+      qualified: _int(json['qualified']),
+      rewards: _int(json['rewards']),
+      progress: ReferralProgress(count: _int(progress['count']), needed: _int(progress['needed']), open: progress['open'] == true),
+      available: _int(free['available']),
+      used: _int(free['used']),
+      nextExpiresAt: _strOrNull(free['nextExpiresAt']),
+      referredBy: _strOrNull(json['referredBy']),
+      canClaim: json['canClaim'] == true,
+    );
+  }
+
+  final String code;
+  final ReferralProgram program;
+
+  /// Friends who joined but don't count yet, and those who do.
+  final int pending;
+  final int qualified;
+
+  /// Rewards earned so far.
+  final int rewards;
+  final ReferralProgress progress;
+
+  /// Free deliveries ready to use, those used, and when the first of the ready ones expires (null: never).
+  final int available;
+  final int used;
+  final String? nextExpiresAt;
+
+  /// The first name of the friend who invited this customer.
+  final String? referredBy;
+
+  /// They can still add a friend's code: no inviter and no order yet.
+  final bool canClaim;
+
+  /// The menu and Home show it while the program is on, and while a free delivery is left.
+  bool get isShown => program.enabled || available > 0;
+
+  /// What the next free delivery takes off this delivery charge (0 without one). The server uses it by
+  /// itself; the form shows it and says so (freeDelivery), so nobody is charged a bill they didn't see.
+  int discountOn(ServiceId service, int fee) => available > 0 ? freeDeliveryDiscount(fee, service, program) : 0;
+}
+
+/// A friend who joined with the customer's code, by first name (GET /referrals/me/friends).
+class ReferralFriend {
+  const ReferralFriend({required this.id, required this.name, required this.counted, required this.joinedAt});
+
+  factory ReferralFriend.fromJson(Json json) =>
+      ReferralFriend(id: _str(json['id']), name: _str(json['name']), counted: json['status'] == 'QUALIFIED', joinedAt: _str(json['joinedAt']));
+
+  final String id;
+  final String name;
+  final bool counted;
+  final String joinedAt;
+}
+
 /// One page of a list the API pages with a cursor.
 class CursorPage<T> {
   const CursorPage(this.items, this.nextCursor);
@@ -679,21 +744,31 @@ class CursorPage<T> {
 /// One of a bazar product's varieties and its price (৳) for the product's quantity; null leaves it
 /// to staff. For LPG, one of its sizes and the exact price of one (src/shared/types.ts ProductVariantDto).
 class ProductVariant {
-  const ProductVariant({this.variety, this.price, this.cylinderPrice});
+  const ProductVariant({this.variety, this.price, this.wholesalePrice, this.cylinderPrice});
 
-  factory ProductVariant.fromJson(Json json) =>
-      ProductVariant(variety: _strOrNull(json['variety']), price: _intOrNull(json['price']), cylinderPrice: _intOrNull(json['cylinderPrice']));
+  factory ProductVariant.fromJson(Json json) => ProductVariant(
+    variety: _strOrNull(json['variety']),
+    price: _intOrNull(json['price']),
+    wholesalePrice: _intOrNull(json['wholesalePrice']),
+    cylinderPrice: _intOrNull(json['cylinderPrice']),
+  );
 
   final String? variety;
+
+  /// A bazar product's খুচরা (retail) price.
   final int? price;
+
+  /// Bazar: the পাইকারি price for the same quantity; null while staff haven't set one or it isn't sold so.
+  final int? wholesalePrice;
 
   /// An LPG gas: [price] is the refill's, and this a new cylinder's, full of gas; null when it isn't sold.
   final int? cylinderPrice;
 
-  /// Without its price, as a পাইকারি list shows it.
-  ProductVariant get unpriced => ProductVariant(variety: variety);
+  /// As a পাইকারি list has it: [price] is the পাইকারি one, or null without one, never the খুচরা one (the
+  /// website's wholesalePriced).
+  ProductVariant get wholesalePriced => ProductVariant(variety: variety, price: wholesalePrice, wholesalePrice: wholesalePrice);
 
-  Json toJson() => {'variety': variety, 'price': price};
+  Json toJson() => {'variety': variety, 'price': price, 'wholesalePrice': ?wholesalePrice};
 }
 
 /// A product staff set up: what the bazar or medicine list suggests as the customer types an item
@@ -739,10 +814,18 @@ class Product {
   /// LPG: other spellings its search also matches (never shown).
   final String? keywords;
 
-  /// The product as a পাইকারি list shows it: its prices are retail ones, so they are left out (staff
-  /// send the price). Only for showing: the row a pick adds keeps the prices, for a খুচরা list.
-  Product get unpriced =>
-      Product(id: id, name: name, quantity: quantity, company: company, category: category, variants: [for (final variant in variants) variant.unpriced], imageUrl: imageUrl);
+  /// The product as a পাইকারি list shows it: at its পাইকারি prices, and "দর পরে" where it has none. Only for
+  /// showing: the row a pick adds keeps both prices, since it may be added before the customer chooses.
+  Product get wholesalePriced => Product(
+    id: id,
+    name: name,
+    quantity: quantity,
+    company: company,
+    category: category,
+    variants: [for (final variant in variants) variant.wholesalePriced],
+    imageUrl: imageUrl,
+    keywords: keywords,
+  );
 
   /// The first variety, which a pick fills in.
   String? get variety => variants.isEmpty ? null : variants.first.variety;

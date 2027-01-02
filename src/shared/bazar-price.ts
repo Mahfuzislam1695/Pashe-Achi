@@ -192,8 +192,11 @@ export function listKg(lines: readonly { quantity?: string | null | undefined }[
   return Math.round(grams) / 1000
 }
 
-/** A product as a পাইকারি list shows it: its prices are retail ones, so they are left out (staff send the price). */
-export const unpriced = <P extends { variants: readonly ProductVariantDto[] }>(product: P): P => ({ ...product, variants: product.variants.map(variant => ({ ...variant, price: null })) })
+/**
+ * A product as a পাইকারি list has it: each variety at its পাইকারি price, for the same quantity as the খুচরা
+ * one (owner's rule). One without a পাইকারি price has none here, never the খুচরা one, and staff price it.
+ */
+export const wholesalePriced = <P extends { variants: readonly ProductVariantDto[] }>(product: P): P => ({ ...product, variants: product.variants.map(variant => ({ ...variant, price: variant.wholesalePrice ?? null })) })
 
 const MEASURED_STEPS = [0.5, 1, 1.5, 2, 3, 5]
 const COUNTED_STEPS = [1, 2, 3, 4, 5, 10]

@@ -1,5 +1,6 @@
 import type { ActorType, AuditAction, AuditEntity, HomeSectionId, HomeTone, LpgKind, NotificationType, OrderStatus, ServiceId, Text } from './enums'
 import type { Permission, PermissionModule } from './permissions'
+import type { FreeDeliverySource, FreeDeliveryState, QualifyEvent, ReferralStatus } from './referral'
 
 export const SERVICE_LABELS: Record<ServiceId, Text> = {
   bazar: { bn: 'কাঁচা বাজার', en: 'Fresh market' },
@@ -79,6 +80,7 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModule, Text> = {
   customers: { bn: 'গ্রাহক', en: 'Customers' },
   catalog: { bn: 'ক্যাটালগ', en: 'Catalog' },
   offers: { bn: 'আজকের অফার', en: "Today's offers" },
+  referrals: { bn: 'রেফার ও শেয়ার', en: 'Refer & share' },
   home: { bn: 'হোম পেজ', en: 'Home page' },
   notifications: { bn: 'নোটিফিকেশন', en: 'Notifications' },
   history: { bn: 'ইতিহাস', en: 'History' },
@@ -105,6 +107,9 @@ export const PERMISSION_LABELS: Record<Permission, { label: Text; hint: Text }> 
   'offers.edit': { label: { bn: 'এডিট', en: 'Edit' }, hint: { bn: 'অফার ও ছবি বদলানো', en: 'Change an offer and its picture' } },
   'offers.delete': { label: { bn: 'মুছে ফেলা', en: 'Delete' }, hint: { bn: 'অফার মুছে ফেলা', en: 'Delete an offer' } },
   'offers.notify': { label: { bn: 'গ্রাহকদের জানানো', en: 'Notify customers' }, hint: { bn: 'সব গ্রাহককে অফারের নোটিফিকেশন পাঠানো', en: 'Send an offer to every customer' } },
+  'referrals.view': { label: { bn: 'দেখা', en: 'View' }, hint: { bn: 'কে কাকে এনেছেন, পুরস্কার ও ফ্রি ডেলিভারি', en: 'Who brought whom, rewards and free deliveries' } },
+  'referrals.edit': { label: { bn: 'নিয়ম বদল', en: 'Edit rules' }, hint: { bn: 'কতজনে কত ফ্রি ডেলিভারি, কখন গোনা হবে', en: 'How many friends earn how many free deliveries, and when they count' } },
+  'referrals.grant': { label: { bn: 'ফ্রি ডেলিভারি দেওয়া', en: 'Give free deliveries' }, hint: { bn: 'গ্রাহককে ফ্রি ডেলিভারি দেওয়া বা ফেরত নেওয়া', en: 'Give a customer free deliveries, or take back unused ones' } },
   'home.view': { label: { bn: 'দেখা', en: 'View' }, hint: { bn: 'হোম পেজের ব্যানার, ক্যাটাগরি ও ছবি', en: 'The home page banners, categories and photos' } },
   'home.edit': { label: { bn: 'এডিট', en: 'Edit' }, hint: { bn: 'গ্রাহকের হোম পেজ বদলানো', en: "Change the customer's home page" } },
   'notifications.view': { label: { bn: 'দেখা', en: 'View' }, hint: { bn: 'নিজের ইনবক্স ও নতুন অর্ডারের খবর', en: 'Own inbox and new order alerts' } },
@@ -132,6 +137,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, Text> = {
   ORDER_BILL: { bn: 'বিল আপডেট', en: 'Bill update' },
   ANNOUNCEMENT: { bn: 'ঘোষণা', en: 'Announcement' },
   OFFER: { bn: 'আজকের অফার', en: "Today's offer" },
+  REFERRAL: { bn: 'রেফার ও ফ্রি ডেলিভারি', en: 'Referrals and free deliveries' },
 }
 
 export const ACTOR_TYPE_LABELS: Record<ActorType, Text> = {
@@ -156,6 +162,7 @@ export const AUDIT_ENTITY_LABELS: Record<AuditEntity, Text> = {
   HOME: { bn: 'হোম পেজ', en: 'Home page' },
   DELIVERY_OPTION: { bn: 'ডেলিভারির ধরন', en: 'Delivery types' },
   PRODUCT: { bn: 'পণ্য', en: 'Products' },
+  REFERRAL: { bn: 'রেফার ও শেয়ার', en: 'Refer & share' },
 }
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, Text> = {
@@ -206,7 +213,40 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, Text> = {
   PRODUCT_CREATED: { bn: 'নতুন পণ্য', en: 'Product added' },
   PRODUCT_UPDATED: { bn: 'পণ্য আপডেট', en: 'Product updated' },
   PRODUCT_DELETED: { bn: 'পণ্য মুছে ফেলা', en: 'Product deleted' },
+  REFERRAL_SETTINGS_UPDATED: { bn: 'রেফারের নিয়ম বদল', en: 'Referral rules changed' },
+  REFERRAL_JOINED: { bn: 'রেফার কোডে যোগ দিয়েছেন', en: 'Joined with a referral code' },
+  REFERRAL_QUALIFIED: { bn: 'রেফার গোনা হয়েছে', en: 'Referral counted' },
+  REFERRAL_REWARDED: { bn: 'রেফারের পুরস্কার', en: 'Referral reward earned' },
+  FREE_DELIVERY_GRANTED: { bn: 'ফ্রি ডেলিভারি দেওয়া', en: 'Free delivery given' },
+  FREE_DELIVERY_REVOKED: { bn: 'ফ্রি ডেলিভারি ফেরত নেওয়া', en: 'Free delivery taken back' },
 }
+
+/** When a friend counts, as the settings card and the refer screen name it. */
+export const QUALIFY_EVENT_LABELS: Record<QualifyEvent, Text> = {
+  signup: { bn: 'সাইন আপ করলেই', en: 'When they sign up' },
+  booked: { bn: 'প্রথম অর্ডার বুক হলে', en: 'When their first order is booked' },
+  completed: { bn: 'প্রথম অর্ডার ডেলিভারি হলে', en: 'When their first order is delivered' },
+}
+
+export const REFERRAL_STATUS_LABELS: Record<ReferralStatus, Text> = {
+  PENDING: { bn: 'অপেক্ষায়', en: 'Waiting' },
+  QUALIFIED: { bn: 'গোনা হয়েছে', en: 'Counted' },
+}
+
+export const FREE_DELIVERY_SOURCE_LABELS: Record<FreeDeliverySource, Text> = {
+  REFERRAL_REWARD: { bn: 'রেফারের পুরস্কার', en: 'Referral reward' },
+  WELCOME: { bn: 'কোডে যোগ দেওয়ার উপহার', en: 'Joining gift' },
+  STAFF: { bn: 'স্টাফ দিয়েছেন', en: 'Given by staff' },
+}
+
+export const FREE_DELIVERY_STATE_LABELS: Record<FreeDeliveryState, Text> = {
+  available: { bn: 'আছে', en: 'Available' },
+  used: { bn: 'ব্যবহার হয়েছে', en: 'Used' },
+  expired: { bn: 'মেয়াদ শেষ', en: 'Expired' },
+}
+
+/** A bill's delivery charge waived by a free delivery. */
+export const FREE_DELIVERY_LABEL: Text = { bn: 'ফ্রি ডেলিভারি', en: 'Free delivery' }
 
 /** Names of the fields a history entry can show as "before → after". Pricing names match the Catalog page. */
 export const AUDIT_FIELD_LABELS: Record<string, Text> = {
@@ -288,6 +328,18 @@ export const AUDIT_FIELD_LABELS: Record<string, Text> = {
   variants: { bn: 'জাত ও দর', en: 'Varieties and prices' },
   homeCategory: { bn: 'বাজারের ক্যাটাগরি', en: 'Bazar category' },
   wholesale: { bn: 'পাইকারিতে বিক্রি', en: 'Sold wholesale' },
+  enabled: { bn: 'রেফার চালু', en: 'Refer & share on' },
+  referralsNeeded: { bn: 'কতজন বন্ধু লাগবে', en: 'Friends needed' },
+  rewardDeliveries: { bn: 'পুরস্কারে ফ্রি ডেলিভারি', en: 'Free deliveries per reward' },
+  repeat: { bn: 'বারবার পাওয়া যায়', en: 'Can be earned again' },
+  qualifyOn: { bn: 'কখন গোনা হবে', en: 'When a friend counts' },
+  friendDeliveries: { bn: 'নতুন বন্ধুর ফ্রি ডেলিভারি', en: "New friend's free deliveries" },
+  maxDiscount: { bn: 'সর্বোচ্চ ছাড়', en: 'Most taka waived' },
+  expiryDays: { bn: 'মেয়াদ (দিন)', en: 'Expires after (days)' },
+  freeDeliveryServices: { bn: 'যেসব সেবায় চলবে', en: 'Services it works on' },
+  freeDeliveries: { bn: 'ফ্রি ডেলিভারি', en: 'Free deliveries' },
+  referredBy: { bn: 'যিনি এনেছেন', en: 'Referred by' },
+  deliveryDiscount: { bn: 'ফ্রি ডেলিভারির ছাড়', en: 'Free delivery discount' },
 }
 
 /** Each category tile colour's name, for the admin panel. */

@@ -56,6 +56,9 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
   Bill _bill(Catalog catalog, LpgForm form, DeliveryOption? delivery) =>
       calcLpg(catalog.pricing, [for (final pick in form.picks) (unitPrice: pick.choice.unitPrice, count: pick.count)], deliveryFee: delivery?.fee);
 
+  /// What the customer's next free delivery takes off this bill.
+  int _freeDelivery(ReferralSummary? referral, Bill bill) => referral?.discountOn(ServiceId.lpg, bill.deliveryFee) ?? 0;
+
   Future<void> _send() async {
     final draft = ref.read(lpgDraftProvider);
     final catalog = ref.read(catalogProvider).value;
@@ -64,6 +67,8 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
     final form = LpgForm.of(products, draft);
     if (_check(draft, catalog, form) != null) return setState(() => _showError = true);
     final delivery = _delivery(draft, catalog);
+    final bill = _bill(catalog, form, delivery);
+    final free = _freeDelivery(ref.read(referralProvider).value, bill);
     setState(() {
       _busy = true;
       _serverError = null;
@@ -78,7 +83,8 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
             // An এখনই type takes no date or time: the order is for today, now.
             schedule: (delivery?.asap ?? false) ? null : draft.schedule,
             items: [for (final pick in form.picks) (productId: pick.choice.productId, variety: pick.choice.variety, count: pick.count, newCylinder: pick.choice.newCylinder)],
-            total: _bill(catalog, form, delivery).total,
+            total: bill.total - free,
+            freeDelivery: free > 0,
           );
       // A fresh list; the mobile number stays.
       final notifier = ref.read(lpgDraftProvider.notifier);
@@ -90,7 +96,7 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
       final code = sendErrorCode(error, formErrorPriority['lpg']!);
       // The bill on the screen is out of date: the button stays busy until the new prices are there,
       // so nobody confirms the old bill twice.
-      if (const {'lpg.price_changed', 'lpg.unavailable', 'delivery.unavailable'}.contains(code)) await _reload();
+      if (const {'lpg.price_changed', 'lpg.unavailable', 'delivery.unavailable', 'free_delivery.unavailable'}.contains(code)) await _reload();
       if (mounted) setState(() => _serverError = code);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -100,8 +106,9 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
   Future<void> _reload() async {
     ref.invalidate(catalogProvider);
     ref.invalidate(lpgProductsProvider);
+    ref.invalidate(referralProvider);
     try {
-      await Future.wait([ref.read(catalogProvider.future), ref.read(lpgProductsProvider.future)]);
+      await Future.wait<Object?>([ref.read(catalogProvider.future), ref.read(lpgProductsProvider.future), ref.read(referralProvider.future)]);
     } catch (_) {
       // The message still says what happened; pulling down tries again.
     }
@@ -142,6 +149,7 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
     final options = catalog.deliveryOptionsOf(ServiceId.lpg);
     final delivery = _delivery(draft, catalog);
     final bill = _bill(catalog, form, delivery);
+    final free = _freeDelivery(ref.watch(referralProvider).value, bill);
     final code = _serverError ?? (_showError ? _check(draft, catalog, form) : null);
     return ServiceFrame(
       children: [
@@ -200,10 +208,11 @@ class _LpgScreenState extends ConsumerState<LpgScreen> {
                   ? l.t('ডেলিভারী খরচ (${delivery.name.bn})', 'Delivery charge (${delivery.name.en})')
                   : l.t('ডেলিভারী খরচ', 'Delivery charge'),
               amount: bill.deliveryFee,
+              discount: free,
             ),
           ],
           totalLabel: l.t('Total Bill', 'Total bill'),
-          total: l.taka(bill.total),
+          total: l.taka(bill.total - free),
         ),
         const SizedBox(height: 16),
         SendOrderButton(code: code, busy: _busy, onPressed: _send, label: l.t('অর্ডার নিশ্চিত করুন', 'Confirm order')),

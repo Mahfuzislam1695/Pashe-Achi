@@ -1,5 +1,6 @@
 import { ASAP_LABEL, isQuotedService, ORDER_STATUS_LABELS, type OrderStatus, orderCode, orderServiceLabel, type ServiceId, type Text } from '@/shared'
 
+import type { FreeDeliveryGrantedEvent, ReferralJoinedEvent, ReferralQualifiedEvent } from '../common/domain-events'
 import type { NotificationContent } from './notification.mapper'
 
 // What each order notification says. Plain functions (no Nest), so the demo seed writes exactly
@@ -12,6 +13,8 @@ interface OrderRef {
   itemsTotal: number
   serviceFee: number
   deliveryFee: number
+  /** What a free delivery took off the delivery charge. */
+  deliveryDiscount?: number
   total: number
   scheduledDate: Date
   scheduledTime: string
@@ -60,13 +63,13 @@ const sentences = (parts: (string | null | undefined)[], stop: string) =>
 
 /**
  * "বাজার 610 + মজুরী 150 + ডেলিভারী 120 = মোট 880 টাকা", or for shifting "গাড়ী ভাড়া 1500 + লেবার ও
- * ফ্লোর 220 = মোট 1720 টাকা" (a fee of 0 is left out).
+ * ফ্লোর 220 = মোট 1720 টাকা" (a fee of 0 is left out). A delivery a free delivery paid for reads "ডেলিভারী ফ্রি".
  */
-export function billBreakdown(order: Pick<OrderRef, 'service' | 'itemsTotal' | 'serviceFee' | 'deliveryFee' | 'total'>): Text {
+export function billBreakdown(order: Pick<OrderRef, 'service' | 'itemsTotal' | 'serviceFee' | 'deliveryFee' | 'deliveryDiscount' | 'total'>): Text {
   const goods = GOODS[order.service] ?? { bn: 'পণ্য', en: 'Items' }
   const fee = SERVICE_FEE[order.service] ?? { bn: 'মজুরী', en: 'shopping fee' }
-  const bn = [`${goods.bn} ${order.itemsTotal}`, order.serviceFee ? `${fee.bn} ${order.serviceFee}` : null, order.deliveryFee ? `ডেলিভারী ${order.deliveryFee}` : null]
-  const en = [`${goods.en} Tk ${order.itemsTotal}`, order.serviceFee ? `${fee.en} Tk ${order.serviceFee}` : null, order.deliveryFee ? `delivery Tk ${order.deliveryFee}` : null]
+  const bn = [`${goods.bn} ${order.itemsTotal}`, order.serviceFee ? `${fee.bn} ${order.serviceFee}` : null, order.deliveryFee ? `ডেলিভারী ${order.deliveryFee}` : order.deliveryDiscount ? 'ডেলিভারী ফ্রি' : null]
+  const en = [`${goods.en} Tk ${order.itemsTotal}`, order.serviceFee ? `${fee.en} Tk ${order.serviceFee}` : null, order.deliveryFee ? `delivery Tk ${order.deliveryFee}` : order.deliveryDiscount ? 'free delivery' : null]
   return {
     bn: `${bn.filter(Boolean).join(' + ')} = মোট ${order.total} টাকা`,
     en: `${en.filter(Boolean).join(' + ')} = Tk ${order.total}`,
@@ -175,6 +178,52 @@ export function quotedContent(order: OrderRef, quote: { previous: PreviousBill; 
       ),
     },
     data: { orderId: order.id, orderCode: code, status: 'QUOTED' },
+  }
+}
+
+const WAITING_FOR: Record<ReferralJoinedEvent['qualifyOn'], Text> = {
+  signup: { bn: '', en: '' },
+  booked: { bn: 'প্রথম অর্ডার বুক হলেই গোনা হবে।', en: 'They count once their first order is booked.' },
+  completed: { bn: 'প্রথম অর্ডার ডেলিভারি হলেই গোনা হবে।', en: 'They count once their first order is delivered.' },
+}
+const deliveriesText = (count: number): Text => ({ bn: `${count}টি ফ্রি ডেলিভারি`, en: `${count} free ${count === 1 ? 'delivery' : 'deliveries'}` })
+const USE_IT: Text = { bn: 'পরের অর্ডারে নিজে থেকেই ব্যবহার হবে।', en: 'Your next order uses it by itself.' }
+
+/** To the customer: a friend signed up with their code. */
+export function referralJoinedContent({ friendName, qualifyOn }: ReferralJoinedEvent): NotificationContent {
+  return {
+    type: 'REFERRAL',
+    title: { bn: `${friendName} আপনার কোডে যোগ দিয়েছেন`, en: `${friendName} joined with your code` },
+    body: WAITING_FOR[qualifyOn],
+    data: { referral: true },
+  }
+}
+
+/** To the customer: a friend now counts, and perhaps completed a reward. */
+export function referralQualifiedContent({ friendName, deliveries, progress }: ReferralQualifiedEvent): NotificationContent {
+  const earned = deliveriesText(deliveries)
+  return {
+    type: 'REFERRAL',
+    title: deliveries
+      ? { bn: `অভিনন্দন! ${earned.bn} পেয়েছেন`, en: `Congratulations! You earned ${earned.en}` }
+      : { bn: `রেফার ${progress.count}/${progress.needed}: ${friendName} গোনা হয়েছে`, en: `Referrals ${progress.count}/${progress.needed}: ${friendName} counts` },
+    body: deliveries
+      ? { bn: `${friendName} সহ আপনার বন্ধুরা যোগ দিয়েছেন। ${USE_IT.bn}`, en: `Thanks to ${friendName} and your other friends. ${USE_IT.en}` }
+      : progress.open
+        ? { bn: `আর ${progress.left} জন হলেই ফ্রি ডেলিভারি।`, en: `${progress.left} more to go for free delivery.` }
+        : { bn: 'বন্ধুকে আনার জন্য ধন্যবাদ!', en: 'Thank you for bringing a friend!' },
+    data: { referral: true },
+  }
+}
+
+/** To the customer: free deliveries from staff, for joining with a friend's code, or from rules that became easier. */
+export function freeDeliveryGrantedContent({ count, source }: FreeDeliveryGrantedEvent): NotificationContent {
+  const given = deliveriesText(count)
+  return {
+    type: 'REFERRAL',
+    title: source === 'WELCOME' ? { bn: `স্বাগতম! ${given.bn} উপহার`, en: `Welcome! ${given.en} for you` } : { bn: `${given.bn} পেয়েছেন`, en: `You have ${given.en}` },
+    body: USE_IT,
+    data: { referral: true },
   }
 }
 

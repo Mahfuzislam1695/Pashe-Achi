@@ -6,6 +6,7 @@ import '../../core/domain.dart';
 import '../../core/format.dart';
 import '../../core/i18n.dart';
 import '../../core/messages.dart';
+import '../../core/models.dart';
 import '../../core/session.dart';
 import '../../core/validation.dart';
 import '../../ui/address_field.dart';
@@ -39,9 +40,15 @@ class _ParcelScreenState extends ConsumerState<ParcelScreen> {
   String? _check(ParcelDraft d) =>
       validateParcel(product: d.product, weight: d.weight, pickup: d.pickup, dropoff: d.dropoff, receiverMobile: d.receiverMobile, schedule: d.schedule);
 
+  /// What the customer's next free delivery takes off the charge.
+  int _freeDelivery(ReferralSummary? referral, Catalog catalog) => referral?.discountOn(ServiceId.parcel, catalog.pricing.parcelDeliveryFee) ?? 0;
+
   Future<void> _send() async {
     final draft = ref.read(parcelDraftProvider);
+    final catalog = ref.read(catalogProvider).value;
+    if (catalog == null) return;
     if (_check(draft) != null) return setState(() => _showError = true);
+    final free = _freeDelivery(ref.read(referralProvider).value, catalog);
     setState(() {
       _busy = true;
       _serverError = null;
@@ -56,13 +63,17 @@ class _ParcelScreenState extends ConsumerState<ParcelScreen> {
             dropoff: draft.dropoff!,
             receiverMobile: normalizeMobile(draft.receiverMobile),
             schedule: draft.schedule,
+            freeDelivery: free > 0,
           );
       final notifier = ref.read(parcelDraftProvider.notifier);
       notifier.set(notifier.fresh());
       _showError = false;
       if (mounted) await afterOrderPlaced(context, ref);
     } catch (error) {
-      if (mounted) setState(() => _serverError = sendErrorCode(error, formErrorPriority['parcel']!));
+      if (!mounted) return;
+      final code = sendErrorCode(error, formErrorPriority['parcel']!);
+      if (code == 'free_delivery.unavailable') await reloadFreeDeliveries(ref);
+      if (mounted) setState(() => _serverError = code);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -75,6 +86,7 @@ class _ParcelScreenState extends ConsumerState<ParcelScreen> {
     final catalog = ref.watch(catalogProvider).value;
     if (customer == null || catalog == null) return const SizedBox.shrink();
     final draft = ref.watch(parcelDraftProvider);
+    final free = _freeDelivery(ref.watch(referralProvider).value, catalog);
     final code = _serverError ?? (_showError ? _check(draft) : null);
 
     return ServiceFrame(
@@ -118,10 +130,16 @@ class _ParcelScreenState extends ConsumerState<ParcelScreen> {
           child: Row(
             children: [
               Expanded(child: Text(l.t('ডেলিভারী খরচ', 'Delivery charge'), style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.kraftInk))),
-              Text(l.taka(catalog.pricing.parcelDeliveryFee), style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.navy, fontSize: 15)),
+              ChargeText(
+                catalog.pricing.parcelDeliveryFee,
+                discount: free,
+                format: l.taka,
+                style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.navy, fontSize: 15),
+              ),
             ],
           ),
         ),
+        if (free > 0) ...[const SizedBox(height: 10), FreeDeliveryNote(free)],
         const SizedBox(height: 16),
         SendOrderButton(code: code, busy: _busy, onPressed: _send, label: l.t('অর্ডার নিশ্চিত করুন', 'Confirm order')),
       ],

@@ -86,7 +86,7 @@ abstract final class Kf {
   static const warnInk = Color(0xFF884900);
   static const warnSoft = Color(0xFFFFF3D9);
 
-  /// Plum: the violet category.
+  /// Plum: refer & share, and the violet category.
   static const violet = Color(0xFF76499A);
   static const violetInk = Color(0xFF573674);
   static const violetSoft = Color(0xFFF1EAF6);
@@ -135,6 +135,7 @@ abstract final class Kf {
   static const fillKraft = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFAD8636), kraft]);
   static const fillTeal = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B9690), teal]);
   static const fillCoral = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFD66F90), coral], stops: [0, 0.6]);
+  static const fillViolet = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF8F63B3), violet]);
   static const fillIndigo = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [blue, navy]);
 
   /// Ends at 70% sun with 30% orange, light enough for [navy] on it.
@@ -222,6 +223,7 @@ class MenuTone {
 
   static const home = MenuTone(LucideIcons.house, Kf.fillIndigo, Kf.blueSoft, Kf.blueInk);
   static const offers = MenuTone(LucideIcons.badgePercent, Kf.fillCoral, Kf.coralSoft, Kf.coralInk);
+  static const referral = MenuTone(LucideIcons.gift, Kf.fillViolet, Kf.violetSoft, Kf.violetInk);
   static const orders = MenuTone(LucideIcons.clipboardList, Kf.fillBlue, Kf.riverSoft, Kf.riverInk);
   static const notifications = MenuTone(LucideIcons.bell, Kf.fillSun, Kf.warnSoft, Kf.warnInk, onFill: Kf.navy);
   static const profile = MenuTone(LucideIcons.userRound, Kf.fillIndigo, Kf.blueSoft, Kf.blueInk);

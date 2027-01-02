@@ -73,8 +73,6 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
-		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>When you tap Current location, your location puts the map pin where you are. / বর্তমান লোকেশন চাপলে ম্যাপের পিন আপনার জায়গায় বসাতে লোকেশন লাগে।</string>
 		<key>NSCameraUsageDescription</key>
 		<string>Take a photo of your prescription to order medicine. / ঔষুধ অর্ডারের জন্য প্রেসক্রিপশনের ছবি তুলুন।</string>
 		<key>NSPhotoLibraryUsageDescription</key>

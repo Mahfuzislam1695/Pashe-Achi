@@ -1,18 +1,18 @@
 'use client'
 
-import { changePasswordSchema, FORM_ERROR_PRIORITY, mapLink, type MessageCode, normalizeMobile, toGeoPoint, updateProfileSchema, validateForm } from '@/shared'
+import { changePasswordSchema, FORM_ERROR_PRIORITY, type MessageCode, normalizeMobile, updateProfileSchema, validateForm } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Award, Check, ExternalLink, KeyRound, LocateFixed, Map as MapIcon, MapPin, Trash2, UserRound, X } from 'lucide-react'
+import { Award, Check, KeyRound, MapPin, PenLine, Trash2, UserRound, X } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
 
-import { LocationSheet, locationInput } from '@/customer/components/location-sheet'
+import { LocationSheet } from '@/customer/components/location-sheet'
 import { Field, FormError, PageCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
 import { forgetCustomerPush } from '@/customer/lib/push'
-import { errorCode, queryKeys, useSaveMyLocation, useSession } from '@/customer/lib/queries'
+import { errorCode, queryKeys, useSession } from '@/customer/lib/queries'
 
 const PRIORITY = FORM_ERROR_PRIORITY.profile
 
@@ -81,16 +81,13 @@ export function ProfileScreen() {
   )
 }
 
-/** আমার লোকেশন: the customer's one location (typed at signup, or picked on the map). Changing it replaces the old one. */
+/** আমার লোকেশন: the customer's one typed location. Changing it replaces the old one. */
 function MyLocation() {
   const { t } = useLang()
   const { user } = useSession()
-  const saveLocation = useSaveMyLocation()
-  const [sheet, setSheet] = useState<{ locate: boolean } | null>(null)
+  const [open, setOpen] = useState(false)
   const [saved, setSaved] = useState(false)
   const location = user.location
-  const pin = location ? toGeoPoint(location.lat, location.lng) : null
-  const initial = locationInput(location)
 
   return (
     <section className="detail-section section-gap">
@@ -107,41 +104,25 @@ function MyLocation() {
             {location.details && <strong>{location.details}</strong>}
             <p>{location.address}</p>
           </div>
-          {pin && (
-            <a className="link-button" href={mapLink(pin)} target="_blank" rel="noopener noreferrer">
-              <ExternalLink size={13} />
-              {t('ম্যাপে দেখুন', 'Open map')}
-            </a>
-          )}
         </div>
       ) : (
-        <p className="empty-note">{t('ম্যাপে আপনার লোকেশন দিন, তাহলে অর্ডারে ঠিকানা আগে থেকেই বসবে।', 'Set your location on the map so your orders start with it.')}</p>
+        <p className="empty-note">{t('আপনার লোকেশন দিন, তাহলে অর্ডারে ঠিকানা আগে থেকেই বসবে।', 'Set your location so your orders start with it.')}</p>
       )}
       {saved && <p className="form-success">{t('লোকেশন সেভ হয়েছে।', 'Location saved.')}</p>}
-      <div className="confirm my-location-actions">
-        <button type="button" className="secondary-button" onClick={() => setSheet({ locate: !pin })}>
-          <MapIcon size={16} />
-          {pin ? t('ম্যাপে পরিবর্তন করুন', 'Change on map') : t('ম্যাপে লোকেশন দিন', 'Set on map')}
-        </button>
-        <button type="button" className="secondary-button" onClick={() => setSheet({ locate: true })}>
-          <LocateFixed size={16} />
-          {t('বর্তমান লোকেশন', 'Current location')}
+      <div className="confirm">
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => {
+            setSaved(false)
+            setOpen(true)
+          }}
+        >
+          <PenLine size={16} />
+          {location ? t('লোকেশন পরিবর্তন করুন', 'Change location') : t('লোকেশন দিন', 'Set location')}
         </button>
       </div>
-      {sheet && (
-        <LocationSheet
-          title={t('আমার লোকেশন', 'My location')}
-          initial={initial}
-          locate={sheet.locate}
-          submitLabel={t('সেভ করুন', 'Save')}
-          onSubmit={async value => {
-            setSaved(false)
-            await saveLocation(value)
-            setSaved(true)
-          }}
-          onClose={() => setSheet(null)}
-        />
-      )}
+      {open && <LocationSheet location={location} onSaved={() => setSaved(true)} onClose={() => setOpen(false)} />}
     </section>
   )
 }

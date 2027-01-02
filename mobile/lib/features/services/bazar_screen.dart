@@ -28,8 +28,8 @@ import 'service_frame.dart';
 /// the products staff set up), picks a delivery type; staff price it and the customer confirms the bill.
 /// A row picked from the products shows its price in the দর box (the variety's price times the amount,
 /// with quick picks for both), and the bill adds those up as an estimate. পাইকারি (wholesale) has its own
-/// list and products: it must weigh 10 kg in all, asks the shop's, organisation's or house's name and
-/// shows no prices. The switch in large letters goes from one list to the other (bazar_type.dart).
+/// list, products and prices: it must weigh 10 kg in all and asks the shop's, organisation's or house's
+/// name. The switch in large letters goes from one list to the other (bazar_type.dart).
 class BazarScreen extends ConsumerStatefulWidget {
   const BazarScreen({super.key});
 
@@ -65,6 +65,10 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
   /// The draft's delivery type, or the default when it is gone from the Catalog.
   DeliveryOption? _delivery(BazarDraft d, Catalog catalog) => pickDeliveryOption(catalog.deliveryOptionsOf(ServiceId.bazar), d.deliveryOptionId);
 
+  /// What the customer's next free delivery takes off this order's delivery charge.
+  int _freeDelivery(ReferralSummary? referral, Catalog catalog, DeliveryOption? delivery) =>
+      referral?.discountOn(ServiceId.bazar, delivery?.fee ?? catalog.pricing.bazarDeliveryFee) ?? 0;
+
   String? _check(BazarDraft d, Catalog catalog) =>
       validateBazar(place: d.place, contactMobile: d.mobile, schedule: d.schedule, asap: _delivery(d, catalog)?.asap ?? false, wholesale: d.isWholesale, placeName: d.placeName, rows: d.rows);
 
@@ -80,6 +84,7 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
       });
     }
     final delivery = _delivery(draft, catalog);
+    final free = _freeDelivery(ref.read(referralProvider).value, catalog, delivery);
     setState(() {
       _busy = true;
       _serverError = null;
@@ -95,6 +100,7 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
             deliveryOptionId: delivery?.id,
             // An এখনই type takes no date or time: the order is for today, now.
             schedule: (delivery?.asap ?? false) ? null : draft.schedule,
+            freeDelivery: free > 0,
             items: [
               for (final row in draft.rows.where(isRowStarted))
                 {
@@ -118,7 +124,8 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
       final code = sendErrorCode(error, formErrorPriority['bazar']!);
       // A type staff just switched off: the picker shows what is offered now.
       if (code == 'delivery.unavailable') ref.invalidate(catalogProvider);
-      setState(() => _serverError = code);
+      if (code == 'free_delivery.unavailable') await reloadFreeDeliveries(ref);
+      if (mounted) setState(() => _serverError = code);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -135,13 +142,15 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
     final options = catalog.deliveryOptionsOf(ServiceId.bazar);
     final delivery = _delivery(draft, catalog);
     // A row picked from the products has its price (the variety's price times the amount): the bill
-    // adds those up as an estimate, and the rest comes with the staff's price. The products' prices are
-    // retail ones, so a পাইকারি bill has none.
+    // adds those up as an estimate, and the rest comes with the staff's price. A পাইকারি bill uses the
+    // পাইকারি prices.
     final wholesale = draft.isWholesale;
     final started = draft.rows.where(isRowStarted).toList();
-    final known = [if (!wholesale) for (final row in started) ?rowPrice(row)];
+    final known = [for (final row in started) ?rowPrice(row, wholesale: wholesale)];
     final allPriced = known.isNotEmpty && known.length == started.length;
     final bill = calcBazar(catalog.pricing, known, deliveryFee: delivery?.fee);
+    final free = _freeDelivery(ref.watch(referralProvider).value, catalog, delivery);
+    final total = l.taka(bill.total - free);
     final code = _errorWholesale == wholesale ? _serverError ?? (_showError ? _check(draft, catalog) : null) : null;
 
     return ServiceFrame(
@@ -202,8 +211,8 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
           key: ValueKey(wholesale),
           tone: ServiceTone.of(ServiceId.bazar),
           columns: [
-            LineColumn('name', l.t('কাঁচা বাজারের লিস্ট লিখুন', 'Bazar list item'), hint: l.t('আলু', 'Potatoes'), flex: wholesale ? 16 : 17),
-            LineColumn('quantity', l.t('পরিমাণ', 'Quantity'), hint: wholesale ? l.t('10 কেজি', '10 kg') : l.t('1 কেজি', '1 kg'), flex: wholesale ? 12 : 9),
+            LineColumn('name', l.t('কাঁচা বাজারের লিস্ট লিখুন', 'Bazar list item'), hint: l.t('আলু', 'Potatoes'), flex: wholesale ? 15 : 17),
+            LineColumn('quantity', l.t('পরিমাণ', 'Quantity'), hint: wholesale ? l.t('10 কেজি', '10 kg') : l.t('1 কেজি', '1 kg'), flex: wholesale ? 10 : 9),
             LineColumn('variety', l.t('জাত বা ধরণ', 'Variety / type'), hint: l.t('দেশি', 'Local'), flex: 9, optional: true),
           ],
           priceLabel: l.t('দর', 'Price'),
@@ -232,14 +241,15 @@ class _BazarScreenState extends ConsumerState<BazarScreen> {
                   ? l.t('ডেলিভারী খরচ (${delivery.name.bn})', 'Delivery charge (${delivery.name.en})')
                   : l.t('ডেলিভারী খরচ', 'Delivery charge'),
               amount: bill.deliveryFee,
+              discount: free,
             ),
           ],
           totalLabel: l.t('Total Bill', 'Total bill'),
           total: allPriced
-              ? l.taka(bill.total)
+              ? total
               : known.isNotEmpty
-              ? l.t('${l.taka(bill.total)} + বাকি বাজারের দাম', '${l.taka(bill.total)} + the rest of the goods')
-              : l.t('${l.taka(bill.total)} + বাজারের দাম', '${l.taka(bill.total)} + goods'),
+              ? l.t('$total + বাকি বাজারের দাম', '$total + the rest of the goods')
+              : l.t('$total + বাজারের দাম', '$total + goods'),
         ),
         const SizedBox(height: 16),
         SendOrderButton(code: code, busy: _busy, onPressed: _send),

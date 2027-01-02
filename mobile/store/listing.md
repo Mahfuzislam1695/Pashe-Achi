@@ -30,7 +30,9 @@ Kingfisher does your fresh market shopping, brings emergency medicine and LPG, d
 
 **Know the moment it changes.** You get a notification when your price is ready, when the order is booked, and when it is on the way.
 
-**Just type your address.** Write it once with your house or flat number, and every order starts with it. Add a map pin if you like, so the rider finds you even faster.
+**Just type your address.** Write it once with your house or flat number, and every order starts with it.
+
+**Invite friends.** Share your code; when enough of your friends order, you get free deliveries. The app shows the current offer.
 
 **বাংলা and English**, with one tap. Chat on WhatsApp or call us from any screen.
 
@@ -48,7 +50,9 @@ Kingfisher does your fresh market shopping, brings emergency medicine and LPG, d
 
 **প্রতিটি ধাপে নোটিফিকেশন।** দাম জানালে, অর্ডার বুক হলে আর রওনা হলে ফোনে নোটিফিকেশন পাবেন।
 
-**ঠিকানা লিখে দিন।** বাসা বা ফ্ল্যাট নম্বরসহ একবার ঠিকানা লিখুন, প্রতিটি অর্ডারে তা আগে থেকেই বসানো থাকবে। চাইলে ম্যাপে পিনও দিতে পারেন, ডেলিভারি কর্মী আরও সহজে খুঁজে পাবেন।
+**ঠিকানা লিখে দিন।** বাসা বা ফ্ল্যাট নম্বরসহ একবার ঠিকানা লিখুন, প্রতিটি অর্ডারে তা আগে থেকেই বসানো থাকবে।
+
+**বন্ধুদের আনুন।** আপনার কোড শেয়ার করুন; বন্ধুরা অর্ডার করলে পাবেন ফ্রি ডেলিভারি। এখনকার অফার অ্যাপেই দেখা যায়।
 
 **বাংলা ও English** এক ট্যাপে। যেকোনো স্ক্রিন থেকে WhatsApp-এ চ্যাট বা কল করুন।
 
@@ -77,8 +81,8 @@ The screenshots were taken on the app itself (Android 16, the demo data from `np
 3. A price to confirm, with the staff note
 4. A price arriving as a phone popup
 5. House shifting, step by step
-6. Picking a location on the map
+6. Picking a location on the map (`06-map-bn.png`): **out of date since 1.0.8, which has no map.** Leave it out, or take a new one of Profile → আমার লোকেশন.
 7. Home in English
 8. A price to confirm, in English
 
-Upload 1–6 to the Bangla listing and 7–8 (or all eight) to the English one.
+Upload 1–5 to the Bangla listing and 7–8 (or all seven) to the English one.

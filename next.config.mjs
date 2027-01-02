@@ -18,6 +18,8 @@ const nextConfig = {
     return [
       { source: '/app', destination: '/home', permanent: true },
       { source: '/app/:path+', destination: '/:path+', permanent: true },
+      // A customer's referral link (referralLink in src/shared/referral.ts) opens the sign-up page with the code filled in.
+      { source: '/r/:code', destination: '/signup?ref=:code', permanent: false },
       // The APK's old address: the API now serves the one uploaded on /admin/system, or this bundled file.
       { source: '/downloads/kingfisher.apk', destination: '/api/v1/app/apk', permanent: false },
     ]

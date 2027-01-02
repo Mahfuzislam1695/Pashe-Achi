@@ -54,7 +54,7 @@ export class AuditService {
     if (query.entityId) and.push({ entityId: query.entityId })
     if (query.actorType) and.push({ actorType: query.actorType })
     if (query.adminId) and.push({ adminId: query.adminId })
-    if (query.customerId) and.push({ OR: [{ userId: query.customerId }, { entityType: 'CUSTOMER', entityId: query.customerId }] })
+    if (query.customerId) and.push({ OR: [{ userId: query.customerId }, { entityType: { in: ['CUSTOMER', 'REFERRAL'] }, entityId: query.customerId }] })
     const createdAt = bdDayRange(query.from, query.to)
     if (createdAt) and.push({ createdAt })
     if (query.q) {

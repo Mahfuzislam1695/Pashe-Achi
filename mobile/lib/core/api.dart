@@ -193,10 +193,11 @@ class Api {
 
   // Auth (POST /auth/signup is 201, the others 200; tokens come in the body).
 
-  Future<AuthResult> signup({required String name, required String mobile, required Place location, String? password, required Lang lang}) => _send(
+  /// [referralCode]: the code of the friend who invited them, if any.
+  Future<AuthResult> signup({required String name, required String mobile, required Place location, String? password, String? referralCode, required Lang lang}) => _send(
     'POST',
     '/auth/signup',
-    data: {'name': name, 'mobile': mobile, 'location': location.toJson(), 'password': ?password, 'lang': lang.name},
+    data: {'name': name, 'mobile': mobile, 'location': location.toJson(), 'password': ?password, 'referralCode': ?referralCode, 'lang': lang.name},
     parse: (d) => AuthResult.fromJson(d as Json),
   );
 
@@ -254,16 +255,25 @@ class Api {
   /// The LPG price list: gases with their sizes, and accessories.
   Future<LpgProducts> lpgProducts() => _send('GET', '/products/lpg', parse: (d) => LpgProducts.fromJson(d as Json));
 
-  /// The address for a map pin, or null when the map has none (the customer then types the area).
-  Future<String?> reverseGeocode(GeoPoint pin, Lang lang, {CancelToken? cancel}) => _send(
+  // Refer & share
+
+  /// Whose code this is, for the sign-up form (public).
+  Future<ReferralCheck> checkReferral(String code) => _send('GET', '/referrals/check', query: {'code': code}, parse: (d) => ReferralCheck.fromJson(d as Json));
+
+  Future<ReferralSummary> referral() => _send('GET', '/referrals/me', parse: (d) => ReferralSummary.fromJson(d as Json));
+
+  Future<CursorPage<ReferralFriend>> referralFriends({String? cursor}) => _send(
     'GET',
-    '/geo/reverse',
-    query: {'lat': pin.lat, 'lng': pin.lng, 'lang': lang.name},
-    cancel: cancel,
-    parse: (d) => (d as Json)['address'] as String?,
+    '/referrals/me/friends',
+    query: {'limit': 20, 'cursor': ?cursor},
+    parse: (d) => CursorPage([for (final f in (d as Json)['items'] as List) ReferralFriend.fromJson(f as Json)], d['nextCursor'] as String?),
   );
 
-  // Orders
+  /// Adds a friend's code after sign-up, before the first order.
+  Future<ReferralSummary> claimReferral(String code) => _send('POST', '/referrals/claim', data: {'code': code}, parse: (d) => ReferralSummary.fromJson(d as Json));
+
+  // Orders. [freeDelivery] says the bill on the screen had the delivery free: the server refuses the
+  // order (free_delivery.unavailable) when the customer has none left, so nobody pays a bill they didn't see.
 
   Future<CursorPage<OrderSummary>> orders({String? cursor}) => _send(
     'GET',
@@ -284,6 +294,7 @@ class Api {
     required String contactMobile,
     String? deliveryOptionId,
     Schedule? schedule,
+    bool freeDelivery = false,
     required List<Map<String, String>> items,
   }) => _send(
     'POST',
@@ -292,10 +303,10 @@ class Api {
       'wholesale': wholesale,
       'placeName': ?placeName,
       'address': place.text,
-      'addressPin': ?place.pin?.toJson(),
       'contactMobile': contactMobile,
       'deliveryOptionId': ?deliveryOptionId,
       'schedule': ?schedule?.toJson(),
+      if (freeDelivery) 'freeDelivery': true,
       'items': items,
     },
     parse: (d) => OrderDetail.fromJson(d as Json),
@@ -307,17 +318,18 @@ class Api {
     String? deliveryOptionId,
     Schedule? schedule,
     String? prescriptionUploadId,
+    bool freeDelivery = false,
     required List<Map<String, String>> items,
   }) => _send(
     'POST',
     '/orders/medicine',
     data: {
       'address': place.text,
-      'addressPin': ?place.pin?.toJson(),
       'contactMobile': contactMobile,
       'deliveryOptionId': ?deliveryOptionId,
       'schedule': ?schedule?.toJson(),
       'prescriptionUploadId': ?prescriptionUploadId,
+      if (freeDelivery) 'freeDelivery': true,
       'items': items,
     },
     parse: (d) => OrderDetail.fromJson(d as Json),
@@ -329,6 +341,7 @@ class Api {
     required String contactMobile,
     String? deliveryOptionId,
     Schedule? schedule,
+    bool freeDelivery = false,
     required List<({String productId, String? variety, int count, bool newCylinder})> items,
     required int total,
   }) => _send(
@@ -336,12 +349,12 @@ class Api {
     '/orders/lpg',
     data: {
       'address': place.text,
-      'addressPin': ?place.pin?.toJson(),
       'contactMobile': contactMobile,
       'deliveryOptionId': ?deliveryOptionId,
       'schedule': ?schedule?.toJson(),
       'items': [for (final item in items) {'productId': item.productId, 'variety': ?item.variety, 'count': item.count, if (item.newCylinder) 'newCylinder': true}],
       'total': total,
+      if (freeDelivery) 'freeDelivery': true,
     },
     parse: (d) => OrderDetail.fromJson(d as Json),
   );
@@ -360,8 +373,6 @@ class Api {
     data: {
       'loadingArea': loading.text,
       'unloadingArea': unloading.text,
-      'loadingPin': ?loading.pin?.toJson(),
-      'unloadingPin': ?unloading.pin?.toJson(),
       'schedule': schedule.toJson(),
       'vehicleId': vehicleId,
       'labourers': labourers,
@@ -378,6 +389,7 @@ class Api {
     required Place dropoff,
     required String receiverMobile,
     required Schedule schedule,
+    bool freeDelivery = false,
   }) => _send(
     'POST',
     '/orders/parcel',
@@ -386,10 +398,9 @@ class Api {
       'weight': ?weight,
       'pickupAddress': pickup.text,
       'dropoffAddress': dropoff.text,
-      'pickupPin': ?pickup.pin?.toJson(),
-      'dropoffPin': ?dropoff.pin?.toJson(),
       'receiverMobile': receiverMobile,
       'schedule': schedule.toJson(),
+      if (freeDelivery) 'freeDelivery': true,
     },
     parse: (d) => OrderDetail.fromJson(d as Json),
   );

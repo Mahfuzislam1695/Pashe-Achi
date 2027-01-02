@@ -8,6 +8,7 @@ import {
   defaultDeliveryOption,
   type DeliveryHours,
   type DeliveryHoursInput,
+  DEFAULT_REFERRAL_PROGRAM,
   type DeliveryOptionDto,
   type DeliveryOptionInput,
   formatDeliveryWindows,
@@ -16,6 +17,8 @@ import {
   parseDeliveryWindows,
   type Pricing,
   type PricingInput,
+  type ReferralProgram,
+  referralProgramSchema,
   SERVICE_IDS,
   SERVICE_LABELS,
   type ServiceId,
@@ -38,6 +41,9 @@ export const SUPPORT_KEYS = { phone: 'support.phone', whatsapp: 'support.whatsap
 
 /** "on" asks customers for a password; anything else (or no row) lets them in with the mobile number alone. */
 export const CUSTOMER_PASSWORD_KEY = 'auth.customerPassword'
+
+/** Refer & share's rules as JSON (ReferralProgram); DEFAULT_REFERRAL_PROGRAM until staff save them. */
+export const REFERRAL_PROGRAM_KEY = 'referral.program'
 
 /** One Setting row per service, e.g. delivery.bazar = "08:00-10:00,18:00-21:00" (empty: any time). */
 export const DELIVERY_HOURS_KEYS = Object.fromEntries(SERVICE_IDS.map(service => [service, `delivery.${service}`])) as Record<ServiceId, string>
@@ -170,17 +176,26 @@ export class CatalogService {
     return { password: row?.value === 'on' }
   }
 
+  /** Refer & share's rules (changed on /admin/referrals). Pass `tx` to read them in a transaction. */
+  async getReferralProgram(tx: Prisma.TransactionClient = this.prisma): Promise<ReferralProgram> {
+    const row = await tx.setting.findUnique({ where: { key: REFERRAL_PROGRAM_KEY } })
+    if (!row) return DEFAULT_REFERRAL_PROGRAM
+    // Over the defaults, so a rule added later has a value in a row saved before it.
+    return referralProgramSchema.parse({ ...DEFAULT_REFERRAL_PROGRAM, ...(JSON.parse(row.value) as Partial<ReferralProgram>) })
+  }
+
   /** Customers see active vehicles only; the admin panel sees all of them. */
   async getCatalog(includeInactive = false): Promise<CatalogDto> {
     const deliveryOptions = await this.getDeliveryOptions(includeInactive)
-    const [pricing, vehicles, support, deliveryHours, customerAuth] = await Promise.all([
+    const [pricing, vehicles, support, deliveryHours, customerAuth, referral] = await Promise.all([
       this.pricingWith(deliveryOptions),
       this.prisma.vehicle.findMany({ where: includeInactive ? {} : { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
       this.getSupport(),
       this.getDeliveryHours(),
       this.getCustomerAuth(),
+      this.getReferralProgram(),
     ])
-    return { pricing, vehicles: vehicles.map(toVehicleDto), support, deliveryHours, customerAuth, deliveryOptions }
+    return { pricing, vehicles: vehicles.map(toVehicleDto), support, deliveryHours, customerAuth, deliveryOptions, referral }
   }
 
   async updatePricing(input: PricingInput, actor: AuditActor): Promise<Pricing> {

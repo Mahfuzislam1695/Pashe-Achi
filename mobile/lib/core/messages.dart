@@ -39,14 +39,7 @@ const messages = <String, Bilingual>{
   'password.wrong': Bilingual('বর্তমান পাসওয়ার্ড ভুল।', 'The current password is wrong.'),
   'profile.name': Bilingual('নাম দিন।', 'Enter your name.'),
   'profile.mobile': Bilingual('মোবাইল নম্বর দিন।', 'Enter your mobile number.'),
-  'location.required': Bilingual('ম্যাপে লোকেশন বাছুন।', 'Pick the location on the map.'),
-  'location.pin': Bilingual('ম্যাপ সরিয়ে পিনটি ঠিক জায়গায় বসান।', 'Move the map to put the pin on the place.'),
   'location.address': Bilingual('ঠিকানা লিখুন।', 'Enter the address.'),
-  // The app's own wording (the website's mentions "this site").
-  'location.unavailable': Bilingual(
-    'আপনার লোকেশন পাওয়া যায়নি। ফোনের লোকেশন চালু করে অ্যাপকে অনুমতি দিন, অথবা ম্যাপে পিন সরান।',
-    "Couldn't get your location. Turn on location and allow it for the app, or move the pin on the map.",
-  ),
   'upload.type': Bilingual('শুধু ছবি বা PDF দিন।', 'Only a photo or PDF is allowed.'),
   'upload.size': Bilingual('ফাইল ৫ MB-এর বেশি হতে পারবে না।', 'The file must be 5 MB or smaller.'),
   'upload.missing': Bilingual('প্রেসক্রিপশন ফাইল পাওয়া যায়নি, আবার এড করুন।', 'The prescription file was not found. Please add it again.'),
@@ -56,6 +49,14 @@ const messages = <String, Bilingual>{
   'account.active_orders': Bilingual('চলমান অর্ডার শেষ বা বাতিল হলে তারপর অ্যাকাউন্ট মুছতে পারবেন।', 'Finish or cancel your running orders first, then delete your account.'),
   // The app's own: shown on the welcome screen after the customer deleted their account.
   'account.deleted': Bilingual('আপনার অ্যাকাউন্ট মুছে ফেলা হয়েছে।', 'Your account has been deleted.'),
+  'referral.invalid': Bilingual('রেফার কোডটি সঠিক নয়। ঠিক করুন, অথবা ঘরটি খালি রাখুন।', "That referral code isn't right. Correct it, or leave the box empty."),
+  'referral.own': Bilingual('নিজের কোড, বা যাকে আপনি এনেছেন তার কোড দেওয়া যাবে না।', "You can't use your own code, or that of a friend you brought."),
+  'referral.closed': Bilingual('রেফার অফারটি এখন বন্ধ আছে।', 'The referral offer is off right now.'),
+  'referral.already': Bilingual('কোড শুধু প্রথম অর্ডারের আগে, একবারই দেওয়া যায়।', 'A code can be added only once, before your first order.'),
+  'free_delivery.unavailable': Bilingual(
+    'আপনার ফ্রি ডেলিভারি আর নেই। নতুন বিল দেখে আবার অর্ডার করুন।',
+    'Your free delivery is no longer available. Check the new bill, then order again.',
+  ),
   'delivery.unavailable': Bilingual('এই ডেলিভারির ধরনটি এখন নেই, আরেকটি বেছে নিন।', 'This delivery type is no longer offered. Choose another.'),
   'vehicle.unavailable': Bilingual('এই গাড়ীটি এখন পাওয়া যাচ্ছে না।', 'This vehicle is not available right now.'),
   'field.invalid': Bilingual('তথ্যটি সঠিক নয়।', 'This value is not valid.'),
@@ -80,7 +81,7 @@ const formErrorPriority = <String, List<String>>{
   'medicine': ['medicine.rows', 'medicine.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   'parcel': ['parcel.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
   'lpg': ['lpg.items', 'lpg.details', 'mobile.invalid', 'schedule.required', 'schedule.past'],
-  'signup': ['auth.signup', 'mobile.invalid', 'location.address', 'password.required', 'password.short'],
+  'signup': ['auth.signup', 'mobile.invalid', 'location.address', 'password.required', 'password.short', 'referral.invalid'],
   'login': ['auth.login', 'mobile.invalid', 'password.required', 'auth.no_account'],
   'profile': ['profile.name', 'profile.mobile', 'mobile.invalid'],
   'location': ['location.address'],

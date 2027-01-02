@@ -13,7 +13,7 @@ import {
   SERVICE_LABELS,
   splitBrand,
 } from '@/shared'
-import { Check, MessageCircle, Phone, Smartphone, type LucideIcon } from 'lucide-react'
+import { Check, Gift, MessageCircle, Phone, Smartphone, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { Fragment } from 'react'
 
@@ -154,21 +154,54 @@ export function ContactDock({ raised = false, appHref }: { raised?: boolean; app
   )
 }
 
+/** A bill line's amount: taka, words ("price to follow"), or a charge a free delivery waives all or part of. */
+export type BillAmount = number | string | { charge: number; discount: number }
+export type BillLine = [label: string, amount: BillAmount]
+
+/** The delivery charge as a bill line's amount: `charge` before any free delivery, `discount` what one takes off. */
+export const deliveryAmount = (charge: number, discount: number): BillAmount => (discount > 0 ? { charge, discount } : charge)
+
+/** A charge with its free delivery: the charge struck through, then ফ্রি (or what is left to pay). */
+export function WaivedCharge({ charge, discount, format = String }: { charge: number; discount: number; format?: (amount: number) => string }) {
+  const { t } = useLang()
+  return (
+    <>
+      <s>{format(charge)}</s> <b className="bill-free">{discount >= charge ? t('ফ্রি', 'Free') : format(charge - discount)}</b>
+    </>
+  )
+}
+
+/** Under a bill with a free delivery: what it saves. */
+export function FreeDeliveryNote({ discount }: { discount: number }) {
+  const { t, taka } = useLang()
+  if (!discount) return null
+  return (
+    <p className="bill-free-note">
+      <Gift size={15} aria-hidden="true" />
+      {t(`ফ্রি ডেলিভারিতে ${taka(discount)} বাঁচল`, `Your free delivery saves ${taka(discount)}`)}
+    </p>
+  )
+}
+
+/** What a bill's free delivery saves, or 0. */
+export const billDiscount = (lines: BillLine[]) => lines.reduce((sum, [, amount]) => sum + (typeof amount === 'object' ? amount.discount : 0), 0)
+
 /** Bill lines, a rule, then the total. A text value (e.g. "price to follow") is shown as it is. */
-export function BillSummary({ lines, totalLabel, total }: { lines: [string, number | string][]; totalLabel: string; total: number | string }) {
+export function BillSummary({ lines, totalLabel, total }: { lines: BillLine[]; totalLabel: string; total: number | string }) {
   const { taka } = useLang()
   return (
     <div className="bill">
       {lines.map(([label, amount]) => (
         <div className="bill-line" key={label}>
           <span>{label}</span>
-          <strong className={typeof amount === 'string' ? 'bill-pending' : undefined}>{amount}</strong>
+          <strong className={typeof amount === 'string' ? 'bill-pending' : undefined}>{typeof amount === 'object' ? <WaivedCharge {...amount} /> : amount}</strong>
         </div>
       ))}
       <div className="bill-total">
         <span>{totalLabel}</span>
         <strong>{typeof total === 'string' ? total : taka(total)}</strong>
       </div>
+      <FreeDeliveryNote discount={billDiscount(lines)} />
     </div>
   )
 }

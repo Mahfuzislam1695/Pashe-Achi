@@ -242,6 +242,7 @@ class PushService {
       body: notification.body.of(lang),
       orderId: notification.orderId,
       offerId: notification.offerId,
+      referral: notification.referral,
     );
   }
 
@@ -255,10 +256,11 @@ class PushService {
       body: message.notification?.body ?? '',
       orderId: data['orderId'] as String?,
       offerId: data['offerId'] as String?,
+      referral: data['referral'] != null,
     );
   }
 
-  Future<void> _show({required String id, required String type, required String title, required String body, String? orderId, String? offerId}) async {
+  Future<void> _show({required String id, required String type, required String title, required String body, String? orderId, String? offerId, bool referral = false}) async {
     if (!_shown.add(id)) return;
     if (_shown.length > 200) _shown.remove(_shown.first);
     final isOrder = type.startsWith('ORDER_');
@@ -282,7 +284,7 @@ class PushService {
         ),
         iOS: DarwinNotificationDetails(threadIdentifier: tag),
       ),
-      payload: jsonEncode({'notificationId': id, 'orderId': ?orderId, 'offerId': ?offerId}),
+      payload: jsonEncode({'notificationId': id, 'orderId': ?orderId, 'offerId': ?offerId, if (referral) 'referral': true}),
     );
   }
 
@@ -293,14 +295,20 @@ class PushService {
     } catch (_) {}
   }
 
-  /// A tapped notification: marked read, then its order, the offers, or the notification list.
+  /// A tapped notification: marked read, then its order, the offers, refer & share, or the notification list.
   void _open(Map<String, dynamic> data) {
     final id = data['notificationId'];
     if (id is String && _ref.read(customerIdProvider) != null) {
       unawaited(_ref.read(apiProvider).markRead(id).then((_) => _ref.invalidate(unreadCountProvider), onError: (_) {}));
     }
     final orderId = data['orderId'];
-    final route = orderId is String ? '/orders/${Uri.encodeComponent(orderId)}' : (data['offerId'] is String ? '/offers' : '/notifications');
+    final route = orderId is String
+        ? '/orders/${Uri.encodeComponent(orderId)}'
+        : data['offerId'] is String
+        ? '/offers'
+        : data['referral'] != null
+        ? '/refer'
+        : '/notifications';
     final router = appRouter;
     if (router != null && _ref.read(customerIdProvider) != null) {
       router.push(route);

@@ -3,27 +3,29 @@
 import { createParcelOrderSchema, FORM_ERROR_PRIORITY, type ScheduleInput, validateForm } from '@/shared'
 import { useState } from 'react'
 
-import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
+import { AddressField, fromMyLocation } from '@/customer/components/address-field'
 import { ServiceBanner } from '@/customer/components/banner'
 import { DeliveryHoursNotice, DeliverySchedule, EMPTY_SCHEDULE } from '@/customer/components/delivery-schedule'
-import { ConfirmButton, InlineField, ServiceCard } from '@/customer/components/ui'
+import { ConfirmButton, FreeDeliveryNote, InlineField, ServiceCard, WaivedCharge } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
-import { errorCode, usePlaceOrder, useSession } from '@/customer/lib/queries'
+import { errorCode, useFreeDelivery, usePlaceOrder, useSession } from '@/customer/lib/queries'
 
 type ParcelFields = { product: string; weight: string; receiverMobile: string }
-type ParcelDraft = ParcelFields & { pickup: AddressValue; dropoff: AddressValue; schedule: ScheduleInput }
+type ParcelDraft = ParcelFields & { pickup: string; dropoff: string; schedule: ScheduleInput }
 const PRIORITY = FORM_ERROR_PRIORITY.parcel
 
 export function ParcelScreen() {
   const { t, taka } = useLang()
   const { user, catalog } = useSession()
   // The pickup starts at the customer's own location.
-  const empty = (): ParcelDraft => ({ product: '', weight: '', pickup: fromMyLocation(user.location), dropoff: null, receiverMobile: '', schedule: EMPTY_SCHEDULE })
+  const empty = (): ParcelDraft => ({ product: '', weight: '', pickup: fromMyLocation(user.location), dropoff: '', receiverMobile: '', schedule: EMPTY_SCHEDULE })
   const [draft, setDraft] = useDraft<ParcelDraft>('parcel', empty)
   const [showError, setShowError] = useState(false)
   const placeOrder = usePlaceOrder(api.orders.createParcel)
+  const charge = catalog.pricing.parcelDeliveryFee
+  const { discount } = useFreeDelivery('parcel', charge)
 
   const update = (patch: Partial<ParcelDraft>) => {
     setDraft(current => ({ ...current, ...patch }))
@@ -36,12 +38,11 @@ export function ParcelScreen() {
     {
       product: draft.product,
       weight: draft.weight || undefined,
-      pickupAddress: addressText(draft.pickup),
-      dropoffAddress: addressText(draft.dropoff),
-      pickupPin: addressPin(draft.pickup),
-      dropoffPin: addressPin(draft.dropoff),
+      pickupAddress: draft.pickup,
+      dropoffAddress: draft.dropoff,
       receiverMobile: draft.receiverMobile,
       schedule: draft.schedule,
+      freeDelivery: discount > 0 || undefined,
     },
     PRIORITY,
   )
@@ -85,8 +86,9 @@ export function ParcelScreen() {
         <DeliverySchedule inline value={draft.schedule} onChange={schedule => update({ schedule })} />
         <div className="field-row charge">
           <span>{t('ডেলিভারী খরচ', 'Delivery charge')}</span>
-          <div className="fixed-rate">{taka(catalog.pricing.parcelDeliveryFee)}</div>
+          <div className="fixed-rate">{discount ? <WaivedCharge charge={charge} discount={discount} format={taka} /> : taka(charge)}</div>
         </div>
+        <FreeDeliveryNote discount={discount} />
       </div>
       <ConfirmButton error={error} pending={placeOrder.isPending} onConfirm={confirm} />
     </ServiceCard>

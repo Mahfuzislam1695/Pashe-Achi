@@ -10,11 +10,14 @@ import {
   BUILT_IN_ROLES,
   DEFAULT_DELIVERY_HOURS,
   DEFAULT_PRICING,
+  DEFAULT_REFERRAL_PROGRAM,
   DEFAULT_VEHICLES,
   isoDateInBd,
   type OrderDetail,
   type OrderSummary,
   type ProductDto,
+  type ReferralProgram,
+  type ReferralSummaryDto,
   SOCKET_EVENTS,
   SOCKET_NAMESPACE,
   storedPricing,
@@ -43,7 +46,7 @@ const ROLE_NAME = Object.fromEntries(Object.entries(ROLE_ID).map(([key, id]) => 
   return [key, { bn: role.nameBn, en: role.nameEn }]
 })) as Record<keyof typeof ROLE_ID, { bn: string; en: string }>
 const schedule = { date: isoDateInBd(), time: '10:00' }
-/** Every address is picked on the map, so orders and signups carry a pin. */
+/** App versions before 1.0.8 still send a map pin, so the API keeps taking them. */
 const PIN = { lat: 23.807, lng: 90.3687 }
 const api = (path: string) => `/${API_PREFIX}${path}`
 
@@ -1816,6 +1819,64 @@ describe('Pashe Achi API (e2e)', () => {
       await expect(prisma.product.update({ where: { id: napa.id }, data: { wholesale: true } })).rejects.toThrow()
     })
 
+    it('keeps a wholesale price beside the retail one, and starts a wholesale line from it', async () => {
+      const admin = await adminAgent()
+      const patch = (id: string, body: object) => admin.patch(api(`/admin/products/${id}`)).send(body)
+      const prices = (product: ProductDto) => product.variants.map(variant => [variant.variety, variant.price, variant.wholesalePrice])
+      const variants = [{ variety: 'দেশি', price: 80, wholesalePrice: 65 }, { variety: 'হাইব্রিড', price: 70 }, { variety: 'লাল', wholesalePrice: 50 }]
+      const potato = (await admin.post(api('/admin/products')).send({ service: 'bazar', nameBn: 'আলু (দুই দর)', nameEn: 'Potato (two prices)', quantity: '1 কেজি', wholesale: true, variants }).expect(201)).body as AdminProductDto
+      const all = [['দেশি', 80, 65], ['হাইব্রিড', 70, null], ['লাল', null, 50]]
+      expect(prices(potato)).toEqual(all)
+
+      const { agent } = await signup('01712000075')
+      const found = async (wholesale?: string) => ((await agent.get(api('/products')).query({ service: 'bazar', q: 'আলু (দুই দর)', ...(wholesale ? { wholesale } : {}) }).expect(200)).body as ProductDto[])[0]
+      // Both lists get both prices, since an item may be added before the customer chooses; `price` stays the retail one.
+      expect([prices((await found())!), prices((await found('true'))!)]).toEqual([all, all])
+
+      const place = async (wholesale: boolean) =>
+        (
+          await agent
+            .post(api('/orders/bazar'))
+            .send({
+              wholesale,
+              address: 'বাসা ১',
+              contactMobile: '01712000075',
+              schedule,
+              items: [
+                { name: 'আলু (দুই দর)', quantity: '20 কেজি', variety: 'দেশি', productId: potato.id },
+                { name: 'Potato (two prices)', quantity: '১ মণ', productId: potato.id },
+                { name: 'আলু (দুই দর)', quantity: '10 কেজি', variety: 'হাইব্রিড', productId: potato.id },
+                { name: 'আলু (দুই দর)', quantity: '10 কেজি', variety: 'লাল', productId: potato.id },
+                { name: 'আলু (দুই দর)', quantity: '10 কেজি', variety: 'দেশি' },
+              ],
+            })
+            .expect(201)
+        ).body as OrderDetail
+      // A variety without the list's own price is for staff to price, never at the other list's.
+      const [bulk, retail] = [await place(true), await place(false)]
+      expect(bulk.items.map(item => item.price)).toEqual([1300, 2600, null, 500, null])
+      expect(retail.items.map(item => item.price)).toEqual([1600, 3200, 700, null, null])
+      // The bill stays the fees until staff send the price.
+      for (const order of [bulk, retail]) expect(order).toMatchObject({ status: 'PENDING', itemsTotal: 0, canConfirm: false })
+
+      // Switched to খুচরা only: customers no longer get the price, a wholesale order isn't priced by it, and staff keep it.
+      expect(prices((await patch(potato.id, { wholesale: false }).expect(200)).body)).toEqual(all)
+      expect(prices((await found())!)).toEqual([['দেশি', 80, null], ['হাইব্রিড', 70, null], ['লাল', null, null]])
+      expect((await place(true)).items.map(item => item.price)).toEqual([null, null, null, null, null])
+      expect(prices((await patch(potato.id, { wholesale: true }).expect(200)).body)).toEqual(all)
+
+      // The history has both prices.
+      await patch(potato.id, { variants: [{ variety: 'দেশি', price: 80, wholesalePrice: 60 }] }).expect(200)
+      const [latest] = (await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${potato.id}`)).expect(200)).body.items
+      expect(latest.changes).toEqual([{ field: 'variants', from: 'দেশি ৳80 (wholesale ৳65), হাইব্রিড ৳70, লাল (wholesale ৳50)', to: 'দেশি ৳80 (wholesale ৳60)' }])
+
+      // Only bazar has it, and it is a price: left out, never 0 (the database checks that too).
+      for (const body of [{ service: 'medicine', nameBn: 'নাপা (দুই দর)', variants: [{ variety: 'ক', wholesalePrice: 5 }] }, { service: 'lpg', lpgKind: 'GAS', nameBn: 'গ্যাস (দুই দর)', variants: [{ variety: '12 kg', price: 10, wholesalePrice: 5 }] }, { service: 'bazar', nameBn: 'শূন্য (দুই দর)', variants: [{ price: 10, wholesalePrice: 0 }] }]) {
+        await admin.post(api('/admin/products')).send(body).expect(400).expect(res => expect(res.body.code).toBe('field.invalid'))
+      }
+      await expect(prisma.productVariant.updateMany({ where: { productId: potato.id }, data: { wholesalePrice: 0 } })).rejects.toThrow()
+    })
+
     it('lists a Home category’s products on its page, with their pictures', async () => {
       const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000', 'hex')
       const pdf = Buffer.from('%PDF-1.4 not a picture', 'latin1')
@@ -1920,7 +1981,7 @@ describe('Pashe Achi API (e2e)', () => {
 
       // A patch with varieties replaces them, in the order sent; one without leaves them. History shows the list as text.
       const sized = await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ variants: [{ variety: 'বড়', price: 400 }, { price: 300 }] }).expect(200)
-      expect(sized.body.variants).toEqual([{ variety: 'বড়', price: 400 }, { variety: null, price: 300 }])
+      expect(sized.body.variants).toEqual([{ variety: 'বড়', price: 400, wholesalePrice: null }, { variety: null, price: 300, wholesalePrice: null }])
       expect((await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ sortOrder: 3 }).expect(200)).body.variants).toHaveLength(2)
       expect((await admin.patch(api(`/admin/products/${unpriced.id}`)).send({ variants: [] }).expect(200)).body).toMatchObject({ variety: null, price: null, variants: [] })
       const changes = ((await admin.get(api(`/admin/audit?entityType=PRODUCT&entityId=${unpriced.id}`)).expect(200)).body.items as { changes: { field: string; from: unknown; to: unknown }[] }[])
@@ -1972,7 +2033,7 @@ describe('Pashe Achi API (e2e)', () => {
       const before = await prisma.order.count({ where: { wholesale: true, contactMobile: '01712000067' } })
       expect(before).toBe(0)
 
-      // 6 + 4 kg is enough. The products' prices are retail ones, so no line starts with one.
+      // 6 + 4 kg is enough. Rui has খুচরা prices only, so no line starts with one.
       const bulk = (
         await place({
           wholesale: true,
@@ -2021,6 +2082,334 @@ describe('Pashe Achi API (e2e)', () => {
         .send({ address: 'বাসা ১', contactMobile: '01712000067', schedule, items: [{ name: 'রুই (দর)', quantity: '1 কেজি', productId: rui.id }] })
         .expect(201)
       expect(later.body.items[0].price).toBeNull()
+    })
+  })
+
+  describe('refer & share', () => {
+    type Agent = Awaited<ReturnType<typeof adminAgent>>
+    let admin: Agent
+    let next = 1
+    /** A fresh mobile number of this suite's own. */
+    const mobile = () => `013120${String(next++).padStart(5, '0')}`
+
+    /** Signs up, with a friend's code when given, and returns the customer. */
+    const join = async (referralCode?: string, name = 'বন্ধু মিয়া') => {
+      const number = mobile()
+      const agent = request.agent(app.getHttpServer())
+      const { body } = await agent.post(api('/auth/signup')).send({ name, mobile: number, password: 'secret12', location: { address: 'উত্তরা, ঢাকা' }, referralCode }).expect(201)
+      return { agent, id: body.user.id as string, mobile: number }
+    }
+    const me = async (agent: Agent) => (await agent.get(api('/referrals/me')).expect(200)).body as ReferralSummaryDto
+    const parcelOf = (extra: object = {}) => ({ product: 'বই', pickupAddress: 'মিরপুর', dropoffAddress: 'উত্তরা', receiverMobile: '01711111111', schedule, ...extra })
+    const parcel = async (agent: Agent, extra: object = {}) => (await agent.post(api('/orders/parcel')).send(parcelOf(extra)).expect(201)).body as OrderDetail
+    const move = (id: string, status: string) => admin.patch(api(`/admin/orders/${id}/status`)).send({ status }).expect(200)
+    /** Places a parcel order and has staff deliver it. */
+    const deliver = async (agent: Agent) => {
+      const order = await parcel(agent)
+      await move(order.id, 'BOOKED')
+      await move(order.id, 'COMPLETED')
+      return order
+    }
+    const rules = (change: Partial<ReferralProgram>) => admin.put(api('/admin/referrals/settings')).send({ ...DEFAULT_REFERRAL_PROGRAM, ...change })
+    const give = (id: string, count = 1) => admin.post(api(`/admin/customers/${id}/free-deliveries`)).send({ count }).expect(200)
+    const isRefused = (status: number, code: string) => (res: { status: number; body: { code: string } }) => expect([res.status, res.body.code]).toEqual([status, code])
+
+    beforeAll(async () => {
+      admin = await adminAgent()
+    })
+    afterEach(async () => {
+      await prisma.setting.deleteMany({ where: { key: 'referral.program' } })
+    })
+
+    it('gives every customer a code, which a friend signs up with; a wrong code opens no account', async () => {
+      const { agent, id } = await join(undefined, 'রহিম উদ্দিন')
+      const mine = await me(agent)
+      expect(mine.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/)
+      expect(mine).toMatchObject({ pending: 0, qualified: 0, rewards: 0, progress: { count: 0, needed: 10, left: 10 }, freeDeliveries: { available: 0, used: 0, nextExpiresAt: null }, referredBy: null, canClaim: true })
+
+      // Anyone can check a code, and sees only a first name.
+      const check = async (code: string) => (await request(app.getHttpServer()).get(api('/referrals/check')).query({ code }).expect(200)).body
+      expect(await check(` ${mine.code.toLowerCase()} `)).toEqual({ valid: true, name: 'রহিম' })
+      expect(await check('ZZZZZZ')).toEqual({ valid: false, name: null })
+      expect(await check('x')).toEqual({ valid: false, name: null })
+
+      const friend = await join(`https://kingfisherbd24.com/r/${mine.code.toLowerCase()}`, 'Karim Ahmed')
+      expect(await me(friend.agent)).toMatchObject({ referredBy: 'রহিম', canClaim: false })
+      expect(await me(agent)).toMatchObject({ pending: 1, qualified: 0 })
+      const friends = (await agent.get(api('/referrals/me/friends')).expect(200)).body
+      expect(friends).toMatchObject({ items: [{ name: 'Karim', status: 'PENDING', qualifiedAt: null }], nextCursor: null })
+      expect(JSON.stringify(friends)).not.toContain(friend.mobile)
+      const told = await waitFor(() => prisma.notification.findFirst({ where: { userId: id, type: 'REFERRAL' } }))
+      expect(told).toMatchObject({ titleEn: 'Karim joined with your code', data: { referral: true } })
+
+      const number = mobile()
+      const body = { name: 'X', mobile: number, password: 'secret12', location: { address: 'ঢাকা' } }
+      const signupWith = (referralCode: string) => request(app.getHttpServer()).post(api('/auth/signup')).send({ ...body, referralCode })
+      await signupWith('ZZZZZZ').expect(isRefused(400, 'referral.invalid'))
+      await signupWith('abc').expect(res => expect(res.body.issues[0].code).toBe('referral.invalid'))
+      expect(await prisma.user.count({ where: { mobile: number } })).toBe(0)
+      await signupWith('').expect(201)
+      await request(app.getHttpServer()).get(api('/referrals/me')).expect(401)
+    })
+
+    it('lets a customer add a code once, before the first order, and never their own or their friend’s', async () => {
+      const a = await join()
+      const b = await join()
+      const codeA = (await me(a.agent)).code
+      const codeB = (await me(b.agent)).code
+      const claim = (agent: Agent, code: string) => agent.post(api('/referrals/claim')).send({ code })
+      await claim(a.agent, codeA).expect(isRefused(400, 'referral.own'))
+      await claim(a.agent, 'ZZZZZZ').expect(isRefused(400, 'referral.invalid'))
+      expect((await claim(b.agent, codeA).expect(200)).body).toMatchObject({ referredBy: 'বন্ধু', canClaim: false })
+      await claim(b.agent, codeA).expect(isRefused(409, 'referral.already'))
+      await claim(a.agent, codeB).expect(isRefused(400, 'referral.own'))
+
+      const late = await join()
+      await parcel(late.agent)
+      expect((await me(late.agent)).canClaim).toBe(false)
+      await claim(late.agent, codeA).expect(isRefused(409, 'referral.already'))
+
+      await rules({ enabled: false }).expect(200)
+      const c = await join(codeA)
+      expect(await me(c.agent)).toMatchObject({ referredBy: null, canClaim: false })
+      await claim(c.agent, codeA).expect(isRefused(409, 'referral.closed'))
+      expect((await request(app.getHttpServer()).get(api('/referrals/check')).query({ code: codeA })).body.valid).toBe(false)
+    })
+
+    it('counts each friend once, when their first order is delivered, and gives 2 free deliveries for every 10', async () => {
+      const { agent, id } = await join()
+      const { code } = await me(agent)
+      const friends = []
+      for (let n = 0; n < 10; n++) friends.push(await join(code))
+
+      // Booked is not delivered, and a cancelled order counts for nothing.
+      const first = await parcel(friends[0]!.agent)
+      await move(first.id, 'BOOKED')
+      expect(await me(agent)).toMatchObject({ pending: 10, qualified: 0 })
+      await move(first.id, 'CANCELLED')
+      for (const friend of friends.slice(0, 9)) await deliver(friend.agent)
+      await deliver(friends[0]!.agent)
+      expect(await me(agent)).toMatchObject({ pending: 1, qualified: 9, rewards: 0, progress: { count: 9, left: 1 }, freeDeliveries: { available: 0 } })
+
+      const last = await deliver(friends[9]!.agent)
+      expect(await me(agent)).toMatchObject({ pending: 0, qualified: 10, rewards: 1, progress: { count: 0, needed: 10, left: 10 }, freeDeliveries: { available: 2 } })
+      expect(await prisma.referralReward.findMany({ where: { userId: id }, include: { _count: { select: { items: true, freeDeliveries: true } } } })).toMatchObject([{ referrals: 10, deliveries: 2, _count: { items: 10, freeDeliveries: 2 } }])
+      expect(await prisma.referral.findUnique({ where: { refereeId: friends[9]!.id } })).toMatchObject({ status: 'QUALIFIED', qualifyingOrderId: last.id })
+      await waitFor(() => prisma.notification.findFirst({ where: { userId: id, titleEn: 'Congratulations! You earned 2 free deliveries' } }))
+      await waitFor(() => prisma.notification.findFirst({ where: { userId: id, titleEn: 'Referrals 9/10: বন্ধু counts' } }))
+
+      // The next set starts from zero, and friends counting at the same moment are all counted.
+      const more = []
+      for (let n = 0; n < 10; n++) more.push(await join(code))
+      const orders = []
+      for (const friend of more) {
+        const order = await parcel(friend.agent)
+        await move(order.id, 'BOOKED')
+        orders.push(order)
+      }
+      await Promise.all(orders.map(order => move(order.id, 'COMPLETED')))
+      expect(await me(agent)).toMatchObject({ qualified: 20, rewards: 2, progress: { count: 0 }, freeDeliveries: { available: 4 } })
+    })
+
+    it('follows the rules staff set: when a friend counts, the gift, only once, and a smaller number at once', async () => {
+      const { agent, id } = await join()
+      const { code } = await me(agent)
+      await rules({ qualifyOn: 'booked', referralsNeeded: 2, rewardDeliveries: 1, repeat: false, friendDeliveries: 1, expiryDays: 30 }).expect(200)
+      expect((await request(app.getHttpServer()).get(api('/catalog')).expect(200)).body.referral).toMatchObject({ qualifyOn: 'booked', referralsNeeded: 2, friendDeliveries: 1 })
+
+      const one = await join(code)
+      const gift = (await me(one.agent)).freeDeliveries
+      expect(gift.available).toBe(1)
+      expect(Math.round((Date.parse(gift.nextExpiresAt!) - Date.now()) / 86_400_000)).toBe(30)
+      const free = await parcel(one.agent)
+      expect(free).toMatchObject({ total: 0, deliveryFee: 0, deliveryDiscount: 60, freeDelivery: true })
+      await move(free.id, 'BOOKED')
+      expect(await me(agent)).toMatchObject({ qualified: 1, progress: { count: 1, needed: 2 } })
+
+      await rules({ qualifyOn: 'signup', referralsNeeded: 2, rewardDeliveries: 1, repeat: false }).expect(200)
+      await join(code)
+      expect(await me(agent)).toMatchObject({ qualified: 2, rewards: 1, progress: { open: false }, freeDeliveries: { available: 1 } })
+      await join(code)
+      await join(code)
+      expect(await me(agent)).toMatchObject({ qualified: 4, rewards: 1, freeDeliveries: { available: 1 } })
+
+      // Repeating again with fewer friends needed: those already counted earn at once.
+      await rules({ referralsNeeded: 1, rewardDeliveries: 3 }).expect(200)
+      expect(await me(agent)).toMatchObject({ rewards: 3, freeDeliveries: { available: 7 } })
+      await waitFor(() => prisma.notification.findFirst({ where: { userId: id, titleEn: 'You have 6 free deliveries' } }))
+
+      await rules({ referralsNeeded: 0 }).expect(400)
+      await rules({ services: [] }).expect(res => expect(res.body.issues[0].code).toBe('referral.services'))
+      const history = (await admin.get(api('/admin/audit?action=REFERRAL_SETTINGS_UPDATED')).expect(200)).body.items
+      expect(history[0].changes).toEqual(expect.arrayContaining([{ field: 'referralsNeeded', from: 2, to: 1 }, { field: 'repeat', from: false, to: true }]))
+    })
+
+    it('uses a free delivery by itself on the next order, one each, and gives it back when that is cancelled', async () => {
+      const { agent, id } = await join()
+      await give(id)
+      const placed = await parcel(agent, { freeDelivery: true })
+      expect(placed).toMatchObject({ total: 0, deliveryFee: 0, deliveryDiscount: 60, freeDelivery: true })
+      expect(await me(agent)).toMatchObject({ freeDeliveries: { available: 0, used: 1 } })
+      // The customer saw a free delivery that is gone: refused, not charged.
+      await agent.post(api('/orders/parcel')).send(parcelOf({ freeDelivery: true })).expect(isRefused(409, 'free_delivery.unavailable'))
+      expect(await parcel(agent)).toMatchObject({ total: 60, deliveryDiscount: 0, freeDelivery: false })
+
+      await agent.post(api(`/orders/${placed.id}/cancel`)).expect(200).expect(res => expect(res.body.freeDelivery).toBe(false))
+      expect(await me(agent)).toMatchObject({ freeDeliveries: { available: 1, used: 0 } })
+
+      // Many orders at once share the one free delivery: exactly one gets it.
+      const results = await Promise.all(Array.from({ length: 5 }, () => parcel(agent)))
+      expect(results.filter(order => order.freeDelivery)).toHaveLength(1)
+      expect(results.map(order => order.total).sort((a, b) => a - b)).toEqual([0, 60, 60, 60, 60])
+
+      // House shifting has no delivery charge, so it never uses one.
+      await give(id)
+      const vehicle = await prisma.vehicle.findFirstOrThrow({ where: { isActive: true } })
+      const shifting = await agent.post(api('/orders/shifting')).send({ loadingArea: 'A', unloadingArea: 'B', schedule, vehicleId: vehicle.id, labourers: 1, loadingFloor: 1, unloadingFloor: 1 }).expect(201)
+      expect(shifting.body).toMatchObject({ total: 220, freeDelivery: false })
+      expect((await me(agent)).freeDeliveries.available).toBe(1)
+    })
+
+    it('takes the one that expires first, never an expired one, within the limit and the services staff chose', async () => {
+      const { agent, id } = await join()
+      const day = 86_400_000
+      await prisma.freeDelivery.createMany({
+        data: [
+          { id: `${id}-never`, userId: id, source: 'STAFF' },
+          { id: `${id}-late`, userId: id, source: 'STAFF', expiresAt: new Date(Date.now() + 20 * day) },
+          { id: `${id}-soon`, userId: id, source: 'STAFF', expiresAt: new Date(Date.now() + 2 * 3_600_000) },
+          { id: `${id}-gone`, userId: id, source: 'STAFF', expiresAt: new Date(Date.now() - 2 * 3_600_000) },
+        ],
+      })
+      expect((await me(agent)).freeDeliveries.available).toBe(3)
+      await rules({ maxDiscount: 50 }).expect(200)
+      const capped = await parcel(agent)
+      expect(capped).toMatchObject({ total: 10, deliveryFee: 10, deliveryDiscount: 50 })
+      expect((await prisma.freeDelivery.findUniqueOrThrow({ where: { orderId: capped.id } })).id).toBe(`${id}-soon`)
+      await rules({ services: ['bazar'] }).expect(200)
+      expect(await parcel(agent)).toMatchObject({ total: 60, freeDelivery: false })
+      // The program off: free deliveries already earned still work.
+      await rules({ enabled: false }).expect(200)
+      expect(await parcel(agent)).toMatchObject({ total: 0, freeDelivery: true })
+      const seen = (await admin.get(api(`/admin/customers/${id}/referral`)).expect(200)).body
+      expect(seen.freeDeliveries.map((free: { state: string }) => free.state).sort()).toEqual(['available', 'expired', 'used', 'used'])
+    })
+
+    it('keeps the waiver through a quote, worked out again from the charge staff set', async () => {
+      const { agent, id, mobile: contactMobile } = await join()
+      await give(id)
+      const place = async () =>
+        (await agent.post(api('/orders/bazar')).send({ address: 'বাসা ১', contactMobile, schedule, items: [{ name: 'চাল', quantity: '5 কেজি' }] }).expect(201)).body as OrderDetail
+      const order = await place()
+      expect(order).toMatchObject({ serviceFee: 150, deliveryFee: 0, deliveryDiscount: 80, total: 150, freeDelivery: true })
+      const quote = async (of: OrderDetail, deliveryFee?: number) =>
+        (await admin.put(api(`/admin/orders/${of.id}/quote`)).send({ items: [{ id: of.items[0]!.id, name: 'চাল', quantity: '5 কেজি', price: 400 }], deliveryFee }).expect(200)).body as OrderDetail
+      expect(await quote(order)).toMatchObject({ total: 550, deliveryFee: 0, deliveryDiscount: 80 })
+      expect(await quote(order, 200)).toMatchObject({ total: 550, deliveryFee: 0, deliveryDiscount: 200 })
+      const bill = await waitFor(() => prisma.notification.findFirst({ where: { userId: id, type: 'ORDER_BILL' } }))
+      expect(bill.bodyEn).toContain('free delivery')
+      await rules({ maxDiscount: 90 }).expect(200)
+      const capped = await quote(order, 200)
+      expect(capped).toMatchObject({ total: 660, deliveryFee: 110, deliveryDiscount: 90 })
+      await agent.post(api(`/orders/${order.id}/confirm`)).send({ total: 660, quoteVersion: capped.quoteVersion }).expect(200).expect(res => expect(res.body).toMatchObject({ status: 'BOOKED', freeDelivery: true }))
+      const history = (await admin.get(api(`/admin/orders/${order.id}/history`)).expect(200)).body as { changes: object[] }[]
+      expect(history.flatMap(entry => entry.changes)).toEqual(expect.arrayContaining([{ field: 'deliveryFee', from: 80, to: 200 }, { field: 'deliveryDiscount', from: 200, to: 90 }]))
+
+      // Staff charge nothing for delivery: once booked, the free delivery is the customer's again.
+      await give(id)
+      const near = await place()
+      const waived = await quote(near, 0)
+      expect(waived).toMatchObject({ total: 550, deliveryDiscount: 0, freeDelivery: true })
+      await agent.post(api(`/orders/${near.id}/confirm`)).send({ total: 550, quoteVersion: waived.quoteVersion }).expect(200)
+      expect((await me(agent)).freeDeliveries).toMatchObject({ available: 1, used: 1 })
+    })
+
+    it('takes an LPG bill with the free delivery, and from older apps the bill without it', async () => {
+      const { agent, id, mobile: contactMobile } = await join()
+      const gas = (await admin.post(api('/admin/products')).send({ service: 'lpg', nameBn: 'রেফার গ্যাস', lpgKind: 'GAS', variants: [{ variety: '12 kg', price: 1000 }] }).expect(201)).body as ProductDto
+      const send = (total: number, extra: object = {}) =>
+        agent.post(api('/orders/lpg')).send({ address: 'বাসা ১', contactMobile, schedule, total, items: [{ productId: gas.id, variety: '12 kg', count: 1 }], ...extra })
+      await give(id, 2)
+      await send(1080, { freeDelivery: true }).expect(isRefused(409, 'lpg.price_changed'))
+      await send(999).expect(isRefused(409, 'lpg.price_changed'))
+      expect((await me(agent)).freeDeliveries.available).toBe(2)
+      expect((await send(1000, { freeDelivery: true }).expect(201)).body).toMatchObject({ total: 1000, deliveryDiscount: 80 })
+      expect((await send(1080).expect(201)).body).toMatchObject({ total: 1000, deliveryFee: 0, deliveryDiscount: 80 })
+      await send(1000, { freeDelivery: true }).expect(isRefused(409, 'free_delivery.unavailable'))
+      await send(1000).expect(isRefused(409, 'lpg.price_changed'))
+      expect((await send(1080).expect(201)).body).toMatchObject({ total: 1080, freeDelivery: false })
+      await prisma.product.delete({ where: { id: gas.id } })
+    })
+
+    it('shows staff who brought whom, and lets them give and take back free deliveries with the permission', async () => {
+      const inviter = await join(undefined, 'Shirin Akter')
+      const { code } = await me(inviter.agent)
+      const friend = await join(code, 'Masud Rana')
+      const waiting = await join(code, 'Liton Das')
+      const order = await deliver(friend.agent)
+
+      const list = (query: object) => admin.get(api('/admin/referrals')).query(query).expect(200)
+      expect((await list({ referrerId: inviter.id })).body).toMatchObject({ total: 2, items: [{ referee: { name: 'Liton Das' }, status: 'PENDING', order: null }, { referee: { mobile: friend.mobile }, status: 'QUALIFIED', order: { code: order.code }, rewarded: false }] })
+      expect((await list({ q: code.toLowerCase() })).body.total).toBe(2)
+      expect((await list({ q: 'masud' })).body.total).toBe(1)
+      expect((await list({ q: inviter.mobile, status: 'PENDING' })).body.items.map((item: { referee: { id: string } }) => item.referee.id)).toEqual([waiting.id])
+      const stats = (await admin.get(api('/admin/referrals/stats')).query({ referrerId: inviter.id }).expect(200)).body
+      expect(stats).toMatchObject({ total: 2, byStatus: { PENDING: 1, QUALIFIED: 1 } })
+      expect(stats.topReferrers[0].qualified).toBe(20)
+      expect(stats.topReferrers).toHaveLength(3)
+      expect(stats.waived).toBeGreaterThan(0)
+
+      const given = (await admin.post(api(`/admin/customers/${inviter.id}/free-deliveries`)).send({ count: 2, note: 'দেরির জন্য' }).expect(200)).body
+      expect(given).toMatchObject({ code, pending: 1, qualified: 1, available: 2, freeDeliveries: [{ source: 'STAFF', grantedBy: 'Admin', note: 'দেরির জন্য', state: 'available' }, {}] })
+      await parcel(inviter.agent)
+      const after = (await admin.get(api(`/admin/customers/${inviter.id}/referral`)).expect(200)).body.freeDeliveries as { id: string; state: string }[]
+      const used = after.find(free => free.state === 'used')!
+      const unused = after.find(free => free.state === 'available')!
+      await admin.delete(api(`/admin/free-deliveries/${used.id}`)).expect(isRefused(409, 'free_delivery.used'))
+      await admin.delete(api(`/admin/free-deliveries/${unused.id}`)).expect(204)
+      await admin.delete(api(`/admin/free-deliveries/${unused.id}`)).expect(404)
+      const history = (await admin.get(api('/admin/audit')).query({ customerId: inviter.id, entityType: 'REFERRAL' }).expect(200)).body.items.map((entry: { action: string }) => entry.action)
+      expect(history).toEqual(['FREE_DELIVERY_REVOKED', 'FREE_DELIVERY_GRANTED', 'REFERRAL_QUALIFIED', 'REFERRAL_JOINED', 'REFERRAL_JOINED'])
+
+      // An operator sees customers but not the program, and gives nothing.
+      await admin.post(api('/admin/staff')).send({ name: 'Ref Op', mobile: '01912000077', password: 'operator1', roleId: ROLE_ID.OPERATOR }).expect(201)
+      const operator = request.agent(app.getHttpServer())
+      await operator.post(api('/admin/auth/login')).send({ mobile: '01912000077', password: 'operator1' }).expect(200)
+      await operator.get(api('/admin/referrals')).expect(403)
+      await operator.put(api('/admin/referrals/settings')).send(DEFAULT_REFERRAL_PROGRAM).expect(403)
+      await operator.get(api(`/admin/customers/${inviter.id}/referral`)).expect(200)
+      await operator.post(api(`/admin/customers/${inviter.id}/free-deliveries`)).send({ count: 1 }).expect(403)
+      await inviter.agent.get(api('/admin/referrals')).expect(401)
+    })
+
+    it('forgets what is unused when the account is deleted, and keeps what already counted', async () => {
+      const inviter = await join()
+      const { code } = await me(inviter.agent)
+      const counted = await join(code, 'Gone Soon')
+      const waiting = await join(code)
+      await deliver(counted.agent)
+      await give(counted.id)
+      await counted.agent.delete(api('/me')).expect(204)
+      await waiting.agent.delete(api('/me')).expect(204)
+      expect(await me(inviter.agent)).toMatchObject({ pending: 0, qualified: 1 })
+      expect((await inviter.agent.get(api('/referrals/me/friends')).expect(200)).body.items).toMatchObject([{ name: '—', status: 'QUALIFIED' }])
+      expect(await prisma.freeDelivery.count({ where: { userId: counted.id } })).toBe(0)
+      await admin.post(api(`/admin/customers/${counted.id}/free-deliveries`)).send({ count: 1 }).expect(404)
+      // A deleted customer's code invites nobody.
+      await inviter.agent.delete(api('/me')).expect(204)
+      expect((await request(app.getHttpServer()).get(api('/referrals/check')).query({ code })).body.valid).toBe(false)
+    })
+
+    it('has the database itself refuse a row that makes no sense', async () => {
+      const a = await join()
+      const b = await join()
+      const order = await parcel(a.agent)
+      await expect(prisma.referral.create({ data: { referrerId: a.id, refereeId: a.id, code: 'AAAAAA' } })).rejects.toThrow()
+      await expect(prisma.referral.create({ data: { referrerId: a.id, refereeId: b.id, code: 'AAAAAA', status: 'QUALIFIED' } })).rejects.toThrow()
+      await expect(prisma.referral.create({ data: { referrerId: a.id, refereeId: b.id, code: 'AAAAAA', qualifyingOrderId: order.id } })).rejects.toThrow()
+      await expect(prisma.freeDelivery.create({ data: { userId: a.id, source: 'STAFF', orderId: order.id } })).rejects.toThrow()
+      await expect(prisma.freeDelivery.create({ data: { userId: a.id, source: 'REFERRAL_REWARD' } })).rejects.toThrow()
+      await expect(prisma.order.update({ where: { id: order.id }, data: { deliveryDiscount: -1 } })).rejects.toThrow()
     })
   })
 })

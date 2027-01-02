@@ -28,9 +28,14 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       queryClient.setQueryData<UnreadCountDto>(queryKeys.unread, current => ({ count: (current?.count ?? 0) + 1 }))
       void queryClient.invalidateQueries({ queryKey: queryKeys.notificationList })
       if (notification.type === 'OFFER') void queryClient.invalidateQueries({ queryKey: queryKeys.offers })
+      if (notification.type === 'REFERRAL') void queryClient.invalidateQueries({ queryKey: queryKeys.referral })
       setToast(notification)
     })
-    socket.on(SOCKET_EVENTS.orderUpdated, () => void queryClient.invalidateQueries({ queryKey: queryKeys.orders }))
+    socket.on(SOCKET_EVENTS.orderUpdated, () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders })
+      // A cancelled order gives its free delivery back.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.referral })
+    })
     return () => {
       socket.close()
     }
@@ -58,7 +63,7 @@ function NotificationToast({ notification, onClose }: { notification: Notificati
   const open = () => {
     onClose()
     void api.notifications.markRead(notification.id).catch(() => undefined)
-    router.push(notification.data.orderId ? paths.order(notification.data.orderId) : notification.data.offerId ? paths.offers : paths.notifications)
+    router.push(notification.data.orderId ? paths.order(notification.data.orderId) : notification.data.offerId ? paths.offers : notification.data.referral ? paths.refer : paths.notifications)
   }
   return (
     <div className="toast" role="status" aria-live="polite">

@@ -21,6 +21,7 @@ import 'package:kingfisher/core/i18n.dart';
 import 'package:kingfisher/core/messages.dart';
 import 'package:kingfisher/core/models.dart';
 import 'package:kingfisher/core/pricing.dart';
+import 'package:kingfisher/core/referral.dart';
 import 'package:kingfisher/core/validation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
@@ -51,7 +52,7 @@ void main() {
   final api = Api(tokens, onSessionEnded: ended.add, onCustomer: (_) {}, dio: Dio(BaseOptions(baseUrl: base)));
   final staff = Dio(BaseOptions(baseUrl: base));
   final mobile = '017${Random().nextInt(90000000) + 10000000}';
-  const place = Place(address: 'উত্তরা, ঢাকা', details: 'বাসা ১২', pin: GeoPoint(23.8759, 90.3795));
+  const place = Place(address: 'উত্তরা, ঢাকা', details: 'বাসা ১২');
   final tomorrow = Schedule(date: isoDate(nowInDhaka().add(const Duration(days: 1))), time: '10:30');
 
   test('public data parses', () async {
@@ -66,15 +67,14 @@ void main() {
   });
 
   test('sign up, profile and location', () async {
-    // Sign up takes a typed location, with no map pin.
     final result = await api.signup(name: 'Contract Test', mobile: mobile, location: const Place(address: 'উত্তরা, ঢাকা', details: 'বাসা ১২'), lang: Lang.en);
     await tokens.save(result.tokens);
     expect(result.user.mobile, mobile);
-    expect([result.user.location?.address, result.user.location?.details, result.user.location?.pin], ['উত্তরা, ঢাকা', 'বাসা ১২', null]);
+    expect([result.user.location?.address, result.user.location?.details], ['উত্তরা, ঢাকা', 'বাসা ১২']);
     final me = await api.updateProfile(name: 'Contract টেস্ট', mobile: mobile, lang: Lang.bn);
     expect([me.name, me.lang], ['Contract টেস্ট', Lang.bn]);
-    final moved = await api.setLocation(const Place(address: 'মিরপুর ১০, ঢাকা', pin: GeoPoint(23.8069, 90.3687)));
-    expect([moved.location?.address, moved.location?.pin], ['মিরপুর ১০, ঢাকা', const GeoPoint(23.8069, 90.3687)]);
+    final moved = await api.setLocation(const Place(address: 'মিরপুর ১০, ঢাকা'));
+    expect([moved.location?.address, moved.location?.details], ['মিরপুর ১০, ঢাকা', '']);
   });
 
   test('an এখনই delivery type, and product suggestions', () async {
@@ -136,6 +136,26 @@ void main() {
     expect((await api.cancelOrder(order.id)).status, OrderStatus.cancelled);
   });
 
+  test('refer & share: a code is checked, joins one friend, and then is on their list', () async {
+    final program = (await api.catalog()).referral;
+    final mine = await api.referral();
+    expect([isReferralCode(mine.code), mine.pending + mine.qualified, mine.progress.needed], [true, 0, program.referralsNeeded]);
+    expect((await api.referralFriends()).items, isEmpty);
+    expect((await api.checkReferral('222222')).valid, isFalse);
+    // Nobody joins while staff have it off.
+    if (!program.enabled) return;
+    expect((await api.checkReferral(mine.code)).name, 'Contract');
+    await expectLater(api.claimReferral(mine.code), throwsA(isA<ApiError>()));
+
+    final friendTokens = MemoryTokens();
+    final friend = Api(friendTokens, onSessionEnded: (_) {}, onCustomer: (_) {}, dio: Dio(BaseOptions(baseUrl: base)));
+    final joined = await friend.signup(name: 'Friend Test', mobile: '018${Random().nextInt(90000000) + 10000000}', location: place, referralCode: mine.code, lang: Lang.en);
+    await friendTokens.save(joined.tokens);
+    expect([(await friend.referral()).referredBy, (await friend.referral()).canClaim], ['Contract', false]);
+    expect([for (final row in (await api.referralFriends()).items) row.name], ['Friend']);
+    await friend.deleteAccount();
+  });
+
   late OrderDetail bazar;
   test('the other four orders, and a prescription', () async {
     bazar = await api.createBazar(place: place, contactMobile: mobile, schedule: tomorrow, items: const [{'name': 'চাল', 'quantity': '5 কেজি'}, {'name': 'ডাল', 'quantity': '1 কেজি', 'variety': 'মসুর'}]);
@@ -151,10 +171,9 @@ void main() {
     final vehicle = (await api.catalog()).vehicles.first;
     final shifting = await api.createShifting(loading: place, unloading: place, schedule: tomorrow, vehicleId: vehicle.id, labourers: 2, loadingFloor: 3, unloadingFloor: 1);
     expect(shifting.shifting?.vehicleRate, isNull);
-    // A typed address with no pin goes without one.
     final parcel = await api.createParcel(product: 'বই', weight: '২ কেজি', pickup: place, dropoff: const Place(address: 'ধানমন্ডি ২৭, ঢাকা'), receiverMobile: '01711111111', schedule: tomorrow);
     expect(parcel.parcel?.product, 'বই');
-    expect([parcel.parcel?.pickupPin, parcel.parcel?.dropoffPin], [place.pin, null]);
+    expect([parcel.parcel?.pickupAddress, parcel.parcel?.dropoffAddress], [place.text, 'ধানমন্ডি ২৭, ঢাকা']);
 
     for (final order in [medicine, shifting, parcel]) {
       expect((await api.cancelOrder(order.id)).status, OrderStatus.cancelled);

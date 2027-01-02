@@ -10,11 +10,13 @@ import type {
   ListOffersQuery,
   ListOrdersQuery,
   ListProductsQuery,
+  ListReferralsQuery,
   ListStaffQuery,
   NotificationStatsQuery,
   OfferStatsQuery,
   OrderStatsQuery,
   ProductStatsQuery,
+  ReferralStatsQuery,
 } from '@/shared'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
@@ -39,6 +41,10 @@ export const queryKeys = {
   customerList: (filters: Partial<ListCustomersQuery>) => ['customers', 'list', filters] as const,
   customerStats: (filters: Partial<CustomerStatsQuery>) => ['customers', 'stats', filters] as const,
   customer: (id: string) => ['customers', 'detail', id] as const,
+  customerReferral: (id: string) => ['customers', 'referral', id] as const,
+  referrals: ['referrals'] as const,
+  referralList: (filters: Partial<ListReferralsQuery>) => ['referrals', 'list', filters] as const,
+  referralStats: (filters: Partial<ReferralStatsQuery>) => ['referrals', 'stats', filters] as const,
   catalog: ['catalog'] as const,
   home: ['home'] as const,
   offers: ['offers'] as const,
@@ -112,6 +118,13 @@ export const useAdminHome = () => useQuery({ queryKey: queryKeys.home, queryFn: 
 export const useOffers = (filters: Partial<ListOffersQuery>) => useQuery({ queryKey: queryKeys.offerList(filters), queryFn: () => api.offers.list(filters), ...paged })
 
 export const useOfferStats = (filters: Partial<OfferStatsQuery>) => useQuery({ queryKey: queryKeys.offerStats(filters), queryFn: () => api.offers.stats(filters), ...paged })
+
+/** Who brought whom with a referral code, newest first. */
+export const useReferrals = (filters: Partial<ListReferralsQuery>) => useQuery({ queryKey: queryKeys.referralList(filters), queryFn: () => api.referrals.list(filters), ...paged })
+
+export const useReferralStats = (filters: Partial<ReferralStatsQuery>) => useQuery({ queryKey: queryKeys.referralStats(filters), queryFn: () => api.referrals.stats(filters), ...paged })
+
+export const useCustomerReferral = (id: string) => useQuery({ queryKey: queryKeys.customerReferral(id), queryFn: () => api.referrals.forCustomer(id) })
 
 /** Products for the bazar and medicine suggestions and the LPG form, by service, then list order and name. */
 export const useProducts = (filters: Partial<ListProductsQuery>) => useQuery({ queryKey: queryKeys.productList(filters), queryFn: () => api.products.list(filters), ...paged })

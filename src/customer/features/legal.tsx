@@ -11,7 +11,7 @@ import { webPaths as paths } from '@/customer/lib/paths'
 import { useCatalog } from '@/customer/lib/queries'
 
 /** Shown on both pages; change it with the text. */
-const UPDATED = { bn: '২৭ অক্টোবর ২০২৬', en: '27 October 2026' }
+const UPDATED = { bn: '২ জানুয়ারি ২০২৭', en: '2 January 2027' }
 
 /**
  * The frame of the public reading pages (/privacy, /account-deletion): the landing page's header and
@@ -114,8 +114,8 @@ export function PrivacyScreen({ fontClass = '' }: { fontClass?: string }) {
           <li>
             <strong>{t('লোকেশন:', 'Location:')}</strong>{' '}
             {t(
-              'আপনার অ্যাকাউন্ট ও প্রতিটি অর্ডারের ঠিকানা, যা আপনি লিখে দেন বা ম্যাপে বাছেন: ঠিকানা, বাসা/ফ্ল্যাট/রোড, আর ম্যাপে বাছলে তার পিন। পাইকারি বাজারের অর্ডারে দোকান, প্রতিষ্ঠান বা বাসার নামও। “বর্তমান লোকেশন” চাপলে বা ম্যাপ খুললে তবেই অ্যাপ ফোনের লোকেশন নেয়; পেছনে থেকে কখনো নেয় না।',
-              'the address you give for your account and each order, typed or picked on the map: the address, your house, flat or road, and the map pin when you pick one. A wholesale bazar order also has the name of the shop, organisation or house. The app reads your phone’s location only when you tap “Current location” or open the map, never in the background.',
+              'আপনার অ্যাকাউন্ট ও প্রতিটি অর্ডারের ঠিকানা, যা আপনি নিজে লিখে দেন: ঠিকানা আর বাসা/ফ্ল্যাট/রোড। পাইকারি বাজারের অর্ডারে দোকান, প্রতিষ্ঠান বা বাসার নামও। ওয়েবসাইট আর অ্যাপের ১.০.৮ বা তার পরের ভার্সন ফোনের লোকেশন নেয় না। অ্যাপের পুরোনো ভার্সনে ম্যাপ আছে: সেখানে ম্যাপ ব্যবহার করলে ম্যাপের পিনও থাকে, আর ম্যাপ খুললে বা “বর্তমান লোকেশন” চাপলে তবেই ফোনের লোকেশন নেয়, পেছনে থেকে কখনো নয়। আগে দেওয়া পিন আপনি লোকেশন বদলালে বা অ্যাকাউন্ট মুছলে মুছে যায়; আগের অর্ডারের পিন অ্যাকাউন্ট মুছলে মুছে যায়।',
+              'the address you type for your account and each order: the address and your house, flat or road. A wholesale bazar order also has the name of the shop, organisation or house. The website and app version 1.0.8 or later never read your phone’s location. Older versions of the app have a map: if you use it there, we also keep the map pin, and the app reads your phone’s location only when you open the map or tap “Current location”, never in the background. A pin you saved earlier is deleted when you change your location or delete your account; pins on past orders are deleted with your account.',
             )}
           </li>
           <li>
@@ -128,6 +128,13 @@ export function PrivacyScreen({ fontClass = '' }: { fontClass?: string }) {
           <li>
             <strong>{t('নোটিফিকেশন:', 'Notifications:')}</strong>{' '}
             {t('নোটিফিকেশন চালু করলে আপনার ব্রাউজার বা ফোনের নোটিফিকেশন ঠিকানা (push token) আর ভাষা।', 'if you turn them on, the push address of your browser or phone (its push token) and your language.')}
+          </li>
+          <li>
+            <strong>{t('রেফার:', 'Referrals:')}</strong>{' '}
+            {t(
+              'আপনার রেফার কোড, কে কার কোডে যোগ দিয়েছেন আর পাওয়া ফ্রি ডেলিভারি। যিনি আপনাকে এনেছেন তিনি শুধু আপনার নামের প্রথম অংশ, যোগ দেওয়ার দিন আর আপনি গোনা হয়েছেন কি না তা দেখেন; আপনি তার নামের প্রথম অংশ দেখেন। আপনার কোড যার কাছে আছে তিনিও আপনার নামের প্রথম অংশ দেখতে পান।',
+              'your referral code, who joined with whose code, and the free deliveries earned. The friend who invited you sees only your first name, the day you joined and whether you count; you see their first name. Anyone who has your code can also see your first name.',
+            )}
           </li>
           <li>
             <strong>{t('নিরাপত্তা:', 'Security:')}</strong>{' '}
@@ -164,11 +171,11 @@ export function PrivacyScreen({ fontClass = '' }: { fontClass?: string }) {
           )}
         </p>
         <ul>
-          <li>{t('OpenStreetMap: ম্যাপের ছবি তাদের সার্ভার থেকে আসে, আর পিনের ঠিকানা আমাদের সার্ভার তাদের Nominatim সেবা থেকে জেনে নেয় (আপনার অ্যাকাউন্টের তথ্য পাঠানো হয় না)।', 'OpenStreetMap: map pictures load from its servers, and our server asks its Nominatim service for the address of a map pin (nothing about your account is sent).')}</li>
+          <li>{t('OpenStreetMap (শুধু অ্যাপের ১.০.৮-এর আগের ভার্সনে): ম্যাপের ছবি তাদের সার্ভার থেকে আসে, আর পিনের ঠিকানা আমাদের সার্ভার তাদের Nominatim সেবা থেকে জেনে নেয় (আপনার অ্যাকাউন্টের তথ্য পাঠানো হয় না)।', 'OpenStreetMap (only app versions before 1.0.8): map pictures load from its servers, and our server asks its Nominatim service for the address of a map pin (nothing about your account is sent).')}</li>
           <li>{t('Google Firebase Cloud Messaging: অ্যাপে নোটিফিকেশন পৌঁছে দেয়।', 'Google Firebase Cloud Messaging: delivers notifications to the app.')}</li>
           <li>{t('ব্রাউজারের নোটিফিকেশন সেবা (Google, Apple, Mozilla, Microsoft): ওয়েবসাইটের নোটিফিকেশন পৌঁছে দেয়।', 'Browser push services (Google, Apple, Mozilla, Microsoft): deliver the website’s notifications.')}</li>
         </ul>
-        <p>{t('Chat চাপলে WhatsApp আর ম্যাপের লিংক চাপলে Google Maps খোলে; সেখানে তাদের নিজেদের নীতি প্রযোজ্য।', 'Tapping Chat opens WhatsApp and a map link opens Google Maps; their own policies apply there.')}</p>
+        <p>{t('Chat চাপলে WhatsApp আর আমাদের অফিসের ঠিকানা চাপলে Google Maps খোলে; সেখানে তাদের নিজেদের নীতি প্রযোজ্য।', 'Tapping Chat opens WhatsApp, and our office address opens Google Maps; their own policies apply there.')}</p>
       </section>
 
       <section>
@@ -256,6 +263,7 @@ export function AccountDeletionScreen({ signedIn, fontClass = '' }: { signedIn: 
           <li>{t('আপনার নাম, মোবাইল নম্বর, লোকেশন ও পয়েন্ট।', 'Your name, mobile number, location and points.')}</li>
           <li>{t('সব ডিভাইসের লগইন: সব জায়গা থেকে সাথে সাথে লগআউট হয়ে যাবেন।', 'Your sign-ins on every device: you are signed out everywhere at once.')}</li>
           <li>{t('নোটিফিকেশন, ফোন ও ব্রাউজারের নোটিফিকেশন ঠিকানা আর প্রেসক্রিপশনের ফাইল।', 'Your notifications, the push addresses of your phones and browsers, and your prescription files.')}</li>
+          <li>{t('অব্যবহৃত ফ্রি ডেলিভারি, আর যেসব রেফার এখনো গোনা হয়নি।', 'Free deliveries you have not used, and referrals that do not count yet.')}</li>
           <li>{t('আগের অর্ডারের দোকান বা প্রতিষ্ঠানের নাম, ঠিকানা, ম্যাপের পিন, মোবাইল নম্বর ও নোট।', 'The shop or place names, addresses, map pins, phone numbers and notes on your past orders.')}</li>
         </ul>
       </section>
@@ -264,6 +272,7 @@ export function AccountDeletionScreen({ signedIn, fontClass = '' }: { signedIn: 
         <h2>{t('যা থেকে যায়', 'What is kept')}</h2>
         <ul>
           <li>{t('আগের অর্ডারগুলো বিক্রির হিসাব হিসেবে: অর্ডার নম্বর, সেবা, তালিকা, বিল ও তারিখ, কিন্তু আপনার পরিচয় ছাড়া।', 'Your past orders as sales records: order number, service, lines, bill and dates, without anything that identifies you.')}</li>
+          <li>{t('আগে গোনা হওয়া রেফার, আপনার নাম ছাড়া, যাতে আপনার বন্ধুর পুরস্কার ঠিক থাকে।', 'Referrals that already counted, without your name, so your friend keeps their reward.')}</li>
           <li>{t('প্রতারণা ঠেকাতে নিরাপত্তা লগে অ্যাকাউন্টের কাজের রেকর্ড।', 'The record of account actions in our security log, to prevent fraud.')}</li>
         </ul>
         <p>{t('মুছে ফেলা আর ফেরানো যায় না। একই নম্বর দিয়ে পরে আবার নতুন অ্যাকাউন্ট খুলতে পারবেন।', 'Deletion can’t be undone. You can open a new account with the same number later.')}</p>

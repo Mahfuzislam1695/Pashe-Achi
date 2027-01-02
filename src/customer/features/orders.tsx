@@ -1,14 +1,14 @@
 'use client'
 
 import { isApiError } from '@/api-client'
-import { ASAP_LABEL, type GeoPoint, isAwaitingPrice, mapLink, type OrderDetail, orderServiceLabel, type ServiceId } from '@/shared'
+import { ASAP_LABEL, isAwaitingPrice, type OrderDetail, orderServiceLabel, type ServiceId } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, ClipboardList, FileText, Flame, MapPin, PackageCheck, Pill, ShoppingBag, Truck, X } from 'lucide-react'
+import { ArrowLeft, Check, ClipboardList, FileText, Flame, PackageCheck, Pill, ShoppingBag, Truck, X } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
 import { PushPrompt } from '@/customer/components/push-prompt'
-import { BillSummary, FormError, LoadingNote, PageCard, StatusPill } from '@/customer/components/ui'
+import { type BillLine, BillSummary, deliveryAmount, FormError, FreeDeliveryNote, LoadingNote, PageCard, StatusPill, WaivedCharge } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
@@ -82,18 +82,6 @@ export function OrderDetailScreen({ id }: { id: string }) {
   )
 }
 
-/** "Map" after an address that has a pin: opens it in the phone's maps app. */
-function MapLink({ pin }: { pin: GeoPoint | null }) {
-  const { t } = useLang()
-  if (!pin) return null
-  return (
-    <a className="map-link" href={mapLink(pin)} target="_blank" rel="noopener noreferrer">
-      <MapPin size={12} />
-      {t('ম্যাপ', 'Map')}
-    </a>
-  )
-}
-
 function OrderDetailBody({ order }: { order: OrderDetail }) {
   const { t, text, taka, formatDate, rowNumber } = useLang()
   const queryClient = useQueryClient()
@@ -128,17 +116,19 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
   const goods: number | string = awaitingPrice ? t('দাম আসছে', 'Price coming') : order.itemsTotal
   const quoteNote = order.events.filter(event => event.to === 'QUOTED').at(-1)?.note
 
-  const billLines: [string, number | string][] =
+  // The charge before a free delivery: the order's own fee is what is left to pay.
+  const deliveryCharge = deliveryAmount(order.deliveryFee + order.deliveryDiscount, order.deliveryDiscount)
+  const billLines: BillLine[] =
     order.service === 'bazar'
       ? [
           [t('সর্বমোট বাজারের দাম', 'Total bazar cost'), goods],
           [t('বাজার ক্রয় বাবদ মজুরী', 'Shopping fee'), order.serviceFee],
-          [t('ডেলিভারী খরচ', 'Delivery charge'), order.deliveryFee],
+          [t('ডেলিভারী খরচ', 'Delivery charge'), deliveryCharge],
         ]
       : order.service === 'medicine'
         ? [
             [t('ঔষুধ মূল্য', 'Medicine cost'), goods],
-            [t('ডেলিভারী চার্জ', 'Delivery charge'), order.deliveryFee],
+            [t('ডেলিভারী চার্জ', 'Delivery charge'), deliveryCharge],
           ]
         : order.service === 'shifting'
           ? [
@@ -148,9 +138,9 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
           : order.service === 'lpg'
             ? [
                 [t('LPG মূল্য', 'LPG cost'), goods],
-                [t('ডেলিভারী খরচ', 'Delivery charge'), order.deliveryFee],
+                [t('ডেলিভারী খরচ', 'Delivery charge'), deliveryCharge],
               ]
-            : [[t('ডেলিভারী খরচ', 'Delivery charge'), order.deliveryFee]]
+            : [[t('ডেলিভারী খরচ', 'Delivery charge'), deliveryCharge]]
 
   // Phone: one column. Web: the order on the left, the bill, timeline and cancel beside it.
   return (
@@ -192,7 +182,7 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
               {billLines.map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>
-                  <dd>{typeof value === 'number' ? taka(value) : value}</dd>
+                  <dd>{typeof value === 'number' ? taka(value) : typeof value === 'object' ? <WaivedCharge {...value} format={taka} /> : value}</dd>
                 </div>
               ))}
             </dl>
@@ -200,6 +190,7 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
               <span>{t('মোট বিল', 'Total bill')}</span>
               <strong>{taka(order.total)}</strong>
             </div>
+            <FreeDeliveryNote discount={order.deliveryDiscount} />
             <FormError code={confirm.isError ? errorCode(confirm.error) : cancel.isError ? errorCode(cancel.error) : null} />
             <div className="quote-actions">
               <button type="button" className="primary-button" disabled={busy} aria-busy={confirm.isPending} onClick={() => confirm.mutate()}>
@@ -237,10 +228,7 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
             {order.address && (
               <>
                 <dt>{t('ঠিকানা', 'Address')}</dt>
-                <dd>
-                  {order.address}
-                  <MapLink pin={order.addressPin} />
-                </dd>
+                <dd>{order.address}</dd>
               </>
             )}
             <dt>{t('মোবা', 'Mobile')}</dt>
@@ -248,15 +236,9 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
             {order.shifting && (
               <>
                 <dt>Loading Area</dt>
-                <dd>
-                  {order.shifting.loadingArea}
-                  <MapLink pin={order.shifting.loadingPin} />
-                </dd>
+                <dd>{order.shifting.loadingArea}</dd>
                 <dt>Unloading Area</dt>
-                <dd>
-                  {order.shifting.unloadingArea}
-                  <MapLink pin={order.shifting.unloadingPin} />
-                </dd>
+                <dd>{order.shifting.unloadingArea}</dd>
                 <dt>{t('গাড়ী', 'Vehicle')}</dt>
                 <dd>
                   {text(order.shifting.vehicleName)}
@@ -278,15 +260,9 @@ function OrderDetailBody({ order }: { order: OrderDetail }) {
                   {order.parcel.weight ? ` · ${order.parcel.weight}` : ''}
                 </dd>
                 <dt>{t('গ্রহণ', 'Pickup')}</dt>
-                <dd>
-                  {order.parcel.pickupAddress}
-                  <MapLink pin={order.parcel.pickupPin} />
-                </dd>
+                <dd>{order.parcel.pickupAddress}</dd>
                 <dt>{t('পৌঁছানো', 'Drop-off')}</dt>
-                <dd>
-                  {order.parcel.dropoffAddress}
-                  <MapLink pin={order.parcel.dropoffPin} />
-                </dd>
+                <dd>{order.parcel.dropoffAddress}</dd>
                 <dt>{t('গ্রহীতা', 'Receiver')}</dt>
                 <dd>{order.parcel.receiverMobile}</dd>
               </>

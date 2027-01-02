@@ -22,7 +22,7 @@ int branchOf(ServiceId service) => service.index + 1;
 /// the menu, the logo, the language, the bell and the avatar; a floating bottom nav (Home and the
 /// five services, as the owner asked; orders, offers and the profile are in the menu, the bell and
 /// avatar in the top bar); Chat and Call above it. Home and the five services are the
-/// shell's branches; orders, notifications, offers and the profile open on top of it.
+/// shell's branches; orders, notifications, offers, refer & share and the profile open on top of it.
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key, required this.shell});
 
@@ -45,6 +45,7 @@ class _MainShellState extends ConsumerState<MainShell> {
         ref.invalidate(unreadCountProvider);
         ref.invalidate(pushStatusProvider);
         ref.invalidate(lpgProductsProvider);
+        ref.invalidate(referralProvider);
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -302,6 +303,7 @@ class _AppDrawer extends ConsumerWidget {
     final l = ref.watch(l10nProvider);
     final customer = ref.watch(customerProvider);
     final offerCount = ref.watch(offersProvider).value?.length ?? 0;
+    final referral = ref.watch(referralProvider).value;
     if (customer == null) return const SizedBox.shrink();
 
     void go(String path) {
@@ -346,6 +348,15 @@ class _AppDrawer extends ConsumerWidget {
         ),
       );
     }
+
+    // How many wait behind an item, on its own colour.
+    Widget? badge(int count, LinearGradient fill) => count == 0
+        ? null
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+            decoration: BoxDecoration(gradient: fill, borderRadius: BorderRadius.circular(999)),
+            child: Text(l.digits(count), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+          );
 
     return Drawer(
       child: SafeArea(
@@ -419,14 +430,11 @@ class _AppDrawer extends ConsumerWidget {
                     tone: MenuTone.offers,
                     text: l.t('আজকের অফার', "Today's offers"),
                     onTap: () => go('/offers'),
-                    trailing: offerCount > 0
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                            decoration: BoxDecoration(gradient: Kf.fillCoral, borderRadius: BorderRadius.circular(999)),
-                            child: Text(l.digits(offerCount), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                          )
-                        : null,
+                    trailing: badge(offerCount, Kf.fillCoral),
                   ),
+                  // With the number of free deliveries ready to use.
+                  if (referral != null && referral.isShown)
+                    item(tone: MenuTone.referral, text: l.t('রেফার করুন', 'Refer & share'), onTap: () => go('/refer'), trailing: badge(referral.available, Kf.fillViolet)),
                   label(l.t('অ্যাকাউন্ট', 'Account')),
                   item(tone: MenuTone.orders,text: l.t('অর্ডার হিস্ট্রি', 'Order history'), onTap: () => go('/orders')),
                   item(tone: MenuTone.notifications,text: l.t('নোটিফিকেশন', 'Notifications'), onTap: () => go('/notifications')),

@@ -89,6 +89,13 @@
     ["1 হালি", ["1 হালি", "2 হালি", "3 হালি", "4 হালি", "5 হালি", "10 হালি"]],
     ["", []]
   ],
+  "wholesalePrices": [
+    { "product": { "quantity": "1 কেজি", "variants": [{ "variety": null, "price": 80, "wholesalePrice": 65 }] }, "line": { "quantity": "20 কেজি", "variety": null }, "price": 1600, "wholesalePrice": 1300 },
+    { "product": { "quantity": "1 কেজি", "variants": [{ "variety": "দেশি", "price": 80, "wholesalePrice": 65 }, { "variety": "হাইব্রিড", "price": 70, "wholesalePrice": 55 }] }, "line": { "quantity": "১ মণ", "variety": "হাইব্রিড" }, "price": 2800, "wholesalePrice": 2200 },
+    { "product": { "quantity": "1 কেজি", "variants": [{ "variety": "দেশি", "price": 80, "wholesalePrice": 65 }, { "variety": "হাইব্রিড", "price": 70, "wholesalePrice": null }] }, "line": { "quantity": "10 কেজি", "variety": "হাইব্রিড" }, "price": 700, "wholesalePrice": null },
+    { "product": { "quantity": "1 কেজি", "variants": [{ "variety": null, "price": null, "wholesalePrice": 65 }] }, "line": { "quantity": "10 কেজি", "variety": null }, "price": null, "wholesalePrice": 650 },
+    { "product": { "quantity": "1 কেজি", "variants": [{ "variety": null, "price": 80 }] }, "line": { "quantity": "10 কেজি", "variety": null }, "price": 800, "wholesalePrice": null }
+  ],
   "weights": [
     [[], 0],
     [["6 কেজি", "৪ কেজি"], 10],

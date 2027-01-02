@@ -146,6 +146,9 @@ export class UsersService {
       await tx.deviceToken.deleteMany({ where: { userId } })
       await tx.notification.deleteMany({ where: { userId } })
       await tx.upload.deleteMany({ where: { ownerId: userId } })
+      // Free deliveries not used yet, and friends (or their inviter) who don't count yet; counted ones stay, as they earned a reward.
+      await tx.freeDelivery.deleteMany({ where: { userId, orderId: null } })
+      await tx.referral.deleteMany({ where: { status: 'PENDING', OR: [{ referrerId: userId }, { refereeId: userId }] } })
 
       await tx.order.updateMany({ where: { userId }, data: { placeName: null, address: null, addressLat: null, addressLng: null, contactMobile: '', note: null } })
       // A shifting or parcel order's one-line summary names its two addresses.

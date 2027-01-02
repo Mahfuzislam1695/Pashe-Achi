@@ -1,6 +1,6 @@
 'use client'
 
-import { APP_LOGO, APP_NAME, ASAP_LABEL, DEVELOPED_BY, DEVELOPER, isAwaitingPrice, ORDER_STATUS_LABELS, type OrderDetail, orderServiceLabel } from '@/shared'
+import { APP_LOGO, APP_NAME, ASAP_LABEL, DEVELOPED_BY, DEVELOPER, FREE_DELIVERY_LABEL, isAwaitingPrice, ORDER_STATUS_LABELS, type OrderDetail, orderServiceLabel } from '@/shared'
 import { CodeXml } from 'lucide-react'
 
 import { FixedLang, useLang } from '@/admin/lib/i18n'
@@ -178,17 +178,22 @@ type Words = Pick<ReturnType<typeof useLang>, 't' | 'text' | 'taka'>
 function billLines(order: OrderDetail, { t, text, taka }: Words, awaitingPrice: boolean): [string, string][] {
   const goods = awaitingPrice ? t('দাম দেওয়া হয়নি', 'Not priced yet') : taka(order.itemsTotal)
   const deliveryType = order.delivery ? ` (${text(order.delivery.name)})` : ''
+  // With a free delivery: the whole charge, then what it takes off.
+  const delivery = (label: string): [string, string][] => [
+    [label, taka(order.deliveryFee + order.deliveryDiscount)],
+    ...(order.deliveryDiscount > 0 ? [[text(FREE_DELIVERY_LABEL), `−${taka(order.deliveryDiscount)}`] satisfies [string, string]] : []),
+  ]
   switch (order.service) {
     case 'bazar':
       return [
         [t('সর্বমোট বাজারের দাম', 'Total bazar cost'), goods],
         [t('বাজার ক্রয় বাবদ মজুরী', 'Shopping fee'), taka(order.serviceFee)],
-        [t('ডেলিভারী খরচ', 'Delivery charge') + deliveryType, taka(order.deliveryFee)],
+        ...delivery(t('ডেলিভারী খরচ', 'Delivery charge') + deliveryType),
       ]
     case 'medicine':
       return [
         [t('ঔষুধ মূল্য', 'Medicine cost'), goods],
-        [t('ডেলিভারী চার্জ', 'Delivery charge') + deliveryType, taka(order.deliveryFee)],
+        ...delivery(t('ডেলিভারী চার্জ', 'Delivery charge') + deliveryType),
       ]
     case 'shifting':
       return [
@@ -196,11 +201,11 @@ function billLines(order: OrderDetail, { t, text, taka }: Words, awaitingPrice: 
         [t('লেবার ও ফ্লোর', 'Labour and floors'), taka(order.serviceFee)],
       ]
     case 'parcel':
-      return [[t('ডেলিভারী খরচ', 'Delivery charge'), taka(order.deliveryFee)]]
+      return delivery(t('ডেলিভারী খরচ', 'Delivery charge'))
     case 'lpg':
       return [
         [t('LPG মূল্য', 'LPG cost'), goods],
-        [t('ডেলিভারী খরচ', 'Delivery charge') + deliveryType, taka(order.deliveryFee)],
+        ...delivery(t('ডেলিভারী খরচ', 'Delivery charge') + deliveryType),
       ]
   }
 }

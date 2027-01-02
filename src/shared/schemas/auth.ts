@@ -3,15 +3,18 @@ import { z } from 'zod'
 import { LANGS } from '../enums'
 import { mobile, password, requiredText } from './common'
 import { customerLocationSchema } from './locations'
+import { optionalReferralCode } from './referrals'
 
 export const signupSchema = z.object({
   name: requiredText('auth.signup', 80),
   mobile: mobile('auth.signup'),
-  /** Required: the address the customer typed (the app adds the map pin). */
+  /** Required: the address the customer typed. */
   location: customerLocationSchema,
   /** Only while the super admin asks customers for a password; otherwise the mobile number becomes the password. */
   password: password('password.required').optional(),
   lang: z.enum(LANGS).optional(),
+  /** The code of the friend who invited them (refer & share). Ignored while the program is off. */
+  referralCode: optionalReferralCode,
 })
 export type SignupInput = z.infer<typeof signupSchema>
 

@@ -15,7 +15,7 @@ import '../../ui/page.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 
-/// নোটিফিকেশন: order updates, offers and announcements (the website's features/notifications.tsx),
+/// নোটিফিকেশন: order updates, offers, refer & share and announcements (the website's features/notifications.tsx),
 /// with the switch for popups on this phone.
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
@@ -30,6 +30,8 @@ class NotificationsScreen extends ConsumerWidget {
       await context.push('/orders/${Uri.encodeComponent(notification.orderId!)}');
     } else if (notification.offerId != null) {
       await context.push('/offers');
+    } else if (notification.referral) {
+      await context.push('/refer');
     }
   }
 

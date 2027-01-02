@@ -18,6 +18,7 @@ import '../../ui/lucide.dart';
 import '../../ui/product_thumb.dart';
 import '../../ui/theme.dart';
 import '../offers/offers_screen.dart';
+import '../refer/refer_screen.dart';
 import '../services/bazar_type.dart';
 import '../services/drafts.dart';
 import '../services/service_frame.dart';
@@ -25,7 +26,8 @@ import '../shell/main_shell.dart';
 
 /// Home, where the app opens (the website's features/home.tsx): the customer's location and a search
 /// that writes the bazar list, then what staff set on /admin/home: the banners, the bazar's categories,
-/// the service pictures and each section's heading and visibility. আজকের অফার comes from the Offers page.
+/// the service pictures and each section's heading and visibility. আজকের অফার comes from the Offers page, and
+/// under the services is the refer & share invitation.
 /// The bazar has two sections (owner's markup): "কাঁচা বাজার - পাইকারি", with only the categories that
 /// have something sold so, and "কাঁচা বাজার - খুচরা", with all of them; a tap opens that list. A category
 /// with products opens its page (CategoryScreen: মাছ → রুই, ইলিশ …); one without, and the searches, become
@@ -76,6 +78,7 @@ class HomeScreen extends ConsumerWidget {
         ref.invalidate(catalogProvider);
         ref.invalidate(offersProvider);
         ref.invalidate(homeProvider);
+        ref.invalidate(referralProvider);
         try {
           await ref.read(homeProvider.future);
         } catch (_) {
@@ -98,14 +101,14 @@ class HomeScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                     HomeBanners(banners: home.banners, onOpenOffers: () => context.push('/offers'), onOpenService: openService),
                   ],
-                  // পাইকারি first, with only the tiles that have something sold so and the way to write the list
-                  // oneself; then খুচরা with every tile. The section tapped in decides which list is used.
+                  // পাইকারি first, with only the tiles that have something sold so (none: no section); then খুচরা
+                  // with every tile. The section tapped in decides which list is used.
                   if (categories.isNotEmpty && categorySection != null && categorySection.visible)
-                    for (final wholesale in const [true, false]) ...[
-                      const SizedBox(height: 22),
-                      _BazarHeading(title: l.text(withBazarType(categorySection.heading, wholesale: wholesale)), wholesale: wholesale),
-                      const SizedBox(height: 10),
-                      if (categories.where((category) => !wholesale || category.wholesaleCount > 0).toList() case final tiles when tiles.isNotEmpty)
+                    for (final wholesale in const [true, false])
+                      if (categories.where((category) => !wholesale || category.wholesaleCount > 0).toList() case final tiles when tiles.isNotEmpty) ...[
+                        const SizedBox(height: 22),
+                        _BazarHeading(title: l.text(withBazarType(categorySection.heading, wholesale: wholesale)), wholesale: wholesale),
+                        const SizedBox(height: 10),
                         GridView.count(
                           crossAxisCount: wide ? 6 : 3,
                           shrinkWrap: true,
@@ -125,16 +128,7 @@ class HomeScreen extends ConsumerWidget {
                               ),
                           ],
                         ),
-                      if (wholesale) ...[
-                        if (categories.any((category) => category.wholesaleCount > 0)) const SizedBox(height: 10),
-                        _WriteListButton(
-                          onTap: () {
-                            setBazarType(ref, wholesale: true);
-                            openBazar();
-                          },
-                        ),
                       ],
-                    ],
                   if (serviceSection == null || serviceSection.visible) ...[
                     const SizedBox(height: 22),
                     _Heading(serviceSection == null ? l.t('আমাদের সেবা', 'Our services') : l.text(serviceSection.heading)),
@@ -147,6 +141,7 @@ class HomeScreen extends ConsumerWidget {
                       ],
                     ),
                   ],
+                  const InviteCard(),
                   if (offers.isNotEmpty && offerSection != null && offerSection.visible) ...[
                     const SizedBox(height: 22),
                     _Heading(
@@ -199,51 +194,6 @@ class _Heading extends StatelessWidget {
   }
 }
 
-/// Opens the পাইকারি list to write it oneself (the website's .home-bazar-write). Until staff choose what is
-/// sold পাইকারি it is all that section has.
-class _WriteListButton extends ConsumerWidget {
-  const _WriteListButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = ref.watch(l10nProvider);
-    final tone = ServiceTone.of(ServiceId.bazar);
-    return Semantics(
-      button: true,
-      child: Material(
-        color: tone.soft,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: tone.line)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(LucideIcons.pencilLine, size: 17, color: tone.ink),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      l.t('পাইকারি লিস্ট নিজে লিখুন', 'Write your wholesale list'),
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: tone.ink, height: 1.35),
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Icon(LucideIcons.chevronRight, size: 17, color: tone.ink),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The head of one of the bazar's two sections, with its kind's icon and hint.
 class _BazarHeading extends ConsumerWidget {
   const _BazarHeading({required this.title, required this.wholesale});
@@ -279,8 +229,7 @@ class _BazarHeading extends ConsumerWidget {
   }
 }
 
-/// The delivery location (আমার লোকেশন) at the top; a tap changes it (typed, with an optional map pin),
-/// as in Profile.
+/// The delivery location (আমার লোকেশন) at the top; a tap changes it (typed), as in Profile.
 class _LocationRow extends ConsumerWidget {
   const _LocationRow();
 
@@ -412,7 +361,9 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
     // The other list has other products, so what was found for it no longer shows.
     final products = _foundWholesale == wholesale ? _products : const <Product>[];
     final categories = widget.categories.where((category) => matches(category.name) && (!wholesale || category.wholesaleCount > 0));
-    String detailsOf(Product product) => (wholesale ? product.unpriced : product).details;
+    // Shown at this list's prices; what goes on the list keeps both.
+    Product priced(Product product) => wholesale ? product.wholesalePriced : product;
+    String detailsOf(Product product) => priced(product).details;
 
     Widget suggestion({required IconData icon, required Color color, required String label, required VoidCallback onTap}) => InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -476,8 +427,7 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
                   if (product.choices.isNotEmpty)
                     // The product once, then a line per variety with its price, to add that one.
                     _VarietyLines(
-                      product: product,
-                      hidePrices: wholesale,
+                      product: priced(product),
                       onPick: (variety) {
                         _close();
                         widget.onProduct(product, variety);
@@ -528,20 +478,17 @@ class _HomeSearchState extends ConsumerState<_HomeSearch> {
 /// A product with varieties in Home's search (the website's .home-suggestion-group): its picture, name
 /// and what the prices are for, then a line per variety with its price and a +.
 class _VarietyLines extends ConsumerWidget {
-  const _VarietyLines({required this.product, required this.hidePrices, required this.onPick});
+  const _VarietyLines({required this.product, required this.onPick});
 
   final Product product;
-
-  /// For a পাইকারি list.
-  final bool hidePrices;
   final ValueChanged<String> onPick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
     final name = l.text(product.name);
-    final per = hidePrices ? null : pricesPer(l, product);
-    String what(ProductVariant variant) => [name, varietyLabel(l, variant.variety), if (!hidePrices) varietyPrice(l, variant)].join(', ');
+    final per = pricesPer(l, product);
+    String what(ProductVariant variant) => [name, varietyLabel(l, variant.variety), varietyPrice(l, variant)].join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -586,10 +533,8 @@ class _VarietyLines extends ConsumerWidget {
                           style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: Kf.ink),
                         ),
                       ),
-                      if (!hidePrices) ...[
-                        const SizedBox(width: 10),
-                        Text(varietyPrice(l, variant), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
-                      ],
+                      const SizedBox(width: 10),
+                      Text(varietyPrice(l, variant), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Kf.muted)),
                       const SizedBox(width: 10),
                       const Icon(LucideIcons.plus, size: 16, color: Kf.green),
                     ],

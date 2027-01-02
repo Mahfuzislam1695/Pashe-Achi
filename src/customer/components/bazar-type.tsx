@@ -10,10 +10,9 @@ import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
 import { useModal } from '@/customer/lib/use-modal'
 
-// কাঁচা বাজার's two ways to buy (owner's request). পাইকারি (wholesale) needs 10 kg in all and shows no
-// prices, since the products' prices are retail ones; খুচরা (retail) is the form as it always was. They
-// are apart: every product is sold খুচরা and only the ones staff choose পাইকারি, and each has its own
-// list. The menu's কাঁচা বাজার asks which one each time, Home has a section for each, and the form has the
+// কাঁচা বাজার's two ways to buy (owner's request). পাইকারি (wholesale) needs 10 kg in all and has its
+// own prices; খুচরা (retail) is the form as it always was. They are apart: every product is sold খুচরা and
+// only the ones staff choose পাইকারি, and each has its own list. The menu's কাঁচা বাজার asks which one each time, Home has a section for each, and the form has the
 // same choice in large letters.
 
 type BazarType = {
@@ -62,7 +61,7 @@ export function BazarTypeProvider({ children }: { children: React.ReactNode }) {
 export function useBazarTypeOptions(): { wholesale: boolean; icon: LucideIcon; hint: string }[] {
   const { t, digits } = useLang()
   return [
-    { wholesale: true, icon: Warehouse, hint: t(`সর্বনিম্ন ${digits(MIN_WHOLESALE_KG)} কেজি, দাম আমরা জানাব`, `At least ${MIN_WHOLESALE_KG} kg, we send you the price`) },
+    { wholesale: true, icon: Warehouse, hint: t(`সর্বনিম্ন ${digits(MIN_WHOLESALE_KG)} কেজি, পাইকারি দরে`, `At least ${MIN_WHOLESALE_KG} kg, at wholesale prices`) },
     { wholesale: false, icon: ShoppingBasket, hint: t('যতটুকু দরকার, ততটুকুই', 'As little as you need') },
   ]
 }

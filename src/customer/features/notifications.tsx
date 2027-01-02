@@ -31,6 +31,7 @@ export function NotificationsScreen() {
     }
     if (notification.data.orderId) router.push(paths.order(notification.data.orderId))
     else if (notification.data.offerId) router.push(paths.offers)
+    else if (notification.data.referral) router.push(paths.refer)
   }
 
   return (

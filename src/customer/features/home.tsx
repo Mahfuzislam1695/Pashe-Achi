@@ -1,21 +1,22 @@
 'use client'
 
-import { type HomeBannerDto, type HomeBannerTarget, type HomeCategoryDto, SERVICE_IDS, SERVICE_KEYWORDS, SERVICE_LABELS, shortArea, type Text, unpriced, withBazarType } from '@/shared'
-import { ChevronDown, ChevronRight, MapPin, PencilLine, Plus, Search } from 'lucide-react'
+import { type HomeBannerDto, type HomeBannerTarget, type HomeCategoryDto, SERVICE_IDS, SERVICE_KEYWORDS, SERVICE_LABELS, shortArea, type Text, wholesalePriced, withBazarType } from '@/shared'
+import { ChevronDown, ChevronRight, MapPin, Plus, Search } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
 
 import { Carousel, type Slide, useServiceCharges } from '@/customer/components/banner'
 import { useBazarType, useBazarTypeOptions } from '@/customer/components/bazar-type'
-import { LocationSheet, locationInput } from '@/customer/components/location-sheet'
+import { LocationSheet } from '@/customer/components/location-sheet'
 import { DEBOUNCE_MS, productDetails, ProductThumb, useDebounced, varietiesOf, varietyLabel, varietyPrice } from '@/customer/components/product-suggest'
 import { type BazarItem, productItem, useAddToBazar } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
 import { usePaths } from '@/customer/lib/paths'
-import { useHomeContent, useOffers, useProductSuggestions, useSaveMyLocation, useSession } from '@/customer/lib/queries'
+import { useHomeContent, useOffers, useProductSuggestions, useSession } from '@/customer/lib/queries'
 import { OfferCard } from './offers'
 import { SERVICE_ICONS } from './orders'
+import { InviteCard } from './refer'
 
 /**
  * Home, where a signed-in customer lands: their location, a search that writes the bazar list, then
@@ -61,14 +62,12 @@ export function HomeScreen() {
             choose(list)
             openCategory(category, list)
           }}
-          onWrite={list => {
-            choose(list)
-            openBazar(undefined, list)
-          }}
         />
       )}
 
       {home?.sections.services.visible !== false && <HomeServices heading={home?.sections.services.heading} images={home?.serviceImages} />}
+
+      <InviteCard />
 
       {offers.length > 0 && home?.sections.offers.visible && <HomeOffers heading={home.sections.offers.heading} />}
     </div>
@@ -77,14 +76,15 @@ export function HomeScreen() {
 
 /**
  * The bazar's categories, once to buy পাইকারি and once খুচরা (owner's markup). খুচরা has every tile;
- * পাইকারি only those with something sold so, since few goods are, and always the way to write the list
- * oneself (the only thing there until staff choose what is sold পাইকারি).
+ * পাইকারি only those with something sold so, and no section at all until staff choose what is (the menu
+ * and the form still open that list).
  */
-function BazarSections({ heading, categories, onCategory, onWrite }: { heading: Text; categories: HomeCategoryDto[]; onCategory: (category: HomeCategoryDto, wholesale: boolean) => void; onWrite: (wholesale: boolean) => void }) {
-  const { t, text } = useLang()
+function BazarSections({ heading, categories, onCategory }: { heading: Text; categories: HomeCategoryDto[]; onCategory: (category: HomeCategoryDto, wholesale: boolean) => void }) {
+  const { text } = useLang()
   return useBazarTypeOptions().map(({ wholesale, icon: Icon, hint }) => {
     const id = wholesale ? 'home-wholesale' : 'home-retail'
     const tiles = wholesale ? categories.filter(category => category.wholesaleCount > 0) : categories
+    if (!tiles.length) return null
     return (
       <section key={id} className="home-section home-bazar svc-bazar" aria-labelledby={id} aria-describedby={`${id}-hint`}>
         <div className="home-bazar-head">
@@ -96,23 +96,14 @@ function BazarSections({ heading, categories, onCategory, onWrite }: { heading: 
             <p id={`${id}-hint`}>{hint}</p>
           </div>
         </div>
-        {tiles.length > 0 && (
-          <div className="home-categories">
-            {tiles.map(category => (
-              <button key={category.id} type="button" className={`home-category tone-${category.tone}`} onClick={() => onCategory(category, wholesale)}>
-                <CategoryImage category={category} />
-                <span>{text(category.name)}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {wholesale && (
-          <button type="button" className="home-bazar-write" onClick={() => onWrite(true)}>
-            <PencilLine size={17} aria-hidden="true" />
-            <span>{t('পাইকারি লিস্ট নিজে লিখুন', 'Write your wholesale list')}</span>
-            <ChevronRight size={17} aria-hidden="true" />
-          </button>
-        )}
+        <div className="home-categories">
+          {tiles.map(category => (
+            <button key={category.id} type="button" className={`home-category tone-${category.tone}`} onClick={() => onCategory(category, wholesale)}>
+              <CategoryImage category={category} />
+              <span>{text(category.name)}</span>
+            </button>
+          ))}
+        </div>
       </section>
     )
   })
@@ -141,11 +132,10 @@ function HomeBanners({ banners }: { banners: HomeBannerDto[] }) {
   return <Carousel slides={slides} label={t('ব্যানার', 'Banners')} className="home-banners" />
 }
 
-/** The delivery location (আমার লোকেশন) at the top; a tap changes it on the map, as in Profile. */
+/** The delivery location (আমার লোকেশন) at the top; a tap opens the typed form, as in Profile. */
 function LocationRow() {
   const { t } = useLang()
   const { user } = useSession()
-  const saveLocation = useSaveMyLocation()
   const [open, setOpen] = useState(false)
   const location = user.location
   return (
@@ -154,19 +144,11 @@ function LocationRow() {
         <MapPin size={18} aria-hidden="true" />
         <span>
           <small>{t('ডেলিভারি লোকেশন', 'Delivery location')}</small>
-          <strong>{location ? shortArea(location.address) : t('ম্যাপে লোকেশন দিন', 'Set your location')}</strong>
+          <strong>{location ? shortArea(location.address) : t('লোকেশন দিন', 'Set your location')}</strong>
         </span>
         <ChevronDown size={16} aria-hidden="true" />
       </button>
-      {open && (
-        <LocationSheet
-          title={t('আমার লোকেশন', 'My location')}
-          initial={locationInput(location)}
-          submitLabel={t('সেভ করুন', 'Save')}
-          onSubmit={saveLocation}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {open && <LocationSheet location={location} onClose={() => setOpen(false)} />}
     </>
   )
 }
@@ -244,7 +226,9 @@ function HomeSearch({
           ))}
           {shownProducts.map(product => {
             const name = text(product.name)
-            const varieties = varietiesOf(product)
+            // The prices of the list in use; what is added is the product as it came.
+            const priced = wholesale ? wholesalePriced(product) : product
+            const varieties = varietiesOf(priced)
             if (varieties.length) {
               // The product once, then a line per variety with its price.
               return (
@@ -253,13 +237,13 @@ function HomeSearch({
                     <ProductThumb product={product} className="home-suggestion-photo" />
                     <span>
                       {name}
-                      {product.quantity && !wholesale && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
+                      {product.quantity && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
                     </span>
                   </div>
                   {varieties.map((variant, index) => {
                     const label = varietyLabel(variant.variety, t)
-                    const price = wholesale ? '' : varietyPrice(variant, t)
-                    const what = [name, label, price].filter(Boolean).join(', ')
+                    const price = varietyPrice(variant, t)
+                    const what = [name, label, price].join(', ')
                     return (
                       <button
                         key={index}
@@ -269,7 +253,7 @@ function HomeSearch({
                         onClick={() => onAdd(productItem(product, name, variant.variety ?? ''))}
                       >
                         <span>{label}</span>
-                        {price && <b>{price}</b>}
+                        <b>{price}</b>
                         <Plus size={16} aria-hidden="true" />
                       </button>
                     )
@@ -277,7 +261,7 @@ function HomeSearch({
                 </li>
               )
             }
-            const details = productDetails(wholesale ? unpriced(product) : product)
+            const details = productDetails(priced)
             return (
               <li key={product.id}>
                 <button type="button" className="svc-bazar home-suggestion-product" onClick={() => onAdd(productItem(product, name))}>

@@ -1,6 +1,6 @@
 'use client'
 
-import { type ListService, type ProductDto, type ProductVariantDto, unpriced } from '@/shared'
+import { type ListService, type ProductDto, type ProductVariantDto, wholesalePriced } from '@/shared'
 import { ShoppingBasket } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 
@@ -103,7 +103,7 @@ export function useListbox<T>(onPick: (item: T) => void) {
  * to close). A product with varieties shows once, with each variety its own option and price (owner's
  * request: show the varieties), so picking one fills the variety too. Picking hands the product and
  * the variety to `onPick`; typing anything else works as before. On a পাইকারি list
- * (`wholesale`) only what is also sold পাইকারি is suggested, without the prices (they are retail ones).
+ * (`wholesale`) only what is also sold পাইকারি is suggested, at its পাইকারি prices.
  */
 export function ProductSuggestInput({
   service,
@@ -130,12 +130,14 @@ export function ProductSuggestInput({
   // A list that is just the box's own text adds nothing.
   const products = (suggestions.data ?? []).filter(product => text(product.name) !== value.trim() || productDetails(product))
   // The options, in order: a product, or each of its varieties. `start` is a product's first option.
+  // A pick hands over the product as it came; `shownProduct` has the prices of this list.
   let next = 0
   const groups = products.map(product => {
-    const varieties = varietiesOf(product)
+    const shownProduct = wholesale ? wholesalePriced(product) : product
+    const varieties = varietiesOf(shownProduct)
     const start = next
     next += varieties.length || 1
-    return { product, varieties, start }
+    return { product, shownProduct, varieties, start }
   })
   const items = groups.flatMap(({ product, varieties }): ProductChoice[] => (varieties.length ? varieties.map(variant => ({ product, variety: variant.variety ?? '' })) : [{ product }]))
   const shown = open && query.length > 0 && value.trim().length > 0 && items.length > 0
@@ -187,10 +189,10 @@ export function ProductSuggestInput({
       />
       {shown && (
         <ul className="suggest-list" id={listId} role="listbox" aria-label={label}>
-          {groups.map(({ product, varieties, start }) => {
+          {groups.map(({ product, shownProduct, varieties, start }) => {
             const name = text(product.name)
             if (!varieties.length) {
-              const details = productDetails(wholesale ? unpriced(product) : product)
+              const details = productDetails(shownProduct)
               return option(
                 start,
                 { product },
@@ -211,21 +213,21 @@ export function ProductSuggestInput({
                   {product.imageUrl && <ProductThumb product={product} className="suggest-photo" />}
                   <span>
                     <strong>{name}</strong>
-                    {product.quantity && !wholesale && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
+                    {product.quantity && <small>{t(`দর প্রতি ${product.quantity}`, `Prices per ${product.quantity}`)}</small>}
                   </span>
                 </div>
                 <ul role="none">
                   {varieties.map((variant, offset) => {
                     const label = varietyLabel(variant.variety, t)
-                    const price = wholesale ? '' : varietyPrice(variant, t)
+                    const price = varietyPrice(variant, t)
                     return option(
                       start + offset,
                       { product, variety: variant.variety ?? '' },
                       <>
                         <strong>{label}</strong>
-                        {price && <span className="choice-price">{price}</span>}
+                        <span className="choice-price">{price}</span>
                       </>,
-                      { label: [name, label, price].filter(Boolean).join(', '), className: 'suggest-variant' },
+                      { label: [name, label, price].join(', '), className: 'suggest-variant' },
                     )
                   })}
                 </ul>

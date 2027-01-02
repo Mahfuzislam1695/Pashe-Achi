@@ -7,9 +7,7 @@ import 'lucide.dart';
 import 'widgets.dart';
 
 /// An address box on an order form (owner's choice, as on the website's components/address-field.tsx):
-/// the customer types the address; there is no map here. It starts from the customer's location, whose
-/// pin goes with the order until the text is edited: typing drops it, because it can't be seen or moved
-/// here and may no longer match the text.
+/// the customer types the address; there is no map anywhere. It starts from the customer's location.
 class AddressField extends ConsumerStatefulWidget {
   const AddressField({super.key, required this.label, required this.value, required this.onChanged});
 

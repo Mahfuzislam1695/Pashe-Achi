@@ -57,10 +57,16 @@ class Realtime {
       _ref.read(unreadCountProvider.notifier).add(1);
       _ref.invalidate(notificationsProvider);
       if (notification.type == 'OFFER') _ref.invalidate(offersProvider);
+      if (notification.type == 'REFERRAL') {
+        _ref.invalidate(referralProvider);
+        _ref.invalidate(referralFriendsProvider);
+      }
       unawaited(_ref.read(pushProvider).showFromSocket(notification));
     });
     socket.on('order:updated', (data) {
       _ref.invalidate(ordersProvider);
+      // A cancelled order gives its free delivery back.
+      _ref.invalidate(referralProvider);
       final id = data is Map ? data['id'] : null;
       if (id is String) _ref.invalidate(orderProvider(id));
     });

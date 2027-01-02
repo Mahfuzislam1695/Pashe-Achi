@@ -24,7 +24,7 @@ const pricing = Pricing(
   unloadingRatePerFloor: 20,
 );
 
-const place = Place(address: 'উত্তরা, ঢাকা', pin: GeoPoint(23.807, 90.3687));
+const place = Place(address: 'উত্তরা, ঢাকা');
 
 String inDays(int days) => isoDate(nowInDhaka().add(Duration(days: days)));
 
@@ -96,9 +96,12 @@ void main() {
       expect(validateSignup(name: 'রহিম', mobile: '01712345678', location: '  ', passwordOn: false), 'location.address');
       expect(validateSignup(name: 'রহিম', mobile: '01712345678', location: 'মিরপুর ১০, ঢাকা', password: '123', passwordOn: true), 'password.short');
       expect(validateSignup(name: 'রহিম', mobile: '01712345678', location: 'মিরপুর ১০, ঢাকা', passwordOn: false), isNull);
+      // A friend's code may be left empty, but a wrong one is said, last.
+      String? withCode(String code, {String name = 'রহিম'}) => validateSignup(name: name, mobile: '01712345678', location: 'মিরপুর ১০, ঢাকা', passwordOn: false, referralCode: code);
+      expect([withCode(' '), withCode('k7m-2qp'), withCode('K7M2'), withCode('K7M2', name: '')], [null, null, 'referral.invalid', 'auth.signup']);
     });
 
-    test('a typed address needs no map pin, but an empty one is refused', () {
+    test('a typed address is enough, but an empty one is refused', () {
       const typed = Place(address: 'মিরপুর ১০, ঢাকা');
       const empty = Place(address: '  ');
       const rows = [{'name': 'চাল', 'quantity': '1'}];
@@ -300,7 +303,6 @@ void main() {
         'createdAt': '2026-10-27T08:05:00.000Z',
         'contactMobile': '01712345678',
         'address': 'উত্তরা',
-        'addressPin': {'lat': 23.8, 'lng': 90.4},
         'note': null,
         'itemsTotal': 70,
         'serviceFee': 150,
@@ -321,25 +323,38 @@ void main() {
       });
       expect([order.status, order.service, order.total, order.quoteVersion, order.items.single.price], [OrderStatus.quoted, ServiceId.bazar, 300, 1, 70]);
       expect(order.quoteNote, 'দাম বেড়েছে');
-      expect(order.addressPin, const GeoPoint(23.8, 90.4));
+      expect(order.address, 'উত্তরা');
+      // A server from before free deliveries sends no discount.
+      expect([order.deliveryDiscount, order.deliveryCharge], [0, 80]);
+    });
+
+    test('a notification about refer & share opens that screen, from the socket or a push', () {
+      AppNotification notification(Map<String, Object?> data) => AppNotification.fromJson({
+        'id': 'n1',
+        'type': 'REFERRAL',
+        'title': {'bn': 'অভিনন্দন!', 'en': 'Congratulations!'},
+        'body': {'bn': '', 'en': ''},
+        'data': data,
+        'readAt': null,
+        'createdAt': '2027-01-02T08:05:00.000Z',
+      });
+      expect([notification({'referral': true}).referral, notification({}).referral, notification({'referral': true}).markedRead().referral], [true, false, true]);
     });
 
     test('a place joins its details before the address and sends no empty details', () {
-      const withDetails = Place(address: 'উত্তরা, ঢাকা', details: 'বাসা ১২', pin: GeoPoint(23.8, 90.4));
+      const withDetails = Place(address: 'উত্তরা, ঢাকা', details: 'বাসা ১২');
       expect(withDetails.text, 'বাসা ১২, উত্তরা, ঢাকা');
       expect(place.toJson().containsKey('details'), isFalse);
     });
 
-    test('a location without a pin keeps its address and sends no lat/lng', () {
+    test('a location keeps its address, and never sends a pin saved by an older version', () {
       final typed = Place.tryParse({'address': 'মিরপুর ১০, ঢাকা', 'details': '', 'lat': null, 'lng': null});
       expect(typed?.address, 'মিরপুর ১০, ঢাকা');
-      expect(typed?.pin, isNull);
       expect(typed!.toJson(), {'address': 'মিরপুর ১০, ঢাকা'});
       expect(Place.tryParse({'address': '', 'details': '', 'lat': null, 'lng': null}), isNull);
       expect(Place.tryParse(null), isNull);
       final pinned = Place.tryParse({'address': 'উত্তরা', 'details': 'বাসা ১২', 'lat': 23.8, 'lng': 90.4});
-      expect(pinned?.pin, const GeoPoint(23.8, 90.4));
-      expect(pinned!.toJson(), {'address': 'উত্তরা', 'details': 'বাসা ১২', 'lat': 23.8, 'lng': 90.4});
+      expect(pinned!.toJson(), {'address': 'উত্তরা', 'details': 'বাসা ১২'});
     });
   });
 
@@ -449,7 +464,7 @@ void main() {
       expect(productRow(rui, 'রুই মাছ', variety: '').containsKey('variety'), isFalse);
       final rows = withVariety([productRow(rui, 'রুই মাছ'), {'name': 'আলু', 'variety': 'দেশি'}], ' রুই মাছ ', 'সাগর');
       expect([for (final row in rows) row['variety']], ['সাগর', 'দেশি']);
-      expect(rowPrice(rows.first), 400);
+      expect(rowPrice(rows.first, wholesale: false), 400);
       expect([bazarVariety(BazarDraft(rows: rows), 'রুই মাছ'), bazarVariety(BazarDraft(rows: rows), 'ইলিশ')], ['সাগর', null]);
     });
   });

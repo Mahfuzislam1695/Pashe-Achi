@@ -57,6 +57,7 @@ enum NotificationType {
   ORDER_BILL
   ANNOUNCEMENT
   OFFER
+  REFERRAL
 }
 
 enum AuditAction {
@@ -106,6 +107,12 @@ enum AuditAction {
   PRODUCT_CREATED
   PRODUCT_UPDATED
   PRODUCT_DELETED
+  REFERRAL_SETTINGS_UPDATED
+  REFERRAL_JOINED
+  REFERRAL_QUALIFIED
+  REFERRAL_REWARDED
+  FREE_DELIVERY_GRANTED
+  FREE_DELIVERY_REVOKED
 }
 
 enum AuditEntity {
@@ -124,6 +131,20 @@ enum AuditEntity {
   HOME
   DELIVERY_OPTION
   PRODUCT
+  REFERRAL
+}
+
+/// Refer & share: PENDING from joining with a code, QUALIFIED once the friend counts (the program's rule).
+enum ReferralStatus {
+  PENDING
+  QUALIFIED
+}
+
+/// Where a free delivery came from: a referral reward, the gift for joining with a code, or staff.
+enum FreeDeliverySource {
+  REFERRAL_REWARD
+  WELCOME
+  STAFF
 }
 
 /// A customer of the web/mobile app.
@@ -139,6 +160,8 @@ model User {
   locationLng       Float?
   passwordHash      String
   points            Int                @default(0)
+  /// Refer & share: the code friends sign up with (six letters and digits, see src/shared/referral.ts).
+  referralCode      String             @unique
   lang              Lang               @default(bn)
   isBlocked         Boolean            @default(false)
   /// Set when the customer deleted their account. The row stays, emptied of personal details, so
@@ -153,6 +176,11 @@ model User {
   auditLogs         AuditLog[]
   pushSubscriptions PushSubscription[]
   deviceTokens      DeviceToken[]
+  /// The friends this customer brought, and the friend who brought them.
+  referrals         Referral[]         @relation("referrer")
+  referredBy        Referral?          @relation("referee")
+  referralRewards   ReferralReward[]
+  freeDeliveries    FreeDelivery[]
 
   @@index([createdAt])
 }
@@ -172,6 +200,7 @@ model Admin {
   orderEvents       OrderStatusEvent[]
   auditLogs         AuditLog[]
   pushSubscriptions PushSubscription[]
+  freeDeliveries    FreeDelivery[]
   role              Role               @relation(fields: [roleId], references: [id], onDelete: Restrict)
 
   @@index([roleId])
@@ -217,51 +246,56 @@ model RefreshToken {
 }
 
 model Order {
-  id               String             @id @default(cuid())
+  id                String             @id @default(cuid())
   /// Shown as PA-<number>. The sequence starts at 1001 (see the first migration).
-  number           Int                @unique @default(autoincrement())
-  userId           String
-  service          ServiceId
-  status           OrderStatus        @default(PENDING)
+  number            Int                @unique @default(autoincrement())
+  userId            String
+  service           ServiceId
+  status            OrderStatus        @default(PENDING)
   /// One line for lists and notifications.
-  summary          String
-  contactMobile    String
-  address          String?
+  summary           String
+  contactMobile     String
+  address           String?
   /// The map pin for `address` (bazar, medicine, LPG), if the customer set one.
-  addressLat       Float?
-  addressLng       Float?
-  note             String?
-  scheduledDate    DateTime           @db.Date
+  addressLat        Float?
+  addressLng        Float?
+  note              String?
+  scheduledDate     DateTime           @db.Date
   /// HH:mm, Bangladesh time. For an এখনই (asap) order: when it was placed.
-  scheduledTime    String
+  scheduledTime     String
   /// Bazar, medicine and LPG: the delivery type chosen (Catalog), with its names as they were then.
   /// Null for shifting, parcel and orders from before delivery types.
-  deliveryOptionId String?
-  deliveryOptionBn String?
-  deliveryOptionEn String?
+  deliveryOptionId  String?
+  deliveryOptionBn  String?
+  deliveryOptionEn  String?
   /// এখনই: delivered as soon as possible; the date and time are when the order was placed.
-  deliveryAsap     Boolean            @default(false)
+  deliveryAsap      Boolean            @default(false)
   /// Bazar: পাইকারি (at least 10 kg in all, no prices shown to the customer). False is খুচরা, and every
   /// other service (a CHECK constraint keeps it so).
-  wholesale        Boolean            @default(false)
+  wholesale         Boolean            @default(false)
   /// পাইকারি: the shop, organisation or house the goods go to. Null for every other order (a CHECK
   /// constraint keeps it so), and for পাইকারি ones from before it or from app 1.0.5 and older.
-  placeName        String?
-  itemsTotal       Int
-  serviceFee       Int
-  deliveryFee      Int
-  total            Int
+  placeName         String?
+  itemsTotal        Int
+  serviceFee        Int
+  /// What the order pays for delivery, after a free delivery: total = itemsTotal + serviceFee + deliveryFee.
+  deliveryFee       Int
+  /// What a free delivery took off; the charge without it is deliveryFee + deliveryDiscount.
+  deliveryDiscount  Int                @default(0)
+  total             Int
   /// Bazar, medicine and shifting: how many quotes staff have sent. A confirm must name the latest one.
-  quoteVersion     Int                @default(0)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  user             User               @relation(fields: [userId], references: [id], onDelete: Restrict)
-  deliveryOption   DeliveryOption?    @relation(fields: [deliveryOptionId], references: [id], onDelete: SetNull)
-  items            OrderItem[]
-  shifting         ShiftingDetail?
-  parcel           ParcelDetail?
-  uploads          Upload[]
-  events           OrderStatusEvent[]
+  quoteVersion      Int                @default(0)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  deliveryOption    DeliveryOption?    @relation(fields: [deliveryOptionId], references: [id], onDelete: SetNull)
+  items             OrderItem[]
+  shifting          ShiftingDetail?
+  parcel            ParcelDetail?
+  uploads           Upload[]
+  events            OrderStatusEvent[]
+  freeDelivery      FreeDelivery?
+  qualifiedReferral Referral?
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -487,16 +521,91 @@ model Product {
 /// A bazar product's variety (পুকুরের, নদীর) and its price (৳) for the product's `quantity`; null
 /// leaves it to staff. For LPG, a size (12 kg) and the exact price of one. Rows are rewritten together with the product; the first is the default.
 model ProductVariant {
-  id        String  @id @default(cuid())
-  productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  position  Int
-  variety   String?
-  price     Int?
+  id             String  @id @default(cuid())
+  productId      String
+  product        Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position       Int
+  variety        String?
+  price          Int?
   /// LPG gas: `price` is the refill's, and this a new cylinder's, full of gas; null when it isn't sold.
-  cylinderPrice Int?
+  cylinderPrice  Int?
+  /// Bazar: `price` is the খুচরা one, and this the পাইকারি one for the same quantity; null leaves it to staff.
+  /// Customers get it only while the product is sold পাইকারি.
+  wholesalePrice Int?
 
   @@index([productId, position])
+}
+
+/// A friend who joined with a customer's code. A customer is brought by at most one friend. It counts
+/// (QUALIFIED) when the friend reaches what the program asks, usually a first order delivered, and every
+/// `referralsNeeded` counted ones become one ReferralReward. The database checks that nobody refers
+/// themselves, and that only a QUALIFIED one has a date, an order or a reward (Referral_*_check).
+model Referral {
+  id                String          @id @default(cuid())
+  referrerId        String
+  refereeId         String          @unique
+  /// The code as it was used.
+  code              String
+  status            ReferralStatus  @default(PENDING)
+  qualifiedAt       DateTime?
+  /// The friend's order that made them count; null under the "sign-up" rule.
+  qualifyingOrderId String?         @unique
+  rewardId          String?
+  createdAt         DateTime        @default(now())
+  referrer          User            @relation("referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referee           User            @relation("referee", fields: [refereeId], references: [id], onDelete: Cascade)
+  qualifyingOrder   Order?          @relation(fields: [qualifyingOrderId], references: [id], onDelete: SetNull)
+  reward            ReferralReward? @relation(fields: [rewardId], references: [id], onDelete: SetNull)
+  freeDeliveries    FreeDelivery[]
+
+  @@index([referrerId, status, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([rewardId])
+}
+
+/// A reward earned: how many friends it took and how many free deliveries it gave, as the program was then.
+model ReferralReward {
+  id             String         @id @default(cuid())
+  userId         String
+  referrals      Int
+  deliveries     Int
+  createdAt      DateTime       @default(now())
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items          Referral[]
+  freeDeliveries FreeDelivery[]
+
+  @@index([userId, createdAt])
+}
+
+/// One free delivery a customer has. The next order with a delivery charge takes the one that expires
+/// first: orderId and usedAt are set in the order's own transaction, and cleared if it is cancelled.
+/// The database checks that the two go together and that the source matches its links (FreeDelivery_*_check).
+model FreeDelivery {
+  id         String             @id @default(cuid())
+  userId     String
+  source     FreeDeliverySource
+  /// REFERRAL_REWARD: the reward it is part of.
+  rewardId   String?
+  /// WELCOME: the joining it is the gift for.
+  referralId String?
+  /// STAFF: who gave it, and why.
+  adminId    String?
+  note       String?
+  expiresAt  DateTime?
+  orderId    String?            @unique
+  usedAt     DateTime?
+  createdAt  DateTime           @default(now())
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reward     ReferralReward?    @relation(fields: [rewardId], references: [id], onDelete: Cascade)
+  referral   Referral?          @relation(fields: [referralId], references: [id], onDelete: SetNull)
+  admin      Admin?             @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  order      Order?             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([userId, orderId, expiresAt])
+  @@index([rewardId])
+  @@index([referralId])
+  @@index([adminId])
 }
 
 /// Simple key/value settings (support phone and WhatsApp link, delivery hours per service).

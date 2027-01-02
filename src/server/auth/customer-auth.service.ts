@@ -6,6 +6,8 @@ import { AuditService } from '../audit/audit.service'
 import { CatalogService } from '../catalog/catalog.service'
 import { AppException } from '../common/app.exception'
 import { PrismaService } from '../prisma/prisma.service'
+import { newReferralCode } from '../referrals/referral-code'
+import { type ReferralNews, ReferralsService } from '../referrals/referrals.service'
 import { locationColumns, toCustomerDto } from '../users/user.mapper'
 import { DUMMY_HASH, hashPassword, verifyPassword } from './password'
 import { TokenService } from './token.service'
@@ -17,6 +19,7 @@ export class CustomerAuthService {
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
     private readonly catalog: CatalogService,
+    private readonly referrals: ReferralsService,
   ) {}
 
   async signup(input: SignupInput, client: ClientInfo = {}): Promise<AuthResponse<CustomerDto>> {
@@ -28,17 +31,21 @@ export class CustomerAuthService {
     const { password: passwordOn } = await this.catalog.getCustomerAuth()
     if (passwordOn && !input.password) throw AppException.badRequest('password.required')
     const passwordHash = await hashPassword(passwordOn ? input.password! : input.mobile)
-    const user = await this.prisma.$transaction(async tx => {
+    const { user, news } = await this.prisma.$transaction(async tx => {
       const created = await tx.user.create({
-        data: { name: input.name, mobile: input.mobile, ...locationColumns(input.location), lang: input.lang ?? 'bn', passwordHash },
+        data: { name: input.name, mobile: input.mobile, ...locationColumns(input.location), lang: input.lang ?? 'bn', passwordHash, referralCode: await newReferralCode(tx) },
       })
+      const actor = customerActor(created, client)
       await this.audit.record({
         action: 'CUSTOMER_SIGNED_UP',
-        actor: customerActor(created, client),
+        actor,
         entity: { type: 'CUSTOMER', id: created.id, label: created.name },
       }, tx)
-      return created
+      // A wrong code undoes the sign-up, so the form can show it and the customer try again.
+      const news: ReferralNews[] = input.referralCode ? await this.referrals.join(tx, created, input.referralCode, actor) : []
+      return { user: created, news }
     })
+    this.referrals.announce(news)
     const { refreshId: _, ...tokens } = await this.tokens.issue('customer', user.id, { userAgent: client.userAgent })
     return { user: toCustomerDto(user), tokens }
   }

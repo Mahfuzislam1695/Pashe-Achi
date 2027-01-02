@@ -1,6 +1,6 @@
 import type { ServiceId } from '@/shared'
 
-import { ACCOUNT_DELETION_PATH, DOWNLOAD_PATH, HOME_PATH, PRIVACY_PATH } from './constants'
+import { ACCOUNT_DELETION_PATH, DOWNLOAD_PATH, HOME_PATH, PRIVACY_PATH, REFER_PATH } from './constants'
 
 /**
  * Every customer URL: /, /login, /bazar, /orders/… (the wide layout on a desktop, the phone layout
@@ -22,6 +22,8 @@ export const webPaths = {
   notifications: '/notifications',
   /** আজকের অফার */
   offers: '/offers',
+  /** Refer & share: the customer's code, progress and free deliveries. */
+  refer: REFER_PATH,
   profile: '/profile',
   /** The app download page (public). */
   download: DOWNLOAD_PATH,

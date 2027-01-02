@@ -15,13 +15,6 @@ abstract final class AppConfig {
   static final String privacyUrl = '$origin/privacy';
   static final String accountDeletionUrl = '$origin/account-deletion';
 
-  /// Must match the Android applicationId and iOS bundle id; OpenStreetMap identifies the app by it.
-  static const applicationId = 'com.kingfisherbd24.app';
-
-  /// OpenStreetMap's own tiles, as on the website (allowed with the app's id, attribution and
-  /// flutter_map's built-in cache). One line to change for a paid tile host if traffic grows.
-  static const tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-
   /// The developer credit (src/shared/brand.ts DEVELOPER).
   static const developerName = 'Aethrasoft';
   static const developerUrl = 'https://www.aethrasoft.com/';

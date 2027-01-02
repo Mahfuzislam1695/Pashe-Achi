@@ -12,6 +12,7 @@ import 'features/offers/offers_screen.dart';
 import 'features/orders/order_detail_screen.dart';
 import 'features/orders/orders_screen.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/refer/refer_screen.dart';
 import 'features/services/bazar_screen.dart';
 import 'features/services/lpg_screen.dart';
 import 'features/services/medicine_screen.dart';
@@ -29,7 +30,7 @@ class _CloseKeyboardOnPush extends NavigatorObserver {
 }
 
 /// The screens. Signed out: welcome, login, sign up. Signed in: Home and the five services as tabs
-/// (each keeps its place), with orders, notifications, offers and the profile opened on top.
+/// (each keeps its place), with orders, notifications, offers, refer & share and the profile opened on top.
 final routerProvider = Provider<GoRouter>((ref) {
   final changes = ValueNotifier<int>(0);
   ref.listen(sessionProvider, (_, _) => changes.value++);
@@ -68,6 +69,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/orders/:id', builder: (_, state) => OrderDetailScreen(id: state.pathParameters['id']!)),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: '/offers', builder: (_, _) => const OffersScreen()),
+      GoRoute(path: '/refer', builder: (_, _) => const ReferScreen()),
       // A কাঁচা বাজার category's page (মাছ → রুই, ইলিশ …), opened from Home and the bazar form.
       GoRoute(path: '/category/:id', builder: (_, state) => CategoryScreen(id: state.pathParameters['id']!)),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),

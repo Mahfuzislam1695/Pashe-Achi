@@ -83,8 +83,8 @@ class SessionController extends Notifier<SessionState> {
     return result.user;
   }
 
-  Future<Customer> signup({required String name, required String mobile, required Place location, String? password}) async {
-    final result = await _api.signup(name: name, mobile: mobile, location: location, password: password, lang: ref.read(langProvider));
+  Future<Customer> signup({required String name, required String mobile, required Place location, String? password, String? referralCode}) async {
+    final result = await _api.signup(name: name, mobile: mobile, location: location, password: password, referralCode: referralCode, lang: ref.read(langProvider));
     await ref.read(tokenStoreProvider).save(result.tokens);
     state = SignedIn(result.user);
     return result.user;

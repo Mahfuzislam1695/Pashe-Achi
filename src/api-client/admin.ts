@@ -34,6 +34,14 @@ import type {
   UpdateHomeBannerInput,
   UpdateHomeCategoryInput,
   ListOffersQuery,
+  ListReferralsQuery,
+  AdminReferralDto,
+  CustomerReferralDto,
+  GrantFreeDeliveryInput,
+  ReferralProgram,
+  ReferralProgramInput,
+  ReferralStatsDto,
+  ReferralStatsQuery,
   ListOrdersQuery,
   ListProductsQuery,
   ListStaffQuery,
@@ -181,6 +189,16 @@ export function createAdminApi(options: Omit<HttpClientOptions, 'audience'>) {
       },
       removeImage: (offerId: string) => http.request<AdminOfferDto>('DELETE', `/admin/offers/${id(offerId)}/image`),
       notify: (offerId: string) => http.post<{ sent: number }>(`/admin/offers/${id(offerId)}/notify`),
+    },
+    referrals: {
+      list: (query: Partial<ListReferralsQuery> = {}) => http.get<PagedList<AdminReferralDto>>('/admin/referrals', query),
+      stats: (query: Partial<ReferralStatsQuery> = {}) => http.get<ReferralStatsDto>('/admin/referrals/stats', query),
+      /** The whole program. Customers who already have enough friends for a smaller number are rewarded at once. */
+      updateSettings: (body: ReferralProgramInput) => http.put<ReferralProgram>('/admin/referrals/settings', body),
+      forCustomer: (customerId: string) => http.get<CustomerReferralDto>(`/admin/customers/${id(customerId)}/referral`),
+      grant: (customerId: string, body: GrantFreeDeliveryInput) => http.post<CustomerReferralDto>(`/admin/customers/${id(customerId)}/free-deliveries`, body),
+      /** Takes back an unused free delivery. */
+      revoke: (freeDeliveryId: string) => http.request<void>('DELETE', `/admin/free-deliveries/${id(freeDeliveryId)}`),
     },
     audit: {
       list: (query: Partial<ListAuditQuery> = {}) => http.get<PagedList<AuditLogDto>>('/admin/audit', query),

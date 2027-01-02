@@ -4,18 +4,18 @@ import { calcLpg, createLpgOrderSchema, FORM_ERROR_PRIORITY, pickDeliveryOption,
 import { Info } from 'lucide-react'
 import { useState } from 'react'
 
-import { AddressField, addressPin, addressText, type AddressValue, fromMyLocation } from '@/customer/components/address-field'
+import { AddressField, fromMyLocation } from '@/customer/components/address-field'
 import { ServiceBanner } from '@/customer/components/banner'
 import { DeliveryHoursNotice, EMPTY_SCHEDULE, ListDelivery } from '@/customer/components/delivery-schedule'
 import { type AccessoryRows, EMPTY_CYLINDER, EMPTY_GAS, type GasRow, LpgTable, useLpgChoices } from '@/customer/components/lpg-table'
-import { BillSummary, ConfirmButton, Field, FormError, LoadingNote, ServiceCard } from '@/customer/components/ui'
+import { BillSummary, ConfirmButton, deliveryAmount, Field, FormError, LoadingNote, ServiceCard } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useDraft } from '@/customer/lib/drafts'
 import { useLang } from '@/customer/lib/i18n'
-import { errorCode, useLpgProducts, usePlaceOrder, useSession } from '@/customer/lib/queries'
+import { errorCode, useFreeDelivery, useLpgProducts, usePlaceOrder, useSession } from '@/customer/lib/queries'
 
 type LpgDraft = {
-  place: AddressValue
+  place: string
   mobile: string
   /** The delivery type chosen; null (or one no longer offered) is the default type. */
   deliveryOptionId: string | null
@@ -61,17 +61,19 @@ export function LpgScreen() {
     picks.map(({ choice, count }) => ({ unitPrice: choice.unitPrice, count })),
     delivery?.fee,
   )
+  const free = useFreeDelivery('lpg', bill.deliveryFee)
+  const total = bill.total - free.discount
   const check = validateForm(
     createLpgOrderSchema,
     {
-      address: addressText(draft.place),
-      addressPin: addressPin(draft.place),
+      address: draft.place,
       contactMobile: draft.mobile,
       deliveryOptionId: delivery?.id,
+      freeDelivery: free.discount > 0 || undefined,
       // An এখনই type needs no date or time: the order is for today, now.
       schedule: delivery?.asap ? undefined : draft.schedule,
       items: picks.map(({ choice, count }) => ({ productId: choice.productId, variety: choice.variety ?? undefined, count, ...(choice.newCylinder ? { newCylinder: true } : {}) })),
-      total: bill.total,
+      total,
     },
     PRIORITY,
   )
@@ -123,13 +125,13 @@ export function LpgScreen() {
           <BillSummary
             lines={[
               [t('LPG মূল্য', 'LPG cost'), bill.itemsTotal],
-              [deliveryOptions.length > 1 && delivery ? t(`ডেলিভারী খরচ (${delivery.name.bn})`, `Delivery charge (${delivery.name.en})`) : t('ডেলিভারী খরচ', 'Delivery charge'), bill.deliveryFee],
+              [deliveryOptions.length > 1 && delivery ? t(`ডেলিভারী খরচ (${delivery.name.bn})`, `Delivery charge (${delivery.name.en})`) : t('ডেলিভারী খরচ', 'Delivery charge'), deliveryAmount(bill.deliveryFee, free.discount)],
             ]}
             totalLabel={t('Total Bill', 'Total bill')}
-            total={bill.total}
+            total={total}
           />
           {/* After a refused price the button waits for the new prices, so nobody confirms the old bill twice. */}
-          <ConfirmButton error={error} pending={placeOrder.isPending || (placeOrder.isError && products.isFetching)} onConfirm={confirm} />
+          <ConfirmButton error={error} pending={placeOrder.isPending || (placeOrder.isError && (products.isFetching || free.refreshing))} onConfirm={confirm} />
         </>
       }
     >
