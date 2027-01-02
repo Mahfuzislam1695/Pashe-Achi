@@ -114,10 +114,10 @@ class _ParcelScreenState extends ConsumerState<ParcelScreen> {
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(color: Kf.violetTint, borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.violetLine)),
+          decoration: BoxDecoration(color: Kf.kraftSoft, borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.kraftLine)),
           child: Row(
             children: [
-              Expanded(child: Text(l.t('ডেলিভারী খরচ', 'Delivery charge'), style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.violetInk))),
+              Expanded(child: Text(l.t('ডেলিভারী খরচ', 'Delivery charge'), style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.kraftInk))),
               Text(l.taka(catalog.pricing.parcelDeliveryFee), style: const TextStyle(fontWeight: FontWeight.w700, color: Kf.navy, fontSize: 15)),
             ],
           ),

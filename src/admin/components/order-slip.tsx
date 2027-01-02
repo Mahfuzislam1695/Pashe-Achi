@@ -164,7 +164,7 @@ function Sheet({ order, supportPhone, ref }: SlipProps) {
             <CodeXml className="size-3.5 text-teal-ink" aria-hidden />
             <span>{text(DEVELOPED_BY)}</span>
             <strong className="bg-linear-to-r from-teal-ink to-brand-600 bg-clip-text text-[12px] font-bold text-transparent">{DEVELOPER.name}</strong>
-            <span className="text-muted/80">· {DEVELOPER.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
+            <span>· {DEVELOPER.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
           </span>
         </div>
       </footer>

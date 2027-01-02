@@ -30,23 +30,22 @@ const metadata: Metadata = {
     ],
     apple: '/apple-icon.png',
   },
-  // The banner shown when a link to the site is shared (public/og-image.jpg, 1200×630).
+  // The banner shown when a link to the site is shared (public/share-card.jpg, 1200×630). Social
+  // networks keep a picture by its address, so a new one needs a new file name.
   openGraph: {
     type: 'website',
     siteName: APP_NAME.en,
     title: `${APP_NAME.en} — ${APP_NAME.bn}`,
     description: 'কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG — এক অ্যাপে।',
-    images: [{ url: '/og-image.jpg', width: 1200, height: 630, alt: APP_NAME.en }],
+    images: [{ url: '/share-card.jpg', width: 1200, height: 630, alt: APP_NAME.en }],
   },
-  twitter: { card: 'summary_large_image', images: ['/og-image.jpg'] },
+  twitter: { card: 'summary_large_image', images: ['/share-card.jpg'] },
 }
 
+// The site has one look, light. The browser bar takes the paper colour of its top bar (--surface).
 export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'white' },
-    { media: '(prefers-color-scheme: dark)', color: 'black' },
-  ],
+  colorScheme: 'light',
+  themeColor: '#fffef9',
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

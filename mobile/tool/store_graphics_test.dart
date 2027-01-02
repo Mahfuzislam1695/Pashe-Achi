@@ -29,11 +29,11 @@ class FeatureGraphic extends StatelessWidget {
       width: 1024,
       height: 500,
       decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Kf.navy, Color(0xFF13306E)]),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Kf.navy, Kf.blue]),
       ),
       child: Stack(
         children: [
-          // The logo's colours as one band along the bottom.
+          // The brand colours as one band along the bottom.
           const Positioned(left: 0, right: 0, bottom: 0, height: 10, child: DecoratedBox(decoration: BoxDecoration(gradient: Kf.brandGradient))),
           Padding(
             padding: const EdgeInsets.fromLTRB(56, 48, 40, 58),

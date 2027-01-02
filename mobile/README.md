@@ -2,7 +2,7 @@
 
 The customer app for Android and iPhone, built with Flutter. It does everything the website does for a customer: the five services (কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান, LPG), order history with the price to confirm, notifications, today's offers and the profile. It talks to the same API as the website, `https://kingfisherbd24.com/api/v1`.
 
-- **App id:** `com.kingfisherbd24.app` (Android application id and iOS bundle id). It can never change once the app is on Google Play or the App Store.
+- **App id:** `com.kingfisherbd24.app` (Android application id and iOS bundle id). It can never change once the app is on Google Play or the App Store. **The live Google Play listing has another id, `kingfisherbd24.com`** (<https://play.google.com/store/apps/details?id=kingfisherbd24.com>), so a bundle built here can't update it, and phones treat that app and the website's APK as two apps.
 - **Version:** `version:` in `pubspec.yaml` (`1.0.0+1` means version 1.0.0, build 1). Raise the number after `+` for every APK or Play upload.
 - **Same rules as the website.** The labels are the website's, word for word, and every price, fee and check comes from the server (`../CLAUDE.md` describes them).
 

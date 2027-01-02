@@ -3,67 +3,122 @@ import 'package:material_ui/material_ui.dart';
 import '../core/domain.dart';
 import 'lucide.dart';
 
-/// The Kingfisher palette from the website (src/app/(customer)/globals.css, "Kingfisher theme"),
-/// drawn from the logo. Screens use these tokens, never raw colours.
+/// The Kingfisher palette from the website (:root in src/app/(customer)/globals.css): river teal on warm
+/// paper, from the owner's design kit (design/serenity). Screens use these tokens, never raw colours. The names
+/// are older than the values: [blue] is the primary (teal now), [navy] the headings and the dark surfaces.
 abstract final class Kf {
-  static const blue = Color(0xFF1265D8);
-  static const blueHover = Color(0xFF0F55B8);
-  static const blueInk = Color(0xFF174EA6);
-  static const blueSoft = Color(0xFFE7F1FF);
-  static const blueSoft2 = Color(0xFFDCEAFF);
-  static const blueLine = Color(0xFFB9D4FB);
-  static const blueTint = Color(0xFFF3F8FF);
+  static const blue = Color(0xFF11645F);
+  static const blueHover = Color(0xFF0A504C);
+  static const blueInk = Color(0xFF0A504C);
+  static const blueSoft = Color(0xFFE2F0EC);
+  static const blueSoft2 = Color(0xFFCEE4D8);
+  static const blueLine = Color(0xFFA9CFC2);
+  static const blueTint = Color(0xFFF1F7F3);
 
-  static const teal = Color(0xFF0FB98C);
-  static const tealInk = Color(0xFF08745A);
-  static const tealSoft = Color(0xFFE3F8F1);
+  /// LPG's colours (--teal); [tealIcon] is its --svc.
+  static const teal = Color(0xFF14807B);
+  static const tealInk = Color(0xFF0B5A56);
+  static const tealSoft = Color(0xFFDFF1EE);
+  static const tealLine = Color(0xFFA9D5CF);
+  static const tealIcon = Color(0xFF14807B);
+  static const sky = Color(0xFF2B7690);
 
-  /// --teal-line, and LPG's --svc: 80% teal with 20% teal ink.
-  static const tealLine = Color(0xFFAEE8D6);
-  static const tealIcon = Color(0xFF0EAB82);
-  static const sky = Color(0xFF1A9EE8);
-  static const sun = Color(0xFFFFC21A);
-  static const coral = Color(0xFFEF4A2B);
+  /// Apricot, a fill only, always with [navy] on it: too light for words on paper.
+  static const sun = Color(0xFFF2BE82);
 
-  static const navy = Color(0xFF0E1C48);
-  static const ink = Color(0xFF172033);
-  static const ink2 = Color(0xFF44546A);
-  static const muted = Color(0xFF65748B);
-  static const muted2 = Color(0xFF8591A5);
-  static const muted3 = Color(0xFFA7B2C3);
-  static const onNavy = Color(0xFFC7D2E1);
+  /// Rose: offers and the coral category.
+  static const coral = Color(0xFFC04B72);
+  static const coralInk = Color(0xFF7E2A4A);
+  static const coralSoft = Color(0xFFFAE8EF);
+  static const coralLine = Color(0xFFEBC3D0);
 
-  static const canvas = Color(0xFFF4F7FB);
-  static const surface = Color(0xFFFFFFFF);
-  static const surface2 = Color(0xFFF7F9FC);
-  static const surface3 = Color(0xFFEEF2F7);
-  static const line = Color(0xFFE4EAF2);
-  static const lineStrong = Color(0xFFD5DEEB);
+  static const navy = Color(0xFF18383C);
+  static const ink = Color(0xFF18383C);
+  static const ink2 = Color(0xFF3A5452);
+  static const muted = Color(0xFF506865);
 
-  static const green = Color(0xFF168447);
-  static const greenInk = Color(0xFF176B3A);
-  static const greenSoft = Color(0xFFE7F7ED);
-  static const greenLine = Color(0xFFBFE5CD);
+  /// The lightest grey for words; [muted3] is for icons and for boxes that are empty or off.
+  static const muted2 = Color(0xFF5F7370);
+  static const muted3 = Color(0xFF7C918A);
+  static const onNavy = Color(0xFFD5E3DC);
 
-  static const orange = Color(0xFFFF8738);
-  static const orangeIcon = Color(0xFFD96A21);
-  static const orangeInk = Color(0xFFA84D12);
-  static const orangeSoft = Color(0xFFFFF0E5);
-  static const orangeLine = Color(0xFFFFD8BD);
+  static const canvas = Color(0xFFF4F5EF);
+  static const surface = Color(0xFFFFFEF9);
+  static const surface2 = Color(0xFFFAFAF4);
+  static const surface3 = Color(0xFFEEF1EA);
+  static const line = Color(0xFFDCE4DC);
+  static const lineStrong = Color(0xFFB4C4BB);
 
-  static const warnInk = Color(0xFFB45309);
-  static const warnSoft = Color(0xFFFFF0D9);
+  /// The edge of a box to fill in (--field-line).
+  static const fieldLine = Color(0xFF7C918A);
 
-  static const violet = Color(0xFF7047C5);
-  static const violetInk = Color(0xFF6240AC);
-  static const violetSoft = Color(0xFFEEE8FF);
-  static const violetTint = Color(0xFFF0EBFF);
-  static const violetLine = Color(0xFFD9CDF7);
+  /// The fresh market, and success.
+  static const green = Color(0xFF4C7D34);
+  static const greenInk = Color(0xFF33591F);
+  static const greenSoft = Color(0xFFEDF3E6);
+  static const greenLine = Color(0xFFC5D6B4);
 
-  static const danger = Color(0xFFDC3545);
-  static const dangerInk = Color(0xFFB42330);
-  static const dangerSoft = Color(0xFFFDECEC);
-  static const dangerLine = Color(0xFFF5C2C7);
+  /// House shifting, and the blue category and menu tiles.
+  static const river = Color(0xFF2B6595);
+  static const riverInk = Color(0xFF1F4E75);
+  static const riverSoft = Color(0xFFE5EEF5);
+  static const riverLine = Color(0xFFB7CEE0);
+
+  /// Medicine, and the orange category.
+  static const clay = Color(0xFFB4502C);
+  static const clayInk = Color(0xFF833718);
+  static const claySoft = Color(0xFFFAE9E0);
+  static const clayLine = Color(0xFFEBC4B2);
+
+  /// Parcels.
+  static const kraft = Color(0xFF8F6A1E);
+  static const kraftInk = Color(0xFF654A10);
+  static const kraftSoft = Color(0xFFF7EEDA);
+  static const kraftLine = Color(0xFFE3D2A6);
+
+  /// Notices, points, and prices still to come.
+  static const orange = Color(0xFFC27F33);
+  static const orangeIcon = Color(0xFFA9651A);
+  static const orangeInk = Color(0xFF7A450C);
+  static const orangeSoft = Color(0xFFFBEFDD);
+  static const orangeLine = Color(0xFFEBCFA4);
+
+  static const warnInk = Color(0xFF884900);
+  static const warnSoft = Color(0xFFFFF3D9);
+
+  /// Plum: the violet category.
+  static const violet = Color(0xFF76499A);
+  static const violetInk = Color(0xFF573674);
+  static const violetSoft = Color(0xFFF1EAF6);
+  static const violetTint = Color(0xFFF1EAF6);
+  static const violetLine = Color(0xFFD6C6E3);
+
+  static const danger = Color(0xFFA62E38);
+  static const dangerInk = Color(0xFF9C233F);
+  static const dangerSoft = Color(0xFFFFF0F3);
+  static const dangerLine = Color(0xFFF0C4C9);
+
+  /// Order statuses have their own colours, so a service's colour never changes what a status looks like.
+  static const statusPending = Color(0xFF884900);
+  static const statusPendingSoft = Color(0xFFFFF3D9);
+  static const statusQuoted = Color(0xFF7A450C);
+  static const statusQuotedSoft = Color(0xFFFBEFDD);
+  static const statusQuotedLine = Color(0xFFEBCFA4);
+  static const statusBooked = Color(0xFF054FAF);
+  static const statusBookedSoft = Color(0xFFE5F0FF);
+  static const statusProgress = Color(0xFF5C39AA);
+  static const statusProgressSoft = Color(0xFFF1EDFF);
+  static const statusCompleted = Color(0xFF006342);
+  static const statusCompletedSoft = Color(0xFFDBF9EA);
+  static const statusCancelled = Color(0xFF9C233F);
+  static const statusCancelledSoft = Color(0xFFFCE9EF);
+
+  /// The flat plates behind the painted pictures (--svc-plate), with [sun] for medicine: fresh market,
+  /// shifting, parcels, and the cream of the painted street, which is LPG's too.
+  static const sage = Color(0xFFCEE4D8);
+  static const haze = Color(0xFFAECBD0);
+  static const kraftPlate = Color(0xFFF3E6C8);
+  static const dawn = Color(0xFFFCE9D0);
 
   /// --brand-gradient: teal → sky → blue at 120°.
   static const brandGradient = LinearGradient(
@@ -74,31 +129,35 @@ abstract final class Kf {
   );
 
   /// The menus' solid tiles (--svc-fill), each from its light end to its deep one.
-  static const fillGreen = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1FAE5B), green]);
-  static const fillBlue = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [sky, blue], stops: [0, 0.75]);
-  static const fillOrange = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [orange, Color(0xFFE06024)], stops: [0, 0.65]);
-  static const fillViolet = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF9B6CF2), violet]);
-  static const fillTeal = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF14ADB5), Color(0xFF0D8185)]);
-  static const fillCoral = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [orange, coral], stops: [0, 0.6]);
-  static const fillIndigo = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [blue, Color(0xFF29286B)]);
-  static const fillSun = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [sun, Color(0xFFFFA728)]);
-  static const fillDanger = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [coral, danger], stops: [0, 0.6]);
+  static const fillGreen = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF65974B), green]);
+  static const fillBlue = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3F7FB2), river], stops: [0, 0.75]);
+  static const fillOrange = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFCB6C45), clay], stops: [0, 0.65]);
+  static const fillKraft = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFAD8636), kraft]);
+  static const fillTeal = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B9690), teal]);
+  static const fillCoral = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFD66F90), coral], stops: [0, 0.6]);
+  static const fillIndigo = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [blue, navy]);
+
+  /// Ends at 70% sun with 30% orange, light enough for [navy] on it.
+  static const fillSun = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [sun, Color(0xFFE4AB6A)]);
+
+  /// Starts at 78% danger with white.
+  static const fillDanger = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFBA5C64), danger], stops: [0, 0.6]);
 
   /// The customer's own mark: the circle with their initial, and the drawer's card behind it.
   static const fillAvatar = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [sun, orange]);
-  static const fillCard = LinearGradient(begin: Alignment(-0.95, 0.4), end: Alignment(0.95, -0.7), colors: [navy, blue, Color(0xFF1890E4)], stops: [0, 0.72, 1]);
+  static const fillCard = LinearGradient(begin: Alignment(-0.95, 0.4), end: Alignment(0.95, -0.7), colors: [navy, blue, sky], stops: [0, 0.72, 1]);
 
   static const radiusCard = 16.0;
   static const radiusControl = 12.0;
 
   /// --shadow-card
   static const shadowCard = [
-    BoxShadow(color: Color(0x0D10213A), blurRadius: 2, offset: Offset(0, 1)),
-    BoxShadow(color: Color(0x0F10213A), blurRadius: 24, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x0D18383C), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x0F18383C), blurRadius: 24, offset: Offset(0, 8)),
   ];
 
   /// --shadow-raised
-  static const shadowRaised = [BoxShadow(color: Color(0x1A10213A), blurRadius: 32, offset: Offset(0, 12))];
+  static const shadowRaised = [BoxShadow(color: Color(0x1A18383C), blurRadius: 32, offset: Offset(0, 12))];
 
   /// The page gutter (the website's .page-body: 20px, 14px on narrow phones).
   static double gutter(BuildContext context) => MediaQuery.sizeOf(context).width <= 390 ? 14 : 20;
@@ -116,31 +175,23 @@ class ServiceTone {
 
   static ServiceTone of(ServiceId service) => switch (service) {
     ServiceId.bazar => const ServiceTone(Kf.green, Kf.greenSoft, Kf.greenInk, Kf.greenLine, LucideIcons.shoppingBag),
-    ServiceId.shifting => const ServiceTone(Kf.blue, Kf.blueSoft, Kf.blueInk, Kf.blueLine, LucideIcons.truck),
-    ServiceId.medicine => const ServiceTone(Kf.orangeIcon, Kf.orangeSoft, Kf.orangeInk, Kf.orangeLine, LucideIcons.pill),
-    ServiceId.parcel => const ServiceTone(Kf.violet, Kf.violetTint, Kf.violetInk, Kf.violetLine, LucideIcons.packageCheck),
+    ServiceId.shifting => const ServiceTone(Kf.river, Kf.riverSoft, Kf.riverInk, Kf.riverLine, LucideIcons.truck),
+    ServiceId.medicine => const ServiceTone(Kf.clay, Kf.claySoft, Kf.clayInk, Kf.clayLine, LucideIcons.pill),
+    ServiceId.parcel => const ServiceTone(Kf.kraft, Kf.kraftSoft, Kf.kraftInk, Kf.kraftLine, LucideIcons.packageCheck),
     ServiceId.lpg => const ServiceTone(Kf.tealIcon, Kf.tealSoft, Kf.tealInk, Kf.tealLine, LucideIcons.flame),
   };
 
-  /// Offers without a service use the orange tone.
-  static const offer = ServiceTone(Kf.orangeIcon, Kf.orangeSoft, Kf.orangeInk, Kf.orangeLine, LucideIcons.badgePercent);
-
-  static final _coral = ServiceTone(
-    Kf.coral,
-    Color.alphaBlend(Kf.coral.withValues(alpha: 0.11), Kf.surface),
-    Color.lerp(Kf.coral, Kf.navy, 0.38)!,
-    Color.alphaBlend(Kf.coral.withValues(alpha: 0.28), Kf.surface),
-    LucideIcons.shoppingBag,
-  );
+  /// Offers without a service use the coral (rose) tone.
+  static const offer = ServiceTone(Kf.coral, Kf.coralSoft, Kf.coralInk, Kf.coralLine, LucideIcons.badgePercent);
 
   /// A Home category tile's colours, by the name staff picked (the website's .tone-* classes).
   static ServiceTone tile(String name) => switch (name) {
-    'coral' => _coral,
+    'coral' => const ServiceTone(Kf.coral, Kf.coralSoft, Kf.coralInk, Kf.coralLine, LucideIcons.shoppingBag),
     'green' => const ServiceTone(Kf.green, Kf.greenSoft, Kf.greenInk, Kf.greenLine, LucideIcons.shoppingBag),
-    'orange' => const ServiceTone(Kf.orangeIcon, Kf.orangeSoft, Kf.orangeInk, Kf.orangeLine, LucideIcons.shoppingBag),
+    'orange' => const ServiceTone(Kf.clay, Kf.claySoft, Kf.clayInk, Kf.clayLine, LucideIcons.shoppingBag),
     'violet' => const ServiceTone(Kf.violet, Kf.violetTint, Kf.violetInk, Kf.violetLine, LucideIcons.shoppingBag),
     'neutral' => const ServiceTone(Kf.muted, Kf.surface2, Kf.ink2, Kf.line, LucideIcons.shoppingBag),
-    _ => const ServiceTone(Kf.blue, Kf.blueSoft, Kf.blueInk, Kf.blueLine, LucideIcons.shoppingBag),
+    _ => const ServiceTone(Kf.river, Kf.riverSoft, Kf.riverInk, Kf.riverLine, LucideIcons.shoppingBag),
   };
 }
 
@@ -163,17 +214,17 @@ class MenuTone {
       ServiceId.bazar => Kf.fillGreen,
       ServiceId.shifting => Kf.fillBlue,
       ServiceId.medicine => Kf.fillOrange,
-      ServiceId.parcel => Kf.fillViolet,
+      ServiceId.parcel => Kf.fillKraft,
       ServiceId.lpg => Kf.fillTeal,
     };
     return MenuTone(tone.icon, fill, tone.soft, tone.ink);
   }
 
-  static const home = MenuTone(LucideIcons.house, Kf.fillIndigo, Color(0xFFEAEFFF), Color(0xFF0F3273));
-  static const offers = MenuTone(LucideIcons.badgePercent, Kf.fillCoral, Kf.orangeSoft, Kf.orangeInk);
-  static const orders = MenuTone(LucideIcons.clipboardList, Kf.fillBlue, Kf.blueSoft, Kf.blueInk);
-  static const notifications = MenuTone(LucideIcons.bell, Kf.fillSun, Kf.warnSoft, Color(0xFF9B4B12), onFill: Kf.navy);
-  static const profile = MenuTone(LucideIcons.userRound, Kf.fillIndigo, Color(0xFFEAEFFF), Color(0xFF0F3273));
+  static const home = MenuTone(LucideIcons.house, Kf.fillIndigo, Kf.blueSoft, Kf.blueInk);
+  static const offers = MenuTone(LucideIcons.badgePercent, Kf.fillCoral, Kf.coralSoft, Kf.coralInk);
+  static const orders = MenuTone(LucideIcons.clipboardList, Kf.fillBlue, Kf.riverSoft, Kf.riverInk);
+  static const notifications = MenuTone(LucideIcons.bell, Kf.fillSun, Kf.warnSoft, Kf.warnInk, onFill: Kf.navy);
+  static const profile = MenuTone(LucideIcons.userRound, Kf.fillIndigo, Kf.blueSoft, Kf.blueInk);
   static const signOut = MenuTone(LucideIcons.logOut, Kf.fillDanger, Kf.dangerSoft, Kf.dangerInk);
 }
 
@@ -205,8 +256,8 @@ ThemeData buildTheme() {
     surfaceContainerHighest: Kf.line,
     outline: Kf.lineStrong,
     outlineVariant: Kf.line,
-    shadow: Color(0xFF10213A),
-    scrim: Color(0x6610213A),
+    shadow: Color(0xFF18383C),
+    scrim: Color(0x6618383C),
     inverseSurface: Kf.navy,
     onInverseSurface: Colors.white,
     inversePrimary: Kf.blueSoft2,
@@ -285,9 +336,9 @@ ThemeData buildTheme() {
       fillColor: Kf.surface,
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      hintStyle: const TextStyle(color: Kf.muted3, fontSize: 14, letterSpacing: 0),
-      border: border(Kf.lineStrong),
-      enabledBorder: border(Kf.lineStrong),
+      hintStyle: const TextStyle(color: Kf.muted2, fontSize: 14, letterSpacing: 0),
+      border: border(Kf.fieldLine),
+      enabledBorder: border(Kf.fieldLine),
       focusedBorder: border(Kf.blue, 1.6),
       errorBorder: border(Kf.danger),
       focusedErrorBorder: border(Kf.danger, 1.6),

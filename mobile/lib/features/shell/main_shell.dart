@@ -364,7 +364,7 @@ class _AppDrawer extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 children: [
-                  // The customer's card: the logo's indigo and blue, with its yellow on the initial.
+                  // The customer's card: deep teal to sky, with apricot on the initial.
                   Material(
                     type: MaterialType.transparency,
                     child: Ink(

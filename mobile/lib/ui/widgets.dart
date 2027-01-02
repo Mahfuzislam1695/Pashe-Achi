@@ -103,7 +103,7 @@ class LangToggle extends ConsumerWidget {
           color: active ? Kf.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(9),
           elevation: active ? 1 : 0,
-          shadowColor: const Color(0x2210213A),
+          shadowColor: const Color(0x2218383C),
           child: InkWell(
             borderRadius: BorderRadius.circular(9),
             onTap: () => ref.read(langProvider.notifier).set(value),
@@ -133,7 +133,7 @@ class LangToggle extends ConsumerWidget {
   }
 }
 
-/// The main action: blue, full width by default, with a spinner while [busy].
+/// The main action: teal, full width by default, with a spinner while [busy].
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({super.key, required this.label, this.icon, this.onPressed, this.busy = false, this.expand = true});
 
@@ -258,7 +258,7 @@ class FormErrorBox extends ConsumerWidget {
 
 enum NoteTone { blue, orange, green }
 
-/// A tinted note: blue for information, orange for the delivery hours, green for success.
+/// A tinted note: [NoteTone.blue] (pale teal now) for information, orange for the delivery hours, green for success.
 class NoteBox extends StatelessWidget {
   const NoteBox({super.key, required this.text, this.icon, this.tone = NoteTone.blue, this.child});
 
@@ -349,19 +349,19 @@ class StatusPill extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
     final (background, foreground) = switch (status) {
-      OrderStatus.pending => (Kf.warnSoft, Kf.warnInk),
-      OrderStatus.quoted => (Kf.orangeSoft, Kf.orangeInk),
-      OrderStatus.booked => (Kf.blueSoft, Kf.blueInk),
-      OrderStatus.inProgress => (Kf.violetSoft, Kf.violetInk),
-      OrderStatus.completed => (Kf.greenSoft, Kf.greenInk),
-      OrderStatus.cancelled => (Kf.dangerSoft, Kf.dangerInk),
+      OrderStatus.pending => (Kf.statusPendingSoft, Kf.statusPending),
+      OrderStatus.quoted => (Kf.statusQuotedSoft, Kf.statusQuoted),
+      OrderStatus.booked => (Kf.statusBookedSoft, Kf.statusBooked),
+      OrderStatus.inProgress => (Kf.statusProgressSoft, Kf.statusProgress),
+      OrderStatus.completed => (Kf.statusCompletedSoft, Kf.statusCompleted),
+      OrderStatus.cancelled => (Kf.statusCancelledSoft, Kf.statusCancelled),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(999),
-        border: status == OrderStatus.quoted ? Border.all(color: Kf.orangeLine) : null,
+        border: status == OrderStatus.quoted ? Border.all(color: Kf.statusQuotedLine) : null,
       ),
       child: Text(l.text(status.label), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: foreground)),
     );
@@ -389,7 +389,7 @@ class ContactDock extends ConsumerWidget {
           color: primary ? Kf.blue : Kf.surface,
           borderRadius: BorderRadius.circular(999),
           elevation: 3,
-          shadowColor: const Color(0x4010213A),
+          shadowColor: const Color(0x4018383C),
           child: InkWell(
             borderRadius: BorderRadius.circular(999),
             onTap: onTap,
@@ -459,7 +459,7 @@ class DeveloperCredit extends ConsumerWidget {
               Text(l.t('ডেভেলপ করেছে', 'Developed by'), style: const TextStyle(fontSize: 11.5, color: Kf.muted)),
               const SizedBox(width: 5),
               ShaderMask(
-                shaderCallback: (bounds) => const LinearGradient(colors: [Kf.tealInk, Kf.blue]).createShader(bounds),
+                shaderCallback: (bounds) => const LinearGradient(colors: [Kf.tealInk, Kf.river]).createShader(bounds),
                 child: const Text(AppConfig.developerName, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white)),
               ),
               const SizedBox(width: 3),
@@ -548,7 +548,7 @@ class EmptyNote extends StatelessWidget {
 /// The first letter of a name (whole Bangla letters, not half a cluster).
 String initialOf(String name) => name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase();
 
-/// The golden circle with the customer's initial.
+/// The apricot circle with the customer's initial.
 class Avatar extends StatelessWidget {
   const Avatar(this.name, {super.key, this.size = 34});
 

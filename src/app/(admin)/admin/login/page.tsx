@@ -1,6 +1,6 @@
 'use client'
 
-import { APP_LOGO, APP_LOGO_HERO, APP_TAGLINE, FORM_ERROR_PRIORITY, type MessageCode, photo, staffLoginSchema, validateForm } from '@/shared'
+import { APP_LOGO, APP_LOGO_HERO, APP_TAGLINE, FORM_ERROR_PRIORITY, type MessageCode, scene, staffLoginSchema, validateForm } from '@/shared'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { LogIn } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -18,6 +18,9 @@ const safeNext = () => {
   const next = new URLSearchParams(window.location.search).get('next')
   return next && /^\/admin(\/|\?|$)/.test(next) && !next.startsWith('/admin/login') ? next : '/admin'
 }
+
+/** The painted rider is drawn as tall as the panel (so 2.5 times as wide) and cropped to the rider; below lg (64rem) the panel is hidden. */
+const ROAD_SIZES = '(min-width: 64rem) max(55vw, 250vh), 1px'
 
 export default function LoginPage() {
   const { t } = useLang()
@@ -39,13 +42,17 @@ export default function LoginPage() {
     onError: failure => setError(errorCode(failure, FORM_ERROR_PRIORITY.login)),
   })
 
-  const city = photo('city')
+  const road = scene('road')
   return (
     <main className="grid min-h-screen lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      {/* Wide screens: the aerial Dhaka photo under a navy wash, with the logo and tagline. */}
+      {/* Wide screens: the painted rider under a dark ink wash (strongest behind the words), with the logo and tagline. */}
       <aside className="relative isolate hidden flex-col justify-between overflow-hidden bg-navy p-12 text-white lg:flex">
-        <img src={city.src} srcSet={city.srcSet} sizes="55vw" alt="" className="absolute inset-0 -z-20 size-full object-cover" />
-        <div className="absolute inset-0 -z-10 bg-linear-to-br from-navy/95 via-navy/80 to-brand-700/60" />
+        <picture className="absolute inset-0 -z-20">
+          <source type="image/avif" srcSet={road.avif} sizes={ROAD_SIZES} />
+          <img src={road.src} srcSet={road.webp} sizes={ROAD_SIZES} alt="" className="size-full object-cover object-[76%_50%]" />
+        </picture>
+        <div className="absolute inset-0 -z-10 bg-linear-to-r from-navy/90 via-navy/80 to-navy/45" />
+        <div className="absolute inset-x-0 bottom-0 -z-10 h-3/4 bg-linear-to-t from-navy/95 to-transparent" />
         <div className="absolute inset-y-0 right-0 -z-10 w-1.5 bg-linear-to-b from-teal via-sky to-brand-600" />
         <div className="flex items-center gap-3">
           <img src={APP_LOGO} alt="" className="size-14 object-contain drop-shadow-md" />
@@ -106,7 +113,7 @@ export default function LoginPage() {
               {t('লগইন', 'Sign in')}
             </Button>
           </form>
-          {/* Wide screens show the credit in the photo panel. */}
+          {/* Wide screens show the credit in the picture panel. */}
           <DeveloperCredit className="lg:hidden" />
         </div>
       </div>

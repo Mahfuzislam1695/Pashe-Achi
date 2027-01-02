@@ -390,7 +390,7 @@ function WholesaleToggle({ product, disabled, loading, onToggle }: { product: Ad
       onClick={onToggle}
       className={cn(
         'relative inline-flex h-6 w-11 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-60',
-        product.wholesale ? 'border-success bg-success' : 'border-muted/50 bg-muted/25',
+        product.wholesale ? 'border-success bg-success' : 'border-field bg-muted/25',
       )}
     >
       <span className={cn('inline-flex size-5 items-center justify-center rounded-full bg-white shadow-card transition-transform', product.wholesale ? 'translate-x-5' : 'translate-x-0.5')}>

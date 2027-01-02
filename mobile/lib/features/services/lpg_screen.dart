@@ -488,7 +488,7 @@ class _PickBox extends StatelessWidget {
         onTap: onTap,
         child: _Box(
           color: enabled ? Kf.surface : Kf.surface3,
-          border: enabled ? Kf.lineStrong : Kf.line,
+          border: enabled ? Kf.fieldLine : Kf.line,
           padding: const EdgeInsets.fromLTRB(8, 6, 5, 6),
           child: Row(
             children: [

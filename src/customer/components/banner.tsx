@@ -1,6 +1,6 @@
 'use client'
 
-import { photo, type PhotoName, type Pricing, SERVICE_IDS, SERVICE_LABELS, type ServiceId } from '@/shared'
+import { type Pricing, scene, type SceneName, SERVICE_IDS, SERVICE_LABELS, serviceArt, type ServiceId } from '@/shared'
 import { ArrowRight, BadgePercent, ChevronLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
@@ -11,23 +11,27 @@ import { usePaths } from '@/customer/lib/paths'
 import { useCatalog, useOffers } from '@/customer/lib/queries'
 
 /**
- * A photo from public/images (PHOTOS in brand.ts) at the size the screen needs. `alt` stays empty
- * when the photo only sits behind text that already says what it is about.
+ * A painted scene (SCENES in brand.ts). `phone` is another scene for windows narrower than `phoneBelow`.
+ * `alt` stays empty when the words beside it already say what it shows.
  */
-export function Photo({ name, sizes, alt = '', priority = false, className }: { name: PhotoName; sizes: string; alt?: string; priority?: boolean; className?: string }) {
-  const { src, srcSet } = photo(name)
+export function Scene({ name, sizes, phone, phoneBelow = 640, alt = '', priority = false, className }: { name: SceneName; sizes: string; phone?: SceneName; phoneBelow?: number; alt?: string; priority?: boolean; className?: string }) {
+  const { avif, webp, src, width, height } = scene(name)
+  const small = phone && scene(phone)
+  const media = `(max-width: ${phoneBelow - 0.02}px)`
   return (
-    <img
-      className={className}
-      src={src}
-      srcSet={srcSet}
-      sizes={sizes}
-      alt={alt}
-      loading={priority ? 'eager' : 'lazy'}
-      fetchPriority={priority ? 'high' : undefined}
-      decoding="async"
-    />
+    <picture className={className}>
+      {small && <source media={media} type="image/avif" srcSet={small.avif} sizes="100vw" width={small.width} height={small.height} />}
+      {small && <source media={media} type="image/webp" srcSet={small.webp} sizes="100vw" width={small.width} height={small.height} />}
+      <source type="image/avif" srcSet={avif} sizes={sizes} />
+      <source type="image/webp" srcSet={webp} sizes={sizes} />
+      <img src={src} alt={alt} width={width} height={height} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} decoding="async" />
+    </picture>
   )
+}
+
+/** A service's painted object, transparent, for a light plate. The service's name always stands beside it. */
+export function ServiceArt({ service, sizes, priority = false, className = '' }: { service: ServiceId; sizes: string; priority?: boolean; className?: string }) {
+  return <img className={`service-art ${className}`.trim()} {...serviceArt(service)} sizes={sizes} alt="" loading={priority ? 'eager' : 'lazy'} decoding="async" />
 }
 
 /** One line about each service: the landing page cards, the service banners and the home slider. */
@@ -64,7 +68,7 @@ export function useOrderLabel(): (service: ServiceId) => string {
   }
 }
 
-/** The banner at the top of a service form: the service's photo, name, what it does and its charge. */
+/** The banner at the top of a service form: the service's painted object, name, what it does and its charge. */
 export function ServiceBanner({ id }: { id: ServiceId }) {
   const { text } = useLang()
   const blurbs = useServiceBlurbs()
@@ -72,7 +76,7 @@ export function ServiceBanner({ id }: { id: ServiceId }) {
   const Icon = SERVICE_ICONS[id]
   return (
     <figure className={`photo-banner svc-${id}`}>
-      <Photo name={id} sizes="(min-width: 1024px) 1100px, 100vw" priority />
+      <ServiceArt service={id} sizes="(min-width: 1024px) 200px, 120px" priority />
       <figcaption className="photo-banner-copy">
         <span className="photo-banner-icon" aria-hidden="true">
           <Icon size={20} />
@@ -91,6 +95,8 @@ export type Slide = {
   tone: string
   /** Null shows the slide's colour alone. */
   image: { src: string; srcSet?: string } | null
+  /** This service's painted object on its plate, in place of an image. */
+  art?: ServiceId
   eyebrow?: string
   title: string
   subtitle: string
@@ -113,7 +119,8 @@ export function PromoSlider({ current }: { current: ServiceId }) {
       key: `offer-${offer.id}`,
       offer: true,
       tone: offer.service ? `svc-${offer.service}` : 'tone-orange',
-      image: offer.imageUrl ? { src: offer.imageUrl } : photo(offer.service ?? 'hero'),
+      image: offer.imageUrl ? { src: offer.imageUrl } : offer.service ? null : { src: scene('handover').src, srcSet: scene('handover').webp },
+      art: offer.imageUrl ? undefined : (offer.service ?? undefined),
       eyebrow: t('আজকের অফার', "Today's offer"),
       title: text(offer.title),
       subtitle: offer.body ? text(offer.body) : '',
@@ -124,7 +131,8 @@ export function PromoSlider({ current }: { current: ServiceId }) {
       key: service,
       offer: false,
       tone: `svc-${service}`,
-      image: photo(service),
+      image: null,
+      art: service,
       eyebrow: charges?.[service] ?? t('আমাদের সেবা', 'Our service'),
       title: text(SERVICE_LABELS[service]),
       subtitle: blurbs[service],
@@ -194,11 +202,12 @@ export function Carousel({ slides, label, className = '' }: { slides: Slide[]; l
         {slides.map((slide, index) => (
           <div
             key={slide.key}
-            className={`promo-slide ${slide.tone} ${slide.offer ? 'is-offer' : ''}`}
+            className={`promo-slide ${slide.tone} ${slide.offer ? 'is-offer' : ''} ${slide.art ? 'has-art' : ''}`}
             role="group"
             aria-roledescription="slide"
             aria-label={`${digits(index + 1)} / ${digits(count)}`}
           >
+            {slide.art && <ServiceArt service={slide.art} sizes="(min-width: 1024px) 230px, 130px" priority={!index} />}
             {slide.image && <img src={slide.image.src} srcSet={slide.image.srcSet} sizes="(min-width: 1024px) 1100px, 100vw" alt="" loading={index ? 'lazy' : 'eager'} decoding="async" />}
             <div className="promo-copy">
               {slide.eyebrow && (

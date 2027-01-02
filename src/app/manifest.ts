@@ -15,9 +15,9 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/home',
     scope: '/',
     display: 'standalone',
-    background_color: '#ffffff',
-    // --blue in the customer site's Kingfisher palette.
-    theme_color: '#1265d8',
+    // --surface and --blue in the customer site's globals.css.
+    background_color: '#fffef9',
+    theme_color: '#11645f',
     icons: [
       { src: '/icon-192x192.png', sizes: '192x192', type: 'image/png' },
       { src: APP_LOGO_HERO, sizes: '512x512', type: 'image/webp' },

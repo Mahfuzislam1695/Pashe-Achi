@@ -339,11 +339,11 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   Widget _timeline(L10n l, OrderDetail order) {
     Color dot(OrderStatus status) => switch (status) {
-      OrderStatus.pending => Kf.warnInk,
-      OrderStatus.inProgress => Kf.violet,
-      OrderStatus.completed => Kf.green,
-      OrderStatus.cancelled => Kf.danger,
-      _ => Kf.blue,
+      OrderStatus.pending => Kf.statusPending,
+      OrderStatus.inProgress => Kf.statusProgress,
+      OrderStatus.completed => Kf.statusCompleted,
+      OrderStatus.cancelled => Kf.statusCancelled,
+      _ => Kf.statusBooked,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

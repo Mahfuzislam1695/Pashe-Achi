@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 
 import { SESSION_COOKIE } from '@/customer/lib/constants'
 import { AccountDeletionScreen } from '@/customer/features/legal'
+import { publicFontVariables } from '../../fonts'
 
 export const metadata: Metadata = {
   title: `Delete your account — ${APP_NAME.en}`,
@@ -13,5 +14,5 @@ export const metadata: Metadata = {
 // Public (src/proxy.ts PUBLIC_PATHS): the account-deletion "web link" Google Play asks for.
 export default async function AccountDeletionPage() {
   const signedIn = (await cookies()).has(SESSION_COOKIE)
-  return <AccountDeletionScreen signedIn={signedIn} />
+  return <AccountDeletionScreen signedIn={signedIn} fontClass={publicFontVariables} />
 }

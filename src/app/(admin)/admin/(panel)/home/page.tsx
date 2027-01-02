@@ -39,13 +39,13 @@ import { cn, errorCode } from '@/admin/lib/utils'
 
 type Kind = 'banners' | 'categories'
 
-/** The tile colours as the customer site draws them (the admin theme has its own tokens). */
+/** The tile colours as the customer site draws them, so they are not the panel's own brand and status tones. */
 const TONE_SWATCH: Record<HomeTone, string> = {
-  blue: 'bg-brand-600',
+  blue: 'bg-lake',
   coral: 'bg-coral',
-  green: 'bg-success',
-  orange: 'bg-accent',
-  violet: 'bg-violet',
+  green: 'bg-leaf',
+  orange: 'bg-terracotta',
+  violet: 'bg-plum',
   neutral: 'bg-muted',
 }
 
@@ -466,7 +466,7 @@ function CategoryForm({ category, onDone }: { category: AdminHomeCategoryDto | n
   )
 }
 
-/** Each service tile's picture: replace it, or go back to the service's usual photo. Saved at once. */
+/** Each service tile's picture: replace it, or go back to the service's usual picture. Saved at once. */
 function ServicePictures({ images, canEdit }: { images: AdminHomeDto['serviceImages']; canEdit: boolean }) {
   const { t, text } = useLang()
   const refresh = useRefresh()

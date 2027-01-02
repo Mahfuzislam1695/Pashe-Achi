@@ -4,6 +4,7 @@ import { type OfferDto, SERVICE_LABELS } from '@/shared'
 import { ArrowRight, BadgePercent, CalendarDays } from 'lucide-react'
 import Link from 'next/link'
 
+import { ServiceArt } from '@/customer/components/banner'
 import { FormError, LoadingNote, PageCard } from '@/customer/components/ui'
 import { useLang } from '@/customer/lib/i18n'
 import { type Paths, usePaths } from '@/customer/lib/paths'
@@ -36,18 +37,23 @@ export function OffersScreen() {
 
 /**
  * One offer: its picture (or the service's colour and icon), title, text, last day, and an
- * "Order now" button when it belongs to a service. The landing page shows the same cards.
+ * "Order now" button when it belongs to a service. The landing page shows the same cards, `painted`: an
+ * offer without a picture has its service's painted object in place of the icon.
  */
-export function OfferCard({ offer, paths }: { offer: OfferDto; paths: Paths }) {
+export function OfferCard({ offer, paths, painted = false }: { offer: OfferDto; paths: Paths; painted?: boolean }) {
   const { t, text, formatDate } = useLang()
   const Icon = offer.service ? SERVICE_ICONS[offer.service] : BadgePercent
   const ends = formatDate(offer.endsOn)
   return (
-    <article className={`offer-card ${offer.service ? `svc-${offer.service}` : 'tone-orange'}`}>
+    <article className={`offer-card ${offer.service ? `svc-${offer.service}` : 'tone-coral'}`}>
       <div className="offer-media">
         {offer.imageUrl ? (
           // The title below says what the picture shows.
           <img src={offer.imageUrl} alt="" loading="lazy" />
+        ) : painted && offer.service ? (
+          <span className="offer-placeholder offer-painted">
+            <ServiceArt service={offer.service} sizes="220px" />
+          </span>
         ) : (
           <span className="offer-placeholder" aria-hidden="true">
             <Icon size={40} />

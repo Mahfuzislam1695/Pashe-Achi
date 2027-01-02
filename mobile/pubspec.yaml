@@ -5,7 +5,7 @@ description: "Kingfisher BD24: fresh market, house shifting, emergency medicine,
 publish_to: 'none'
 
 # versionName+versionCode. Raise the number after + for every APK or Play upload.
-version: 1.0.6+7
+version: 1.0.7+8
 
 environment:
   sdk: ^3.13.7
@@ -87,12 +87,12 @@ flutter_launcher_icons:
   adaptive_icon_monochrome: assets/icon/icon-monochrome.png
   min_sdk_android: 24
 
-# The launch screen (dart run flutter_native_splash:create): the logo on white.
+# The launch screen (dart run flutter_native_splash:create): the logo on the app's paper colour (Kf.surface).
 flutter_native_splash:
-  color: "#FFFFFF"
+  color: "#FFFEF9"
   image: assets/icon/splash.png
   android_12:
-    color: "#FFFFFF"
+    color: "#FFFEF9"
     image: assets/icon/splash-android12.png
   ios: true
   android: true

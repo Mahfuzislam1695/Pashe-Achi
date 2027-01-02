@@ -122,7 +122,7 @@ function Frame({ children }: { children: React.ReactNode }) {
             className={cn(
               'relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
               isActive(item.href)
-                ? 'bg-brand-50 font-semibold text-brand-700 before:absolute before:inset-y-2.5 before:left-0 before:w-0.75 before:rounded-r-full before:bg-linear-to-b before:from-teal before:to-brand-600'
+                ? 'bg-brand-50 font-semibold text-brand-700 before:absolute before:inset-y-2.5 before:left-0 before:w-0.75 before:rounded-r-full before:bg-linear-to-b before:from-brand-500 before:to-brand-600'
                 : 'text-muted hover:bg-canvas hover:text-navy',
             )}
           >
@@ -192,7 +192,7 @@ function Frame({ children }: { children: React.ReactNode }) {
               )}
             </Link>
             )}
-            <Link href="/admin/profile" className="grid size-9 place-items-center rounded-full bg-brand-600 text-sm font-bold text-white transition-colors hover:bg-brand-700" aria-label={t('প্রোফাইল', 'Profile')}>
+            <Link href="/admin/profile" className="grid size-9 place-items-center rounded-full bg-brand-600 text-sm font-bold text-white transition-colors hover:bg-brand-800" aria-label={t('প্রোফাইল', 'Profile')}>
               <UserRound className="size-4" />
             </Link>
           </div>

@@ -30,8 +30,8 @@ function SlipView({ params }: { params: Promise<{ id: string }> }) {
   const order = useOrder(id)
   return (
     <>
-      {/* Only the slip goes on paper; this page's own A5 size leaves printing other pages as it was. */}
-      <style>{'@page { size: A5 portrait; margin: 10mm; }'}</style>
+      {/* Only the slip goes on paper; this page's own A5 size leaves printing other pages as it was. The paper stays white even when the browser prints backgrounds (the panel's canvas is cream). */}
+      <style>{'@page { size: A5 portrait; margin: 10mm; } @media print { html, body { background: #fff; } }'}</style>
       <Link href={`/admin/orders/${id}`} className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline print:hidden">
         <ArrowLeft className="size-4" />
         {t('অর্ডারে ফিরুন', 'Back to the order')}

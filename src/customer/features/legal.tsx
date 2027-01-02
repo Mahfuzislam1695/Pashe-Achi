@@ -15,30 +15,40 @@ const UPDATED = { bn: '২৭ অক্টোবর ২০২৬', en: '27 Octob
 
 /**
  * The frame of the public reading pages (/privacy, /account-deletion): the landing page's header and
- * footer around one light card. Google Play and the App Store link to both.
+ * footer around a title band and plain text. Google Play and the App Store link to both. `fontClass` carries the
+ * public pages' fonts (src/app/fonts.ts).
  */
-function LegalPage({ children }: { children: React.ReactNode }) {
+function LegalPage({ title, lead, fontClass, children }: { title: React.ReactNode; lead: React.ReactNode; fontClass: string; children: React.ReactNode }) {
   const { t, lang, setLang } = useLang()
   return (
-    <div className="landing lp-legal-page">
-      <header className="lp-header is-scrolled">
+    <div className={`landing lp-legal-page ${fontClass}`}>
+      <header className="lp-header">
         <div className="lp-container lp-header-row">
           <Link href={paths.entry} aria-label={APP_NAME[lang]}>
             <Logo />
           </Link>
           <div className="lp-header-actions">
             <LangToggle compact lang={lang} onChange={setLang} />
-            <Link className="lp-btn lp-btn-sm lp-login" href={paths.entry}>
+            <Link className="lp-btn lp-btn-sm lp-btn-line" href={paths.entry}>
               <ArrowLeft size={16} />
-              {t('হোম', 'Home')}
+              <span className="lp-home-word">{t('হোম', 'Home')}</span>
             </Link>
           </div>
         </div>
       </header>
       <main className="lp-legal">
-        <article className="lp-container lp-legal-card">{children}</article>
+        <article>
+          <div className="lp-legal-band">
+            <div className="lp-container">
+              <h1>{title}</h1>
+              <p className="lp-legal-updated">{t(`সর্বশেষ আপডেট: ${UPDATED.bn}`, `Last updated: ${UPDATED.en}`)}</p>
+              <p className="lp-legal-lead">{lead}</p>
+            </div>
+          </div>
+          <div className="lp-container lp-legal-body">{children}</div>
+        </article>
       </main>
-      <footer className="lp-footer lp-dl-footer">
+      <footer className="lp-footer lp-dl-footer on-dark">
         <div className="lp-container lp-copyright">
           <span>
             © {new Date().getFullYear()} <AppName /> · <Link href={paths.privacy}>{t('প্রাইভেসি পলিসি', 'Privacy policy')}</Link> ·{' '}
@@ -79,22 +89,22 @@ function ContactCard() {
 }
 
 /** /privacy: what the site and the Kingfisher app collect, why, who sees it, how long it is kept, and the customer's choices. */
-export function PrivacyScreen() {
+export function PrivacyScreen({ fontClass = '' }: { fontClass?: string }) {
   const { t, lang } = useLang()
   const name = APP_NAME[lang]
   return (
-    <LegalPage>
-      <h1>{t('প্রাইভেসি পলিসি', 'Privacy policy')}</h1>
-      <p className="lp-legal-updated">{t(`সর্বশেষ আপডেট: ${UPDATED.bn}`, `Last updated: ${UPDATED.en}`)}</p>
-      <p className="lp-legal-lead">
+    <LegalPage
+      fontClass={fontClass}
+      title={t('প্রাইভেসি পলিসি', 'Privacy policy')}
+      lead={
         <BrandText
           text={t(
             `${name} কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG-র সেবা দেয়: এই ওয়েবসাইটে এবং Android ও iPhone-এর ${name} অ্যাপে। আপনার কোন তথ্য আমরা রাখি, কেন রাখি আর কীভাবে আপনি তা বদলাতে বা মুছে ফেলতে পারেন, এখানে সহজ ভাষায় লেখা আছে।`,
             `${name} delivers fresh market shopping, house shifting, emergency medicine, parcels and LPG, through this website and the ${name} app for Android and iPhone. This page explains, in plain words, what we keep about you, why, and how you can change or delete it.`,
           )}
         />
-      </p>
-
+      }
+    >
       <section>
         <h2>{t('যে তথ্য আমরা রাখি', 'What we collect')}</h2>
         <ul>
@@ -206,22 +216,18 @@ export function PrivacyScreen() {
  * /account-deletion: the "web link" Google Play asks for. How to delete the account in the app, on
  * the website or through support, and what is deleted and kept. `signedIn` comes from the session cookie.
  */
-export function AccountDeletionScreen({ signedIn }: { signedIn: boolean }) {
+export function AccountDeletionScreen({ signedIn, fontClass = '' }: { signedIn: boolean; fontClass?: string }) {
   const { t, lang } = useLang()
   const name = APP_NAME[lang]
   return (
-    <LegalPage>
-      <h1>
-        <BrandText text={t(`${name} অ্যাকাউন্ট মুছে ফেলুন`, `Delete your ${name} account`)} />
-      </h1>
-      <p className="lp-legal-updated">{t(`সর্বশেষ আপডেট: ${UPDATED.bn}`, `Last updated: ${UPDATED.en}`)}</p>
-      <p className="lp-legal-lead">
-        {t(
+    <LegalPage
+      fontClass={fontClass}
+      title={<BrandText text={t(`${name} অ্যাকাউন্ট মুছে ফেলুন`, `Delete your ${name} account`)} />}
+      lead={t(
           'অ্যাপ বা ওয়েবসাইট থেকে নিজেই যেকোনো সময় অ্যাকাউন্ট মুছে ফেলতে পারেন। চলমান অর্ডার থাকলে আগে তা শেষ হতে দিন বা বাতিল করুন।',
           'You can delete your account yourself at any time, in the app or on the website. If an order is still running, let it finish or cancel it first.',
-        )}
-      </p>
-
+      )}
+    >
       <section>
         <h2>{t('কীভাবে মুছবেন', 'How to delete it')}</h2>
         <ol>

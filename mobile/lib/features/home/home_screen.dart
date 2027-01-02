@@ -681,7 +681,7 @@ class _ServiceTile extends ConsumerWidget {
 
   final ServiceId service;
 
-  /// The picture staff set; until it loads, or without a connection, the bundled photo.
+  /// The picture staff set; until it loads, or without a connection, the bundled square one.
   final String? imageUrl;
   final String charge;
   final VoidCallback onTap;
@@ -690,7 +690,7 @@ class _ServiceTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
     final tone = ServiceTone.of(service);
-    final bundled = Image.asset(servicePhoto(service), width: 48, height: 48, fit: BoxFit.cover, cacheWidth: 144, excludeFromSemantics: true);
+    final bundled = Image.asset(serviceTile(service), width: 48, height: 48, fit: BoxFit.cover, cacheWidth: 144, excludeFromSemantics: true);
     final url = imageUrl;
     return Material(
       color: Kf.surface,

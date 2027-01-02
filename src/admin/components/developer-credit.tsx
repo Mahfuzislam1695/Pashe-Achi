@@ -6,7 +6,7 @@ import { ArrowUpRight, CodeXml } from 'lucide-react'
 import { useLang } from '@/admin/lib/i18n'
 import { cn } from '@/admin/lib/utils'
 
-/** "Developed by Aethrasoft": a pill linking to the developer's site. `dark` is for navy backgrounds. */
+/** "Developed by Aethrasoft": a pill linking to the developer's site. `dark` is for the ink-dark login panel. */
 export function DeveloperCredit({ tone = 'light', className }: { tone?: 'light' | 'dark'; className?: string }) {
   const { t, text } = useLang()
   const dark = tone === 'dark'

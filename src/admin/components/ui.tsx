@@ -15,7 +15,7 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-brand-600 text-white shadow-xs hover:bg-brand-700',
+        primary: 'bg-brand-600 text-white shadow-xs hover:bg-brand-800',
         secondary: 'border border-line bg-surface text-ink hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700',
         ghost: 'text-muted hover:bg-canvas hover:text-ink',
         danger: 'border border-danger/25 bg-surface text-danger-ink hover:border-danger/50 hover:bg-danger-soft',
@@ -44,7 +44,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 })
 
 const controlClass =
-  'h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink transition-[border-color,box-shadow] duration-150 placeholder:text-muted/70 focus:border-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:bg-canvas disabled:text-muted'
+  'h-10 w-full rounded-xl border border-field bg-surface px-3 text-sm text-ink transition-[border-color,box-shadow] duration-150 placeholder:text-muted/90 focus:border-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:bg-canvas disabled:text-muted'
 
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...props }, ref) {
   return <input ref={ref} className={cn(controlClass, className)} {...props} />
@@ -97,11 +97,11 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 const STATUS_STYLES: Record<OrderStatus, string> = {
   PENDING: 'bg-warning-soft text-warning-ink ring-warning/20',
   // Waiting for the customer to confirm the price: the pending colour, outlined.
-  QUOTED: 'bg-white text-warning-ink ring-warning/50',
-  BOOKED: 'bg-brand-50 text-brand-800 ring-brand-200',
-  IN_PROGRESS: 'bg-violet-soft text-violet-ink ring-violet/20',
+  QUOTED: 'bg-surface text-warning-ink ring-warning/50',
+  BOOKED: 'bg-info-soft text-info-ink ring-info/20',
+  IN_PROGRESS: 'bg-progress-soft text-progress-ink ring-progress/20',
   COMPLETED: 'bg-success-soft text-success-ink ring-success/20',
-  CANCELLED: 'bg-danger-soft text-danger-ink ring-danger/20',
+  CANCELLED: 'bg-cancelled-soft text-cancelled-ink ring-cancelled/20',
 }
 
 /** Status always shows its label, never color alone. */

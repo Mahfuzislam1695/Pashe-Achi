@@ -34,7 +34,7 @@ export function fcmMessage(
     android: {
       priority: isOrder ? 'HIGH' : 'NORMAL',
       ttl: '86400s',
-      notification: { channel_id: isOrder ? 'orders' : 'news', tag, icon: 'ic_stat_notify', color: '#1265d8', sound: 'default', default_vibrate_timings: true },
+      notification: { channel_id: isOrder ? 'orders' : 'news', tag, icon: 'ic_stat_notify', color: '#11645f', sound: 'default', default_vibrate_timings: true },
     },
     apns: { headers: { 'apns-priority': '10', 'apns-collapse-id': tag }, payload: { aps: { sound: 'default', 'thread-id': tag } } },
   }

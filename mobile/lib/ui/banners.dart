@@ -11,8 +11,21 @@ import '../core/models.dart';
 import 'lucide.dart';
 import 'theme.dart';
 
-/// The photo for a service (public/images, Unsplash License).
+/// A service's painted object at the top right of its flat plate ([servicePlate]), clear of most of a banner's
+/// words; made from the owner's design kit (design/serenity). Align it to the top, or its top is cut off.
 String servicePhoto(ServiceId service) => 'assets/images/${service.name}-800.webp';
+
+/// The same object in the middle of a square, for Home's small tiles.
+String serviceTile(ServiceId service) => 'assets/images/tile-${service.name}-400.webp';
+
+/// The colour behind a service's painted object.
+Color servicePlate(ServiceId service) => switch (service) {
+  ServiceId.bazar => Kf.sage,
+  ServiceId.shifting => Kf.haze,
+  ServiceId.medicine => Kf.sun,
+  ServiceId.parcel => Kf.kraftPlate,
+  ServiceId.lpg => Kf.dawn,
+};
 
 /// One line under each service's name (src/customer/components/banner.tsx).
 Bilingual serviceBlurb(ServiceId service) => switch (service) {
@@ -32,7 +45,32 @@ String serviceCharge(L10n l, Pricing pricing, ServiceId service) => switch (serv
   ServiceId.shifting => '${l.t('লেবার', 'Labour')} ${l.taka(pricing.wagePerLabourer)}${l.t('/জন', ' each')}',
 };
 
-/// The banner on top of the shifting, medicine, parcel and LPG forms.
+/// Words on a banner. On a painted picture ([plate]) a long line may cross the object: the plate's colour lies
+/// softly under the words, so the ink reads there too (on the plate itself it can't be seen). Without a plate,
+/// the words alone. It takes no room of its own.
+class _PlateWords extends StatelessWidget {
+  const _PlateWords({required this.plate, required this.child});
+
+  final Color? plate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = plate;
+    if (color == null) return child;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        // It starts at the words' own top edge, so it doesn't fade the line above.
+        boxShadow: [BoxShadow(color: color.withValues(alpha: 0.94), blurRadius: 3, spreadRadius: 3, offset: const Offset(0, 3))],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The banner on top of the shifting, medicine, parcel and LPG forms: the service's painted object on its
+/// plate, with the words in ink.
 class ServiceBanner extends ConsumerWidget {
   const ServiceBanner({super.key, required this.service, required this.pricing});
 
@@ -43,25 +81,15 @@ class ServiceBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = ref.watch(l10nProvider);
     final tone = ServiceTone.of(service);
+    final plate = servicePlate(service);
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: Container(
         constraints: const BoxConstraints(minHeight: 148),
-        color: Kf.navy,
+        color: plate,
         child: Stack(
           children: [
-            Positioned.fill(child: Image.asset(servicePhoto(service), fit: BoxFit.cover, excludeFromSemantics: true)),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [Kf.navy.withValues(alpha: 0.88), Kf.navy.withValues(alpha: 0.55), tone.color.withValues(alpha: 0.25)],
-                  ),
-                ),
-              ),
-            ),
+            Positioned.fill(child: Image.asset(servicePhoto(service), fit: BoxFit.cover, alignment: Alignment.topCenter, excludeFromSemantics: true)),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -74,9 +102,15 @@ class ServiceBanner extends ConsumerWidget {
                     child: Icon(tone.icon, size: 20, color: tone.color),
                   ),
                   const SizedBox(height: 10),
-                  Semantics(header: true, child: Text(l.text(service.label), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white))),
+                  _PlateWords(
+                    plate: plate,
+                    child: Semantics(header: true, child: Text(l.text(service.label), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Kf.ink))),
+                  ),
                   const SizedBox(height: 3),
-                  Text(l.text(serviceBlurb(service)), style: const TextStyle(fontSize: 12.5, color: Colors.white, height: 1.45)),
+                  _PlateWords(
+                    plate: plate,
+                    child: Text(l.text(serviceBlurb(service)), style: const TextStyle(fontSize: 12.5, color: Kf.ink, height: 1.45)),
+                  ),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -211,13 +245,15 @@ class _SlideShowState extends ConsumerState<SlideShow> {
   }
 }
 
-/// A slide: a picture under a tint, with the words on top.
+/// A slide: staff's photo under a dark wash with white words on top, or, with a [plate], a painted picture on
+/// that colour with the words in ink ([_PlateWords]).
 class _Slide extends StatelessWidget {
-  const _Slide({required this.tone, required this.picture, required this.content});
+  const _Slide({required this.tone, required this.picture, required this.content, this.plate});
 
   final ServiceTone tone;
   final Widget picture;
   final Widget content;
+  final Color? plate;
 
   @override
   Widget build(BuildContext context) {
@@ -226,20 +262,21 @@ class _Slide extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: ColoredBox(
-          color: Kf.navy,
+          color: plate ?? Kf.navy,
           child: Stack(
             fit: StackFit.expand,
             children: [
               picture,
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [Kf.navy.withValues(alpha: 0.9), Kf.navy.withValues(alpha: 0.58), tone.color.withValues(alpha: 0.2)],
+              if (plate == null)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Kf.navy.withValues(alpha: 0.94), Kf.navy.withValues(alpha: 0.68), tone.color.withValues(alpha: 0.2)],
+                    ),
                   ),
                 ),
-              ),
               Padding(padding: const EdgeInsets.all(16), child: content),
             ],
           ),
@@ -249,17 +286,19 @@ class _Slide extends StatelessWidget {
   }
 }
 
-/// A slide's white button.
+/// A slide's button: white on a photo, dark on a painted plate ([onPlate]).
 class _SlideButton extends StatelessWidget {
-  const _SlideButton(this.label, this.onTap);
+  const _SlideButton(this.label, this.onTap, {this.onPlate = false});
 
   final String label;
   final VoidCallback onTap;
+  final bool onPlate;
 
   @override
   Widget build(BuildContext context) {
+    final color = onPlate ? Colors.white : Kf.navy;
     return Material(
-      color: Colors.white,
+      color: onPlate ? Kf.navy : Colors.white,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -269,9 +308,9 @@ class _SlideButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Kf.navy)),
+              Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color)),
               const SizedBox(width: 5),
-              const Icon(LucideIcons.arrowRight, size: 14, color: Kf.navy),
+              Icon(LucideIcons.arrowRight, size: 14, color: color),
             ],
           ),
         ),
@@ -357,33 +396,46 @@ class PromoSlider extends ConsumerWidget {
   Widget _offerSlide(L10n l, Offer offer) {
     final service = offer.service;
     final tone = service == null ? ServiceTone.offer : ServiceTone.of(service);
-    final fallback = Image.asset(service == null ? 'assets/images/hero-800.webp' : servicePhoto(service), fit: BoxFit.cover, excludeFromSemantics: true);
+    final imageUrl = offer.imageUrl;
+    // An offer without a photo shows its service's painted picture, or the rider, with the words in ink.
+    final plate = imageUrl != null ? null : (service == null ? Kf.dawn : servicePlate(service));
+    final words = plate == null ? Colors.white : Kf.ink;
+    final chip = plate == null ? Kf.navy : Colors.white;
+    // White words need a dark ground while a photo loads, or when it can't.
+    final tint = ColoredBox(color: tone.ink);
     return _Slide(
       tone: tone,
-      picture: offer.imageUrl == null
-          ? fallback
-          : CachedNetworkImage(imageUrl: '${AppConfig.origin}${offer.imageUrl}', fit: BoxFit.cover, errorWidget: (_, _, _) => fallback, placeholder: (_, _) => fallback),
+      plate: plate,
+      picture: imageUrl == null
+          ? Image.asset(service == null ? 'assets/images/hero-800.webp' : servicePhoto(service), fit: BoxFit.cover, alignment: Alignment.topCenter, excludeFromSemantics: true)
+          : CachedNetworkImage(imageUrl: '${AppConfig.origin}$imageUrl', fit: BoxFit.cover, errorWidget: (_, _, _) => tint, placeholder: (_, _) => tint),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration: BoxDecoration(color: Kf.sun, borderRadius: BorderRadius.circular(999)),
+            decoration: BoxDecoration(color: plate == null ? Kf.sun : Kf.coral, borderRadius: BorderRadius.circular(999)),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(LucideIcons.badgePercent, size: 13, color: Kf.navy),
+                Icon(LucideIcons.badgePercent, size: 13, color: chip),
                 const SizedBox(width: 4),
-                Text(l.t('আজকের অফার', "Today's offer"), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Kf.navy)),
+                Text(l.t('আজকের অফার', "Today's offer"), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: chip)),
               ],
             ),
           ),
           const SizedBox(height: 8),
-          Text(l.text(offer.title), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white, height: 1.3)),
+          _PlateWords(
+            plate: plate,
+            child: Text(l.text(offer.title), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: words, height: 1.3)),
+          ),
           if (offer.body != null)
-            Text(l.text(offer.body!), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Colors.white, height: 1.45)),
+            _PlateWords(
+              plate: plate,
+              child: Text(l.text(offer.body!), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: words, height: 1.45)),
+            ),
           const Spacer(),
-          _SlideButton(l.t('অফার দেখুন', 'See the offer'), onOpenOffers),
+          _SlideButton(l.t('অফার দেখুন', 'See the offer'), onOpenOffers, onPlate: plate != null),
         ],
       ),
     );
@@ -391,26 +443,34 @@ class PromoSlider extends ConsumerWidget {
 
   Widget _serviceSlide(L10n l, ServiceId service) {
     final tone = ServiceTone.of(service);
+    final plate = servicePlate(service);
     final charges = pricing;
     return _Slide(
       tone: tone,
-      picture: Image.asset(servicePhoto(service), fit: BoxFit.cover, excludeFromSemantics: true),
+      plate: plate,
+      picture: Image.asset(servicePhoto(service), fit: BoxFit.cover, alignment: Alignment.topCenter, excludeFromSemantics: true),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
             child: Text(
               charges == null ? l.t('আমাদের সেবা', 'Our service') : serviceCharge(l, charges, service),
-              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white),
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: tone.ink),
             ),
           ),
           const SizedBox(height: 8),
-          Text(l.text(service.label), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white)),
-          Text(l.text(serviceBlurb(service)), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Colors.white, height: 1.45)),
+          _PlateWords(
+            plate: plate,
+            child: Text(l.text(service.label), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Kf.ink)),
+          ),
+          _PlateWords(
+            plate: plate,
+            child: Text(l.text(serviceBlurb(service)), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Kf.ink, height: 1.45)),
+          ),
           const Spacer(),
-          if (service != current) _SlideButton(l.t('অর্ডার করুন', 'Order now'), () => onOpenService(service)),
+          if (service != current) _SlideButton(l.t('অর্ডার করুন', 'Order now'), () => onOpenService(service), onPlate: true),
         ],
       ),
     );

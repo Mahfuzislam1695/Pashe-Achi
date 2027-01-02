@@ -1,28 +1,28 @@
 'use client'
 
-import { APP_DOWNLOADS, APP_LOGO_HERO, APP_NAME, APP_TAGLINE, describeDeliveryHours, HEAD_OFFICE, ORDER_STATUS_LABELS, SERVICE_IDS, SERVICE_LABELS, type ServiceId } from '@/shared'
+import { APP_DOWNLOADS, APP_LOGO_LARGE, APP_NAME, APP_TAGLINE, describeDeliveryHours, HEAD_OFFICE, ORDER_STATUS_LABELS, SERVICE_IDS, SERVICE_LABELS, type ServiceId } from '@/shared'
 import { BadgeCheck, BellRing, ChevronDown, Clock, Download, Headset, Languages, LogIn, MapPin, Menu, MessageCircle, Phone, ReceiptText, Smartphone, UserPlus, X } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
-import { Photo, useOrderLabel, useServiceBlurbs, useServiceCharges } from '@/customer/components/banner'
+import { Scene, ServiceArt, useOrderLabel, useServiceBlurbs, useServiceCharges } from '@/customer/components/banner'
 import { DeveloperCredit } from '@/customer/components/developer-credit'
 import { ServiceSwitcher } from '@/customer/components/service-switcher'
-import { QuotePreviewCard } from '@/customer/components/showcase'
+import { OrderTrackerCard, QuotePreviewCard } from '@/customer/components/showcase'
 import { AppName, BrandText, ContactDock, LangToggle, Logo } from '@/customer/components/ui'
 import { useLang } from '@/customer/lib/i18n'
 import { webPaths as paths } from '@/customer/lib/paths'
 import { useCatalog, useOffers } from '@/customer/lib/queries'
 import { OfferCard } from './offers'
-import { SERVICE_ICONS } from './orders'
 
-const SECTIONS = ['offers', 'services', 'how', 'app', 'pricing', 'faq'] as const
+const SECTIONS = ['offers', 'services', 'how', 'pricing', 'app', 'faq'] as const
 
 /**
- * The public home page. A deep indigo hero whose service switcher shows each service with its live
- * charges, then what is promised, the services, how ordering works, the app, the charges and the
- * questions. Every number comes from the live catalog; nothing on the page is invented. `fontClass`
- * carries the headline font (Anek Bangla), which only this page loads.
+ * The public home page, one delivery told down the page: the rider sets off by the lake (the hero), five painted
+ * goods stand on the kerb (the service switcher), the road carries the promises, then the offers, the services, how
+ * ordering works, the charges as a shop's ledger, the app, the questions, the bag handed over at the door, and the
+ * city at night (the footer). Every number comes from the live catalog; nothing on the page is invented.
+ * `fontClass` carries the headline font (Anek Bangla), which only this page and /app-download load.
  */
 export function LandingScreen({ signedIn, fontClass = '' }: { signedIn: boolean; fontClass?: string }) {
   const { t, lang, setLang, text } = useLang()
@@ -33,7 +33,7 @@ export function LandingScreen({ signedIn, fontClass = '' }: { signedIn: boolean;
   const offers = useOffers().data ?? []
   const sections = SECTIONS.filter(id => id !== 'offers' || offers.length > 0)
 
-  // The header is transparent over the hero and turns solid once the page scrolls.
+  // The header gains a shadow once the page scrolls under it.
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
     onScroll()
@@ -51,16 +51,16 @@ export function LandingScreen({ signedIn, fontClass = '' }: { signedIn: boolean;
   }
 
   const authActions = signedIn ? (
-    <Link className="lp-btn lp-btn-sm lp-signup" href={paths.home}>
+    <Link className="lp-btn lp-btn-sm lp-btn-go" href={paths.home}>
       {t('অ্যাপ খুলুন', 'Open app')}
     </Link>
   ) : (
     <>
-      <Link className="lp-btn lp-btn-sm lp-login" href={paths.login}>
+      <Link className="lp-btn lp-btn-sm lp-btn-line" href={paths.login}>
         <LogIn size={16} />
         {t('লগইন', 'Login')}
       </Link>
-      <Link className="lp-btn lp-btn-sm lp-signup" href={paths.signup}>
+      <Link className="lp-btn lp-btn-sm lp-btn-go" href={paths.signup}>
         <UserPlus size={16} />
         {t('সাইন আপ', 'Sign up')}
       </Link>
@@ -107,41 +107,48 @@ export function LandingScreen({ signedIn, fontClass = '' }: { signedIn: boolean;
 
       <main>
         <section className="lp-hero">
-          <div className="lp-container lp-hero-grid">
-            <div className="lp-hero-copy">
-              <p className="lp-tagline">{APP_TAGLINE[lang]}</p>
-              <h1>{t('বাজার, ঔষুধ, LPG, পার্সেল, বাসা বদল — ঘরে বসেই', 'Groceries, medicine, LPG, parcels and house moves, from home')}</h1>
-              <p className="lp-lead">
-                {t(
-                  'লিস্ট পাঠান, আমরা দাম জানাই। পুরো বিল দেখে আপনি কনফার্ম করলে তবেই অর্ডার বুক হয়।',
-                  "Send your list and we send the price. Nothing is booked until you've seen the whole bill and confirmed it.",
-                )}
-              </p>
-              <div className="lp-hero-actions">
-                {signedIn ? (
-                  <Link className="lp-btn lp-btn-sun" href={paths.home}>
-                    {t('অ্যাপ খুলুন', 'Open app')}
+          <div className="lp-container lp-hero-copy">
+            <p className="lp-tagline">{APP_TAGLINE[lang]}</p>
+            <h1>{t('বাজার, ঔষুধ, LPG, পার্সেল, বাসা বদল — ঘরে বসেই', 'Groceries, medicine, LPG, parcels and house moves, from home')}</h1>
+            <p className="lp-lead">
+              {t(
+                'লিস্ট পাঠান, আমরা দাম জানাই। পুরো বিল দেখে আপনি কনফার্ম করলে তবেই অর্ডার বুক হয়।',
+                "Send your list and we send the price. Nothing is booked until you've seen the whole bill and confirmed it.",
+              )}
+            </p>
+            <div className="lp-hero-actions">
+              {signedIn ? (
+                <Link className="lp-btn lp-btn-go" href={paths.home}>
+                  {t('অ্যাপ খুলুন', 'Open app')}
+                </Link>
+              ) : (
+                <>
+                  <Link className="lp-btn lp-btn-go" href={paths.signup}>
+                    <UserPlus size={18} />
+                    {t('ফ্রি অ্যাকাউন্ট খুলুন', 'Create a free account')}
                   </Link>
-                ) : (
-                  <>
-                    <Link className="lp-btn lp-btn-sun" href={paths.signup}>
-                      <UserPlus size={18} />
-                      {t('ফ্রি অ্যাকাউন্ট খুলুন', 'Create a free account')}
-                    </Link>
-                    <Link className="lp-btn lp-btn-ghost" href={paths.login}>
-                      {t('লগইন', 'Login')}
-                    </Link>
-                  </>
-                )}
-              </div>
-              {!signedIn && <p className="lp-hero-note">{t('সাইন আপ ফ্রি, এক মিনিটের কাজ।', 'Signing up is free and takes about a minute.')}</p>}
+                  <Link className="lp-btn lp-btn-line" href={paths.login}>
+                    {t('লগইন', 'Login')}
+                  </Link>
+                </>
+              )}
             </div>
+            {!signedIn && <p className="lp-hero-note">{t('সাইন আপ ফ্রি, এক মিনিটের কাজ।', 'Signing up is free and takes about a minute.')}</p>}
+          </div>
+          {/* The words come first, so a phone reads them above the picture. */}
+          <Scene name="road" phone="roadPhone" className="lp-hero-art" sizes="(min-width: 1024px) 1600px, 1000px" priority />
+        </section>
+
+        <section className="lp-counter">
+          <div className="lp-container">
             <ServiceSwitcher paths={paths} />
           </div>
         </section>
 
-        <div className="lp-container lp-promises-wrap">
-          <Promises />
+        <div className="lp-road on-dark">
+          <div className="lp-container">
+            <Promises />
+          </div>
         </div>
 
         {offers.length > 0 && (
@@ -150,7 +157,7 @@ export function LandingScreen({ signedIn, fontClass = '' }: { signedIn: boolean;
               <SectionHead title={t('চলমান অফার, আজই নিন', 'Running offers, grab them today')} subtitle={t('সীমিত সময়ের অফার। অর্ডার করতে লগইন বা সাইন আপ করুন।', 'Offers for a limited time. Log in or sign up to order.')} />
               <div className="offer-grid">
                 {offers.map(offer => (
-                  <OfferCard key={offer.id} offer={offer} paths={paths} />
+                  <OfferCard key={offer.id} offer={offer} paths={paths} painted />
                 ))}
               </div>
             </div>
@@ -163,77 +170,91 @@ export function LandingScreen({ signedIn, fontClass = '' }: { signedIn: boolean;
               title={t('পাঁচটি সেবা, একটি অ্যাকাউন্ট', 'Five services, one account')}
               subtitle={t('যেটা দরকার বেছে নিন। খরচ সবসময় আগেই দেখানো থাকে।', 'Pick what you need. The charges are always shown up front.')}
             />
-            <ServicesBento />
+            <ServicePlates />
           </div>
         </section>
 
-        <section id="how" className="lp-section lp-tinted">
+        <section id="how" className="lp-section lp-how">
           <div className="lp-container lp-how-grid">
-            <div>
-              <SectionHead title={t('যেভাবে অর্ডার করবেন', 'How ordering works')} subtitle={t('অর্ডার দিতে এক মিনিটের বেশি লাগে না।', 'Ordering takes about a minute.')} />
-              <Steps />
-            </div>
+            <SectionHead title={t('যেভাবে অর্ডার করবেন', 'How ordering works')} subtitle={t('অর্ডার দিতে এক মিনিটের বেশি লাগে না।', 'Ordering takes about a minute.')} />
             <div className="lp-how-visual">
-              <QuotePreviewCard />
-              <p>{t('বাজার ও ঔষুধের দাম এভাবে আসে। কনফার্ম করার পর দাম আর বদলায় না।', 'This is how a bazar or medicine price arrives. Once you confirm, the price stays fixed.')}</p>
+              <div className="lp-memo">
+                <QuotePreviewCard />
+                <p>{t('বাজার ও ঔষুধের দাম এভাবে আসে। কনফার্ম করার পর দাম আর বদলায় না।', 'This is how a bazar or medicine price arrives. Once you confirm, the price stays fixed.')}</p>
+              </div>
+              <OrderTrackerCard />
             </div>
+            <Steps />
           </div>
         </section>
 
-        <AppSection />
-
-        <section id="pricing" className="lp-section">
+        <section id="pricing" className="lp-section lp-pricing on-dark">
           <div className="lp-container">
             <SectionHead
               title={t('স্বচ্ছ খরচ, কোনো লুকানো চার্জ নেই', 'Clear charges, nothing hidden')}
               subtitle={t('আমাদের সেবা ও ডেলিভারি খরচ। বাজার ও ঔষুধের দাম আলাদা, যা আপনি দেখে কনফার্ম করবেন।', 'Our service and delivery charges. Goods and medicine are paid at their price, which you see before you confirm.')}
             />
             <PricingLedger />
-          </div>
-        </section>
-
-        <section id="faq" className="lp-section lp-tinted">
-          <div className="lp-container lp-faq-grid">
-            <div>
-              <SectionHead title={t('সাধারণ কিছু প্রশ্ন', 'Common questions')} subtitle={t('উত্তর না পেলে সরাসরি আমাদের জিজ্ঞেস করুন।', 'Can’t find an answer? Ask us directly.')} />
-              <SupportCard />
+            <div className="lp-pricing-go">
+              {signedIn ? (
+                <Link className="lp-btn lp-btn-go" href={paths.home}>
+                  {t('অ্যাপ খুলুন', 'Open app')}
+                </Link>
+              ) : (
+                <Link className="lp-btn lp-btn-go" href={paths.signup}>
+                  <UserPlus size={18} />
+                  {t('ফ্রি অ্যাকাউন্ট খুলুন', 'Create a free account')}
+                </Link>
+              )}
             </div>
-            <Faq />
           </div>
         </section>
 
-        <section className="lp-band-section">
-          <div className="lp-container">
-            <div className="lp-band">
-              <Photo name="city" className="lp-band-photo" sizes="(min-width: 1240px) 1200px, 100vw" />
-              <div>
-                <h2>{t('আজই প্রথম অর্ডার দিন', 'Place your first order today')}</h2>
-                <p>{t('এক মিনিটে অ্যাকাউন্ট খুলুন, তারপর যেকোনো সেবা অর্ডার করুন।', 'Create an account in a minute, then order any service.')}</p>
-                <div className="lp-band-actions">
-                  {signedIn ? (
-                    <Link className="lp-btn lp-btn-sun" href={paths.home}>
-                      {t('অ্যাপ খুলুন', 'Open app')}
+        <AppSection />
+
+        <section id="faq" className="lp-section">
+          <div className="lp-container lp-faq-grid">
+            <SectionHead title={t('সাধারণ কিছু প্রশ্ন', 'Common questions')} subtitle={t('উত্তর না পেলে সরাসরি আমাদের জিজ্ঞেস করুন।', 'Can’t find an answer? Ask us directly.')} />
+            <Faq />
+            <SupportCard />
+          </div>
+        </section>
+
+        <section className="lp-door">
+          <Scene name="handover" className="lp-door-art" sizes="(min-width: 1024px) 56vw, 100vw" />
+          <div className="lp-door-panel on-dark">
+            <div className="lp-door-copy">
+              <span className="lp-nameplate">
+                <img src={APP_LOGO_LARGE} alt="" width={256} height={256} loading="lazy" />
+                <strong>
+                  <AppName />
+                </strong>
+              </span>
+              <h2>{t('আজই প্রথম অর্ডার দিন', 'Place your first order today')}</h2>
+              <p>{t('এক মিনিটে অ্যাকাউন্ট খুলুন, তারপর যেকোনো সেবা অর্ডার করুন।', 'Create an account in a minute, then order any service.')}</p>
+              <div className="lp-door-actions">
+                {signedIn ? (
+                  <Link className="lp-btn lp-btn-go" href={paths.home}>
+                    {t('অ্যাপ খুলুন', 'Open app')}
+                  </Link>
+                ) : (
+                  <>
+                    <Link className="lp-btn lp-btn-go" href={paths.signup}>
+                      <UserPlus size={18} />
+                      {t('ফ্রি অ্যাকাউন্ট খুলুন', 'Create a free account')}
                     </Link>
-                  ) : (
-                    <>
-                      <Link className="lp-btn lp-btn-sun" href={paths.signup}>
-                        <UserPlus size={18} />
-                        {t('ফ্রি অ্যাকাউন্ট খুলুন', 'Create a free account')}
-                      </Link>
-                      <Link className="lp-btn lp-btn-ghost" href={paths.login}>
-                        {t('লগইন', 'Login')}
-                      </Link>
-                    </>
-                  )}
-                </div>
+                    <Link className="lp-btn lp-btn-line" href={paths.login}>
+                      {t('লগইন', 'Login')}
+                    </Link>
+                  </>
+                )}
               </div>
-              <img className="lp-band-logo" src={APP_LOGO_HERO} alt="" width={512} height={512} />
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="lp-footer">
+      <footer className="lp-footer on-dark">
         <div className="lp-container lp-footer-grid">
           <div className="lp-footer-brand">
             <Logo />
@@ -348,62 +369,53 @@ function Promises() {
   )
 }
 
-/** The five services, each tile shaped by what it has to say: bazar's flow, shifting's vehicles. */
-function ServicesBento() {
+/** The five services, each a flat plate with its painted object standing past the edge: bazar with its steps, shifting with its vehicles. */
+function ServicePlates() {
   const { t, text, taka } = useLang()
   const catalog = useCatalog().data
   const blurb = useServiceBlurbs()
   const charge = useServiceCharges(catalog?.pricing)
   const vehicles = catalog?.vehicles.filter(vehicle => vehicle.isActive) ?? []
   const order = useOrderLabel()
-  const heading = (service: ServiceId) => {
-    const Icon = SERVICE_ICONS[service]
-    return (
-      <h3>
-        <Icon size={22} />
-        {text(SERVICE_LABELS[service])}
-      </h3>
-    )
-  }
 
   return (
-    <div className="lp-bento">
-      <article className="lp-tile lp-tile-bazar svc-bazar">
-        <Photo name="bazar" className="lp-tile-photo" sizes="(min-width: 1024px) 460px, 100vw" />
-        <div className="lp-tile-body">
-          {heading('bazar')}
+    <div className="lp-plates">
+      <article className="lp-plate lp-plate-bazar svc-bazar">
+        <ServiceArt service="bazar" sizes="(min-width: 640px) 400px, 230px" />
+        <div className="lp-plate-body">
+          <h3>{text(SERVICE_LABELS.bazar)}</h3>
           <p>{blurb.bazar}</p>
           <ol className="lp-flow" aria-label={t('কাঁচা বাজার যেভাবে কাজ করে', 'How fresh market works')}>
             <li>{t('লিস্ট লিখুন', 'Write your list')}</li>
             <li>{t('আমরা দাম জানাই', 'We send the price')}</li>
             <li>{t('কনফার্ম করুন', 'You confirm')}</li>
           </ol>
-          {charge && <span className="lp-tile-price">{charge.bazar}</span>}
-          <Link className="lp-tile-link" href={paths.service('bazar')}>
+          {charge && <span className="lp-plate-price">{charge.bazar}</span>}
+          <Link className="lp-plate-link" href={paths.service('bazar')}>
             {order('bazar')}
           </Link>
         </div>
       </article>
 
-      <article className="lp-tile lp-tile-medicine svc-medicine">
-        <Photo name="medicine" className="lp-tile-photo" sizes="(min-width: 1024px) 360px, 100vw" />
-        <div className="lp-tile-body">
-          {heading('medicine')}
+      <article className="lp-plate lp-plate-medicine svc-medicine">
+        <ServiceArt service="medicine" sizes="(min-width: 640px) 260px, 120px" />
+        <div className="lp-plate-body">
+          <h3>{text(SERVICE_LABELS.medicine)}</h3>
           <p>{t('ঔষুধের নাম লিখুন বা প্রেসক্রিপশনের ছবি অথবা PDF আপলোড করুন। দাম জানালে দেখে কনফার্ম করবেন।', 'Type the medicine names or upload a photo or PDF of the prescription. We send the price for you to confirm.')}</p>
-          {charge && <span className="lp-tile-price">{charge.medicine}</span>}
-          <Link className="lp-tile-link" href={paths.service('medicine')}>
+          {charge && <span className="lp-plate-price">{charge.medicine}</span>}
+          <Link className="lp-plate-link" href={paths.service('medicine')}>
             {order('medicine')}
           </Link>
         </div>
       </article>
 
-      <article className="lp-tile lp-tile-shifting svc-shifting">
-        <Photo name="shifting" className="lp-tile-photo" sizes="(min-width: 1024px) 300px, 100vw" />
-        <div className="lp-tile-body">
-          {heading('shifting')}
+      <article className="lp-plate lp-plate-shifting svc-shifting">
+        <ServiceArt service="shifting" sizes="(min-width: 640px) 260px, 120px" />
+        <div className="lp-plate-body">
+          <h3>{text(SERVICE_LABELS.shifting)}</h3>
           <p>{blurb.shifting}</p>
           {vehicles.length > 0 && (
-            <dl className="lp-tile-rates" aria-label={t('গাড়ী ভাড়া', 'Vehicle rent')}>
+            <dl className="lp-plate-rates" aria-label={t('গাড়ী ভাড়া', 'Vehicle rent')}>
               {vehicles.slice(0, 3).map(vehicle => (
                 <div key={vehicle.id}>
                   <dt>{text(vehicle.name)}</dt>
@@ -412,36 +424,36 @@ function ServicesBento() {
               ))}
             </dl>
           )}
-          <Link className="lp-tile-link" href={paths.service('shifting')}>
+          <Link className="lp-plate-link" href={paths.service('shifting')}>
             {order('shifting')}
           </Link>
         </div>
       </article>
 
-      <article className="lp-tile lp-tile-parcel svc-parcel">
-        <Photo name="parcel" className="lp-tile-photo" sizes="(min-width: 1024px) 300px, 100vw" />
-        <div className="lp-tile-body">
-          {heading('parcel')}
+      <article className="lp-plate lp-plate-parcel svc-parcel">
+        <ServiceArt service="parcel" sizes="(min-width: 640px) 260px, 120px" />
+        <div className="lp-plate-body">
+          <h3>{text(SERVICE_LABELS.parcel)}</h3>
           <p>{blurb.parcel}</p>
-          {charge && <span className="lp-tile-price">{charge.parcel}</span>}
-          <Link className="lp-tile-link" href={paths.service('parcel')}>
+          {charge && <span className="lp-plate-price">{charge.parcel}</span>}
+          <Link className="lp-plate-link" href={paths.service('parcel')}>
             {order('parcel')}
           </Link>
         </div>
       </article>
 
-      <article className="lp-tile lp-tile-lpg svc-lpg">
-        <Photo name="lpg" className="lp-tile-photo" sizes="(min-width: 900px) 460px, 100vw" />
-        <div className="lp-tile-body">
-          {heading('lpg')}
+      <article className="lp-plate lp-plate-lpg svc-lpg">
+        <ServiceArt service="lpg" sizes="(min-width: 640px) 260px, 120px" />
+        <div className="lp-plate-body">
+          <h3>{text(SERVICE_LABELS.lpg)}</h3>
           <p>
             {t(
               'গ্যাসের ব্র্যান্ড ও সিলিন্ডারের সাইজ বেছে নিন, সাথে রেগুলেটর, পাইপ বা নতুন সিলিন্ডার। দাম নির্দিষ্ট, তাই পুরো বিল অর্ডারের আগেই দেখা যায়।',
               'Pick the gas brand and cylinder size, and a regulator, pipe or new cylinder if you need one. Prices are fixed, so you see the whole bill before you order.',
             )}
           </p>
-          {charge && <span className="lp-tile-price">{charge.lpg}</span>}
-          <Link className="lp-tile-link" href={paths.service('lpg')}>
+          {charge && <span className="lp-plate-price">{charge.lpg}</span>}
+          <Link className="lp-plate-link" href={paths.service('lpg')}>
             {order('lpg')}
           </Link>
         </div>
@@ -484,12 +496,7 @@ function AppSection() {
   return (
     <section id="app" className="lp-section lp-app">
       <div className="lp-container lp-app-grid">
-        <div className="lp-app-visual">
-          <div className="lp-phone">
-            <img src={`/images/app-${lang}.webp`} alt={t('অ্যাপের কাঁচা বাজার স্ক্রিন', 'The fresh market screen of the app')} width={780} height={1688} loading="lazy" />
-          </div>
-        </div>
-        <div>
+        <div className="lp-app-copy">
           <SectionHead
             title={t(`ফোনে ${APP_NAME.bn} অ্যাপ`, `${APP_NAME.en} on your phone`)}
             subtitle={
@@ -516,14 +523,20 @@ function AppSection() {
             </li>
           </ul>
           <div className="lp-app-actions">
-            <Link className="lp-btn lp-btn-sun" href={paths.download}>
+            <Link className="lp-btn lp-btn-go" href={paths.download}>
               <Download size={18} />
               {t('অ্যাপ ডাউনলোড', 'Get the app')}
             </Link>
-            <Link className="lp-btn lp-btn-ghost" href={paths.home}>
+            <Link className="lp-btn lp-btn-line" href={paths.home}>
               <Smartphone size={18} />
               {t('ব্রাউজারে ব্যবহার করুন', 'Use it in the browser')}
             </Link>
+          </div>
+        </div>
+        <div className="lp-app-visual">
+          <Scene name="lake" className="lp-app-lake" sizes="692px" />
+          <div className="lp-phone">
+            <img src={`/images/app-${lang}.webp`} alt={t('অ্যাপের কাঁচা বাজার স্ক্রিন', 'The fresh market screen of the app')} width={780} height={1688} loading="lazy" />
           </div>
         </div>
       </div>
@@ -531,12 +544,12 @@ function AppSection() {
   )
 }
 
-/** Live charges from the admin panel's Catalog (the same numbers the bill uses), with each service's hours. */
+/** Live charges from the admin panel's Catalog (the same numbers the bill uses), with each service's hours, as the pages of a shop's khata. */
 function PricingLedger() {
   const { t, text, taka } = useLang()
   const catalog = useCatalog()
   if (!catalog.data) {
-    return <p className="empty-note">{catalog.isError ? t('খরচ এখন দেখানো যাচ্ছে না।', 'Charges are not available right now.') : t('লোড হচ্ছে…', 'Loading…')}</p>
+    return <p className="lp-khata lp-khata-note">{catalog.isError ? t('খরচ এখন দেখানো যাচ্ছে না।', 'Charges are not available right now.') : t('লোড হচ্ছে…', 'Loading…')}</p>
   }
   const { pricing, vehicles, deliveryHours } = catalog.data
   const cards: { service: ServiceId; lines: [string, number][] }[] = [
@@ -562,41 +575,40 @@ function PricingLedger() {
   const active = vehicles.filter(vehicle => vehicle.isActive)
 
   return (
-    <div className="lp-pricing">
+    <div className="lp-khata">
       {cards.map(({ service, lines }) => {
-        const Icon = SERVICE_ICONS[service]
         const windows = deliveryHours[service]
         const hours = windows.length ? t(`${describeDeliveryHours(windows).bn} পর্যন্ত`, describeDeliveryHours(windows).en) : t('যেকোনো সময়', 'Any time')
         return (
-          <article key={service} className={`lp-price svc-${service}`}>
+          <article key={service} className={`lp-khata-row svc-${service}`}>
+            <ServiceArt service={service} sizes="60px" />
             <header>
-              <Icon size={20} />
-              <span>
-                <h3>{text(SERVICE_LABELS[service])}</h3>
-                <small>{hours}</small>
-              </span>
+              <h3>{text(SERVICE_LABELS[service])}</h3>
+              <small>{hours}</small>
             </header>
-            <dl>
-              {lines.map(([label, amount]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{taka(amount)}</dd>
+            <div className="lp-khata-lines">
+              <dl>
+                {lines.map(([label, amount]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{taka(amount)}</dd>
+                  </div>
+                ))}
+              </dl>
+              {service === 'shifting' && active.length > 0 && (
+                <div>
+                  <p>{t('গাড়ী ভাড়া (দূরত্ব অনুযায়ী)', 'Vehicle rent (by distance)')}</p>
+                  <dl>
+                    {active.map(vehicle => (
+                      <div key={vehicle.id}>
+                        <dt>{text(vehicle.name)}</dt>
+                        <dd>{t(`${taka(vehicle.rate)} থেকে`, `from ${taka(vehicle.rate)}`)}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
-              ))}
-            </dl>
-            {service === 'shifting' && active.length > 0 && (
-              <>
-                <p className="lp-price-sub">{t('গাড়ী ভাড়া (দূরত্ব অনুযায়ী)', 'Vehicle rent (by distance)')}</p>
-                <dl>
-                  {active.map(vehicle => (
-                    <div key={vehicle.id}>
-                      <dt>{text(vehicle.name)}</dt>
-                      <dd>{t(`${taka(vehicle.rate)} থেকে`, `from ${taka(vehicle.rate)}`)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </>
-            )}
+              )}
+            </div>
           </article>
         )
       })}
@@ -610,12 +622,16 @@ function SupportCard() {
   const support = useCatalog().data?.support
   return (
     <div id="contact" className="lp-support">
-      <Headset size={22} />
       <strong>{t('আরো প্রশ্ন আছে?', 'Still have questions?')}</strong>
       <p>{t('আমাদের সাপোর্ট টিম কল বা WhatsApp-এ সাহায্য করবে।', 'Our support team will help by phone or on WhatsApp.')}</p>
       {support && (
+        <a className="lp-support-number" href={`tel:${support.phone}`}>
+          {support.phone}
+        </a>
+      )}
+      {support && (
         <div className="lp-support-actions">
-          <a className="lp-btn lp-btn-blue" href={`tel:${support.phone}`}>
+          <a className="lp-btn lp-btn-line" href={`tel:${support.phone}`}>
             <Phone size={16} />
             {t('কল করুন', 'Call us')}
           </a>
@@ -705,12 +721,12 @@ function MobileActionBar({ signedIn }: { signedIn: boolean }) {
   return (
     <div className="lp-mobile-bar">
       {signedIn ? (
-        <Link className="lp-btn lp-btn-sun" href={paths.home}>
+        <Link className="lp-btn lp-btn-go" href={paths.home}>
           {t('অ্যাপ খুলুন', 'Open app')}
         </Link>
       ) : (
         // The short label: with App, Chat and Call beside it there is no room for "ফ্রি অ্যাকাউন্ট খুলুন" on a phone.
-        <Link className="lp-btn lp-btn-sun" href={paths.signup}>
+        <Link className="lp-btn lp-btn-go" href={paths.signup}>
           <UserPlus size={18} />
           {t('সাইন আপ', 'Sign up')}
         </Link>
@@ -725,7 +741,7 @@ function MobileActionBar({ signedIn }: { signedIn: boolean }) {
             <MessageCircle size={18} />
             Chat
           </a>
-          <a className="lp-bar-link call" href={`tel:${support.phone}`} title={t('সাপোর্টে কল করুন', 'Call support')}>
+          <a className="lp-bar-link" href={`tel:${support.phone}`} title={t('সাপোর্টে কল করুন', 'Call support')}>
             <Phone size={18} />
             Call
           </a>

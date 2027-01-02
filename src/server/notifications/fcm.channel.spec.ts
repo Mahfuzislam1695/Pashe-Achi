@@ -20,7 +20,7 @@ describe('FCM messages', () => {
       android: {
         priority: 'HIGH',
         ttl: '86400s',
-        notification: { channel_id: 'orders', tag: 'order-ord_1', icon: 'ic_stat_notify', color: '#1265d8', sound: 'default', default_vibrate_timings: true },
+        notification: { channel_id: 'orders', tag: 'order-ord_1', icon: 'ic_stat_notify', color: '#11645f', sound: 'default', default_vibrate_timings: true },
       },
       apns: { headers: { 'apns-priority': '10', 'apns-collapse-id': 'order-ord_1' }, payload: { aps: { sound: 'default', 'thread-id': 'order-ord_1' } } },
     })

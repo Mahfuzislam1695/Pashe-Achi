@@ -425,10 +425,10 @@ class _ChoiceFieldState extends ConsumerState<_ChoiceField> {
 InputDecoration _boxDecoration(String hint) => InputDecoration(
   hintText: hint,
   // The theme's hint is a size larger; in these narrow cells "1 কেজি" would be cut.
-  hintStyle: const TextStyle(color: Kf.muted3, fontSize: 13, letterSpacing: 0),
+  hintStyle: const TextStyle(color: Kf.muted2, fontSize: 13, letterSpacing: 0),
   contentPadding: const EdgeInsets.symmetric(horizontal: 7, vertical: 12),
-  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.lineStrong)),
-  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.lineStrong)),
+  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.fieldLine)),
+  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Kf.fieldLine)),
 );
 
 /// What a suggestion picks: a product, or one of its varieties ('' for its plain row).
@@ -522,7 +522,7 @@ class _ProductFieldState extends ConsumerState<_ProductField> {
           child: Material(
             color: Kf.surface,
             elevation: 6,
-            shadowColor: const Color(0x3310213A),
+            shadowColor: const Color(0x3318383C),
             borderRadius: BorderRadius.circular(12),
             clipBehavior: Clip.antiAlias,
             child: ConstrainedBox(
@@ -790,12 +790,12 @@ class ScheduleField extends ConsumerWidget {
               child: Container(
                 height: 48,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.lineStrong)),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.fieldLine)),
                 child: Row(
                   children: [
                     Icon(icon, size: 16, color: empty ? Kf.muted2 : Kf.blue),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: empty ? Kf.muted3 : Kf.ink))),
+                    Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: empty ? Kf.muted2 : Kf.ink))),
                   ],
                 ),
               ),
@@ -1025,7 +1025,7 @@ class CountStepper extends ConsumerWidget {
       value: '$value',
       child: Container(
         height: 46,
-        decoration: BoxDecoration(color: Kf.surface, borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.lineStrong)),
+        decoration: BoxDecoration(color: Kf.surface, borderRadius: BorderRadius.circular(Kf.radiusControl), border: Border.all(color: Kf.fieldLine)),
         child: Row(
           children: [
             button(LucideIcons.minus, l.t('$label কমান', 'Fewer: $label'), value > 0 ? value - 1 : null),

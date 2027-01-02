@@ -51,7 +51,7 @@ class StartingScreen extends ConsumerWidget {
   }
 }
 
-/// The entry screen (the website's /app welcome): the Old Dhaka photo with the logo, the language,
+/// The entry screen: the painted doorway (design/serenity/login.png) with the logo, the language,
 /// sign up and login, and the five services.
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
@@ -87,7 +87,13 @@ class WelcomeScreen extends ConsumerWidget {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    Image.asset('assets/images/welcome-800.webp', fit: BoxFit.cover, semanticLabel: l.t('পুরান ঢাকায় ফলের দোকান', 'Fruit stalls in Old Dhaka')),
+                                    // Above the middle, so both faces show over the logo.
+                                    Image.asset(
+                                      'assets/images/welcome-800.webp',
+                                      fit: BoxFit.cover,
+                                      alignment: const Alignment(0, -0.4),
+                                      semanticLabel: l.t('ডেলিভারিম্যান দরজায় বাজারের ব্যাগ তুলে দিচ্ছেন', 'A rider hands a bag of groceries to a customer at the door'),
+                                    ),
                                     DecoratedBox(
                                       decoration: BoxDecoration(
                                         gradient: LinearGradient(

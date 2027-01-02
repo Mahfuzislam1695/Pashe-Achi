@@ -228,7 +228,7 @@ function ApkCard({ apk }: { apk: SystemStatusDto['apk'] }) {
               <a
                 href={apk.url}
                 download="kingfisher.apk"
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
               >
                 <Download className="size-4" />
                 {t('APK ডাউনলোড', 'Download APK')}

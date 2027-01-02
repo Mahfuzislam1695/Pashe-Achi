@@ -405,14 +405,14 @@ class _PinPickerState extends ConsumerState<_PinPicker> {
                   child: Center(
                     child: Padding(
                       padding: EdgeInsets.only(bottom: 36),
-                      child: Icon(LucideIcons.mapPin, size: 40, color: Kf.blue, fill: 1, shadows: [Shadow(color: Color(0x5510213A), blurRadius: 8)]),
+                      child: Icon(LucideIcons.mapPin, size: 40, color: Kf.blue, fill: 1, shadows: [Shadow(color: Color(0x5518383C), blurRadius: 8)]),
                     ),
                   ),
                 ),
                 const IgnorePointer(
                   child: Center(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(color: Kf.blue, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x401265D8), spreadRadius: 4)]),
+                      decoration: BoxDecoration(color: Kf.blue, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x4011645F), spreadRadius: 4)]),
                       child: SizedBox(width: 8, height: 8),
                     ),
                   ),
@@ -424,7 +424,7 @@ class _PinPickerState extends ConsumerState<_PinPicker> {
                     color: Kf.surface,
                     borderRadius: BorderRadius.circular(999),
                     elevation: 3,
-                    shadowColor: const Color(0x4010213A),
+                    shadowColor: const Color(0x4018383C),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(999),
                       onTap: _locating ? null : _findMe,

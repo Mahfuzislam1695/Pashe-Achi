@@ -225,7 +225,7 @@ export function TrendChart({ series, bucket, title }: { series: DashboardDto['se
                     onBlur={() => setActive(null)}
                   >
                     <span
-                      className={cn('w-full max-w-6 rounded-t-[4px] bg-chart transition-opacity', active !== null && active !== index && 'opacity-60', 'group-focus-visible:outline-2 group-focus-visible:outline-brand-700')}
+                      className={cn('w-full max-w-6 rounded-t-[4px] bg-chart transition-opacity', active !== null && active !== index && 'opacity-60', 'group-focus-visible:outline-2 group-focus-visible:outline-brand-800')}
                       style={{ height: `${(value / max) * 100}%`, minHeight: value ? 2 : 0 }}
                     />
                     {index === peak && value > 0 && active === null && (

@@ -2,6 +2,7 @@ import { APP_NAME } from '@/shared'
 import type { Metadata } from 'next'
 
 import { PrivacyScreen } from '@/customer/features/legal'
+import { publicFontVariables } from '../../fonts'
 
 export const metadata: Metadata = {
   title: `Privacy policy — ${APP_NAME.en}`,
@@ -10,5 +11,5 @@ export const metadata: Metadata = {
 
 // Public (src/proxy.ts PUBLIC_PATHS): Google Play and the App Store link to it.
 export default function PrivacyPage() {
-  return <PrivacyScreen />
+  return <PrivacyScreen fontClass={publicFontVariables} />
 }

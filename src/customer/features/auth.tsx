@@ -2,7 +2,6 @@
 
 import {
   APP_LOGO,
-  APP_LOGO_LARGE,
   APP_NAME,
   APP_TAGLINE,
   APP_WELCOME,
@@ -22,63 +21,58 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import { Photo } from '@/customer/components/banner'
+import { Scene, ServiceArt } from '@/customer/components/banner'
 import { DeveloperCredit } from '@/customer/components/developer-credit'
-import { BillPreviewCard, OrderTrackerCard, SplitHeadline } from '@/customer/components/showcase'
+import { SplitHeadline } from '@/customer/components/showcase'
 import { AppName, BrandText, ContactDock, Field, FormError, LangToggle, Logo } from '@/customer/components/ui'
 import { api } from '@/customer/lib/api'
 import { useLang } from '@/customer/lib/i18n'
 import { webPaths as paths } from '@/customer/lib/paths'
 import { errorCode, queryKeys, useCatalog } from '@/customer/lib/queries'
-import { SERVICE_ICONS } from './orders'
 
-/** The signed-out frame (/login, /signup): a brand panel beside the form on a wide screen, a header band above it on a phone. */
-function AuthShell({ children }: { children: React.ReactNode }) {
+/**
+ * The signed-out frame (/login, /signup): the painting of a delivery at the door, the form and the caption. On a wide
+ * screen the painting fills the left side with the caption on a plate over its lower edge; on a phone it is a strip
+ * above the form, and the caption's tagline and five services show below it.
+ */
+function AuthShell({ fontClass, children }: { fontClass: string; children: React.ReactNode }) {
   return (
-    <main className="auth-shell mode-web">
-      <BrandPanel />
+    <main className={`auth-shell mode-web ${fontClass}`}>
+      <div className="auth-scene">
+        <Link href={paths.entry} className="auth-scene-brand">
+          <Logo />
+        </Link>
+        <Scene name="door" phone="handover" phoneBelow={1024} className="auth-scene-art" sizes="52vw" priority />
+      </div>
       <section className="auth-panel">
-        <AuthHero />
         <div className="auth-form">{children}</div>
       </section>
+      <AuthCaption />
       <ContactDock />
     </main>
   )
 }
 
-/** The brand panel beside the form on a wide screen. */
-function BrandPanel() {
+/** What the brand stands for, its five services and how to reach it. */
+function AuthCaption() {
   const { t, lang, text } = useLang()
   const support = useCatalog().data?.support
   return (
-    <aside className="auth-visual">
-      <Photo name="welcome" className="auth-visual-photo" sizes="55vw" priority />
-      <Link href={paths.entry} className="auth-visual-brand">
-        <Logo />
-      </Link>
-      <div className="auth-message">
-        <p className="eyebrow">
-          <BrandText text={APP_WELCOME[lang]} />
-        </p>
-        <SplitHeadline text={APP_TAGLINE[lang]} />
-        <p>{t('কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG — এক জায়গায়।', 'Fresh market, house shifting, emergency medicine, parcel delivery and LPG, in one place.')}</p>
-        <ul className="auth-visual-services">
-          {SERVICE_IDS.map(service => {
-            const Icon = SERVICE_ICONS[service]
-            return (
-              <li key={service} className={`svc-${service}`}>
-                <Icon size={18} />
-                <span>{text(SERVICE_LABELS[service])}</span>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
-      <div className="auth-visual-cards">
-        <OrderTrackerCard />
-        <BillPreviewCard />
-      </div>
-      <div className="auth-visual-foot">
+    <aside className="auth-caption">
+      <p className="auth-welcome">
+        <BrandText text={APP_WELCOME[lang]} />
+      </p>
+      <SplitHeadline text={APP_TAGLINE[lang]} className="auth-tagline" />
+      <p className="auth-line">{t('কাঁচা বাজার, বাসা বদল, জরুরী ঔষুধ, পণ্য আদান প্রদান ও LPG — এক জায়গায়।', 'Fresh market, house shifting, emergency medicine, parcel delivery and LPG, in one place.')}</p>
+      <ul className="auth-goods">
+        {SERVICE_IDS.map(service => (
+          <li key={service}>
+            <ServiceArt service={service} sizes="70px" />
+            <span>{text(SERVICE_LABELS[service])}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="auth-caption-foot">
         {support && (
           <a href={`tel:${support.phone}`}>
             <Phone size={14} />
@@ -88,38 +82,9 @@ function BrandPanel() {
         <small>
           © {new Date().getFullYear()} <AppName />
         </small>
-        <DeveloperCredit tone="dark" />
+        <DeveloperCredit />
       </div>
     </aside>
-  )
-}
-
-/** The header band on phones and tablets, where the brand panel is hidden. */
-function AuthHero() {
-  const { lang, text } = useLang()
-  return (
-    <div className="auth-hero">
-      <Photo name="welcome" className="auth-hero-photo" sizes="100vw" />
-      <Link href={paths.entry} className="auth-hero-brand">
-        <img src={APP_LOGO_LARGE} alt="" />
-        <span>
-          <strong>
-            <AppName />
-          </strong>
-          <small>{APP_TAGLINE[lang]}</small>
-        </span>
-      </Link>
-      <ul className="auth-hero-services">
-        {SERVICE_IDS.map(service => {
-          const Icon = SERVICE_ICONS[service]
-          return (
-            <li key={service} className={`svc-${service}`} title={text(SERVICE_LABELS[service])}>
-              <Icon size={17} />
-            </li>
-          )
-        })}
-      </ul>
-    </div>
   )
 }
 
@@ -129,7 +94,8 @@ const safeNext = () => {
   return next && next.startsWith('/') && !next.startsWith('//') && next !== paths.login && next !== paths.signup ? next : paths.home
 }
 
-export function AuthScreen({ mode }: { mode: 'login' | 'signup' }) {
+/** `fontClass` carries the public pages' fonts (src/app/fonts.ts). */
+export function AuthScreen({ mode, fontClass = '' }: { mode: 'login' | 'signup'; fontClass?: string }) {
   const { t, lang, setLang } = useLang()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -172,7 +138,7 @@ export function AuthScreen({ mode }: { mode: 'login' | 'signup' }) {
   })
 
   return (
-    <AuthShell>
+    <AuthShell fontClass={fontClass}>
       <form
         noValidate
         onSubmit={event => {
@@ -188,7 +154,7 @@ export function AuthScreen({ mode }: { mode: 'login' | 'signup' }) {
           <LangToggle compact lang={lang} onChange={setLang} />
         </div>
         <img className="auth-form-mark" src={APP_LOGO} alt="" />
-        <h2>{isSignup ? t('সাইন আপ', 'Sign up') : t('লগইন', 'Login')}</h2>
+        <h1>{isSignup ? t('সাইন আপ', 'Sign up') : t('লগইন', 'Login')}</h1>
         <p className="auth-subtitle">
           {isSignup ? t('নতুন অ্যাকাউন্ট খুলুন, সব সেবা এক জায়গায় পান।', 'Create an account to use every service.') : t('আপনার মোবাইল নম্বর দিয়ে লগইন করুন।', 'Log in with your mobile number.')}
         </p>
@@ -278,7 +244,7 @@ export function AuthScreen({ mode }: { mode: 'login' | 'signup' }) {
             {isSignup ? t('সাহায্য দরকার?', 'Need help?') : t('লগইনে সমস্যা?', 'Trouble logging in?')} <a href={`tel:${support.phone}`}>{t(`কল করুন ${support.phone}`, `Call ${support.phone}`)}</a>
           </p>
         )}
-        {/* The brand panel carries the credit from 1024px, so this one shows only below it. */}
+        {/* The caption carries the credit from 1024px, so this one shows only below it. */}
         <div className="auth-credit">
           <DeveloperCredit />
         </div>

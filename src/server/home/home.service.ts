@@ -19,10 +19,10 @@ import {
   type HomeSectionId,
   type HomeSectionsInput,
   type HomeTone,
-  photo,
   SERVICE_IDS,
   SERVICE_LABELS,
   type ServiceId,
+  serviceTile,
   type UpdateHomeBannerInput,
   type UpdateHomeCategoryInput,
 } from '@/shared'
@@ -336,7 +336,7 @@ export class HomeService {
     return this.adminContent()
   }
 
-  /** Back to the service's usual photo. */
+  /** Back to the service's usual picture. */
   async removeServiceImage(service: ServiceId, actor: AuditActor) {
     const before = await this.storedServiceImage(service)
     if (before) {
@@ -391,14 +391,14 @@ export class HomeService {
     return parseSections(row?.value)
   }
 
-  /** Each service tile's picture: the upload, or else the service's usual photo. */
+  /** Each service tile's picture: the upload, or else the service's usual picture. */
   private async serviceImages() {
     const rows = await this.prisma.setting.findMany({ where: { key: { in: SERVICE_IDS.map(serviceSetting) } } })
     const stored = new Map(rows.map(row => [row.key, parseStored(row.value)]))
     return Object.fromEntries(
       SERVICE_IDS.map(service => {
         const image = stored.get(serviceSetting(service))
-        return [service, image ? { url: `/${API_PREFIX}/home/services/${service}/image?v=${image.updatedAt}`, uploaded: true } : { url: photo(service).src, uploaded: false }]
+        return [service, image ? { url: `/${API_PREFIX}/home/services/${service}/image?v=${image.updatedAt}`, uploaded: true } : { url: serviceTile(service), uploaded: false }]
       }),
     ) as AdminHomeDto['serviceImages']
   }

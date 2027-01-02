@@ -2,7 +2,7 @@ import { APP_NAME } from '@/shared'
 import type { Metadata } from 'next'
 
 import { DownloadScreen } from '@/customer/features/download'
-import { displayFont } from '../../fonts'
+import { displayFont, publicFontVariables } from '../../fonts'
 
 export const metadata: Metadata = {
   title: `Get the app — ${APP_NAME.en}`,
@@ -11,5 +11,5 @@ export const metadata: Metadata = {
 
 // Public, like the landing page (src/proxy.ts): the links are in APP_DOWNLOADS (src/shared/brand.ts).
 export default function DownloadPage() {
-  return <DownloadScreen fontClass={displayFont.variable} />
+  return <DownloadScreen fontClass={`${publicFontVariables} ${displayFont.variable}`} />
 }

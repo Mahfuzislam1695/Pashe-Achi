@@ -489,7 +489,7 @@ describe('Pashe Achi API (e2e)', () => {
       expect(home.banners[0]).toMatchObject({ title: { bn: 'প্রথম', en: 'প্রথম' }, cta: null, target: 'bazar', imageUrl: null })
       expect(home.banners[1]).toMatchObject({ title: { en: 'Second' }, cta: { bn: 'দেখুন', en: 'দেখুন' }, target: 'offers' })
       expect(home.categories).toMatchObject([{ id: fish.id, tone: 'blue', addsItem: true }, { id: more.id, name: { en: 'আরও' }, addsItem: false }])
-      expect(home.serviceImages.bazar).toBe('/images/bazar-800.webp')
+      expect(home.serviceImages.bazar).toBe('/images/tile-bazar-400.webp')
       expect(home.sections.categories).toEqual({ heading: { bn: 'কাঁচা বাজার', en: 'Fresh market' }, visible: true })
 
       // Staff see the hidden one too, and can rearrange; a list that doesn't match is refused.
@@ -530,7 +530,7 @@ describe('Pashe Achi API (e2e)', () => {
       expect(parcel).toMatch(new RegExp(`^/${API_PREFIX}/home/services/parcel/image\\?v=\\d+$`))
       await request(app.getHttpServer()).get(parcel).expect(200)
       await manager.delete(api('/admin/home/services/parcel/image')).expect(200)
-      expect((await publicHome()).serviceImages.parcel).toBe('/images/parcel-800.webp')
+      expect((await publicHome()).serviceImages.parcel).toBe('/images/tile-parcel-400.webp')
       await request(app.getHttpServer()).get(api('/home/services/parcel/image')).expect(404)
     })
 
